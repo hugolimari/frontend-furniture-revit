@@ -10,15 +10,11 @@ import {
   SolidPrimitive,
   TemplateDefinition,
 } from '../types';
+import { clampIntWithNotice, clampLengthWithNotice } from './helpers';
 
 const LOD_FULL: LodVisibility = { coarse: true, medium: true, fine: true, plan: true };
 const LOD_NO_COARSE: LodVisibility = { coarse: false, medium: true, fine: true, plan: true };
 const LOD_NO_PLAN: LodVisibility = { coarse: true, medium: true, fine: true, plan: false };
-
-function clampRange(val: unknown, min: number, max: number, fallback: number): number {
-  const n = typeof val === 'number' && Number.isFinite(val) ? val : fallback;
-  return Math.min(max, Math.max(min, n));
-}
 
 export const mostradorCajaTemplate: TemplateDefinition = {
   id: 'mostrador_caja',
@@ -227,66 +223,78 @@ export const mostradorCajaTemplate: TemplateDefinition = {
   resolveParams(raw: Record<string, ParamValue>) {
     const notices: ClampNotice[] = [];
 
-    const largoTot = quantizeMeters(clampRange(raw.largo_total_x, 2.2, 7.0, 5.4));
-    const reqCaja = quantizeMeters(clampRange(raw.largo_modulo_caja_x, 1.0, 1.8, 1.2));
-    const maxCaja = quantizeMeters(Math.min(1.8, largoTot - 1.0));
-    const largoCaja = Math.min(reqCaja, maxCaja);
-    if (largoCaja < reqCaja) {
-      notices.push({
-        code: 'CLAMP_CAJA_LEN',
-        paramId: 'largo_modulo_caja_x',
-        requested: reqCaja,
-        applied: largoCaja,
-        reasonKey: 'clamp.generic',
-        vars: { requested: `${reqCaja} m`, applied: `${largoCaja} m` },
-      });
-    }
+    const largoTot = clampLengthWithNotice(
+      raw.largo_total_x,
+      2.0,
+      25.0,
+      5.4,
+      'largo_total_x',
+      'CLAMP_TOTAL_LEN',
+      notices
+    );
+    const maxCaja = quantizeMeters(Math.max(0.85, largoTot - 1.0));
+    const largoCaja = clampLengthWithNotice(
+      raw.largo_modulo_caja_x,
+      0.85,
+      maxCaja,
+      1.2,
+      'largo_modulo_caja_x',
+      'CLAMP_CAJA_LEN',
+      notices
+    );
 
-    const fondo = quantizeMeters(clampRange(raw.fondo_mostrador_y, 0.65, 1.1, 0.8));
-    const altAtencion = quantizeMeters(clampRange(raw.altura_atencion, 1.0, 1.25, 1.1));
+    const fondo = clampLengthWithNotice(
+      raw.fondo_mostrador_y,
+      0.55,
+      2.5,
+      0.8,
+      'fondo_mostrador_y',
+      'CLAMP_DEPTH',
+      notices
+    );
+    const altAtencion = clampLengthWithNotice(
+      raw.altura_atencion,
+      0.85,
+      2.5,
+      1.1,
+      'altura_atencion',
+      'CLAMP_BAR_HEIGHT',
+      notices
+    );
 
-    const reqTrab = quantizeMeters(clampRange(raw.altura_trabajo, 0.8, 1.0, 0.9));
     const maxTrab = quantizeMeters(altAtencion - 0.1);
-    const altTrab = Math.min(reqTrab, maxTrab);
-    if (altTrab < reqTrab) {
-      notices.push({
-        code: 'CLAMP_WORK_HEIGHT',
-        paramId: 'altura_trabajo',
-        requested: reqTrab,
-        applied: altTrab,
-        reasonKey: 'clamp.generic',
-        vars: { requested: `${reqTrab} m`, applied: `${altTrab} m` },
-      });
-    }
+    const altTrab = clampLengthWithNotice(
+      raw.altura_trabajo,
+      0.65,
+      maxTrab,
+      0.9,
+      'altura_trabajo',
+      'CLAMP_WORK_HEIGHT',
+      notices
+    );
 
-    const reqEsc = quantizeMeters(clampRange(raw.altura_escritorio, 0.7, 0.82, 0.78));
     const maxEsc = quantizeMeters(altTrab - 0.11);
-    const altEsc = Math.min(reqEsc, maxEsc);
-    if (altEsc < reqEsc) {
-      notices.push({
-        code: 'CLAMP_DESK_HEIGHT',
-        paramId: 'altura_escritorio',
-        requested: reqEsc,
-        applied: altEsc,
-        reasonKey: 'clamp.generic',
-        vars: { requested: `${reqEsc} m`, applied: `${altEsc} m` },
-      });
-    }
+    const altEsc = clampLengthWithNotice(
+      raw.altura_escritorio,
+      0.58,
+      maxEsc,
+      0.78,
+      'altura_escritorio',
+      'CLAMP_DESK_HEIGHT',
+      notices
+    );
 
     const xIniCaja = largoTot - largoCaja;
-    const reqListones = Math.round(clampRange(raw.cantidad_listones, 4, 40, 28));
-    const maxListones = Math.max(4, Math.min(40, Math.floor((xIniCaja - 0.1) / 0.035)));
-    const listones = Math.min(reqListones, maxListones);
-    if (listones < reqListones) {
-      notices.push({
-        code: 'CLAMP_SLATS',
-        paramId: 'cantidad_listones',
-        requested: reqListones,
-        applied: listones,
-        reasonKey: 'clamp.generic',
-        vars: { requested: reqListones, applied: listones },
-      });
-    }
+    const maxListones = Math.max(2, Math.floor((xIniCaja - 0.1) / 0.035));
+    const listones = clampIntWithNotice(
+      raw.cantidad_listones,
+      2,
+      maxListones,
+      28,
+      'cantidad_listones',
+      'CLAMP_SLATS',
+      notices
+    );
 
     const resolved: Record<string, ParamValue> = {
       largo_total_x: largoTot,

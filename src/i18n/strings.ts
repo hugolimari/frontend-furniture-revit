@@ -19,6 +19,8 @@ export type UiMessageKey =
   | 'tabs.parameters'
   | 'tabs.materials'
   | 'tabs.revit'
+  | 'inspector.manualHintTitle'
+  | 'inspector.manualHintBody'
   | 'inspector.clampTitle'
   | 'inspector.requestedVsApplied'
   | 'inspector.materialsReset'
@@ -65,6 +67,9 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'tabs.parameters': 'Parámetros',
     'tabs.materials': 'Materiales',
     'tabs.revit': 'Revit / LOD',
+    'inspector.manualHintTitle': 'Medidas estándar y edición manual',
+    'inspector.manualHintBody':
+      'Las barras deslizan entre medidas estándar recomendadas. Si deseas otra medida, escribe el número directamente; solo se limitará si rompe una holgura física o lógica.',
     'inspector.clampTitle': 'Ajuste geométrico automático',
     'inspector.requestedVsApplied': 'Solicitado: {requested} -> Aplicado: {applied}',
     'inspector.materialsReset': 'Restablecer materiales',
@@ -114,6 +119,9 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'tabs.parameters': 'Parameters',
     'tabs.materials': 'Materials',
     'tabs.revit': 'Revit / LOD',
+    'inspector.manualHintTitle': 'Standard sliders & manual input',
+    'inspector.manualHintBody':
+      'Sliders span standard recommended sizes. For custom dimensions, type the number directly into any field; values are only constrained by physical or logical clearances.',
     'inspector.clampTitle': 'Automatic geometry clamp',
     'inspector.requestedVsApplied': 'Requested: {requested} -> Applied: {applied}',
     'inspector.materialsReset': 'Reset materials',

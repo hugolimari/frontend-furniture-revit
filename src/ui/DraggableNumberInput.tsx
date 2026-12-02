@@ -54,9 +54,11 @@ export function DraggableNumberInput({
       return;
     }
     const inCoreUnits = !isCount && unitMode === 'mm' ? parsed / 1000 : parsed;
-    const clamped = Math.min(max, Math.max(min, isCount ? Math.round(inCoreUnits) : inCoreUnits));
-    onChange(Number(clamped.toFixed(4)));
-    setText(formatDisplay(clamped, isCount, unitMode));
+    const safeVal = isCount
+      ? Math.max(1, Math.round(inCoreUnits))
+      : Math.max(0.005, Number(inCoreUnits.toFixed(4)));
+    onChange(safeVal);
+    setText(formatDisplay(safeVal, isCount, unitMode));
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -147,7 +149,7 @@ export function DraggableNumberInput({
           min={min}
           max={max}
           step={step}
-          value={value}
+          value={Math.min(max, Math.max(min, value))}
           onChange={(e) => onChange(Number(e.target.value))}
           className="h-1 flex-1 cursor-pointer bg-[#2A2F38]"
         />

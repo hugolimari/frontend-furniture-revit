@@ -85,4 +85,36 @@ describe('estanteriaTemplate & catalog', () => {
       }
     }
   });
+
+  it('allows manual custom sizes above slider max when geometrically feasible and clamps physical impossibilities', () => {
+    const custom = estanteriaTemplate.resolveParams({
+      ancho_total: 5.5,
+      alto_total: 3.4,
+      profundidad: 0.8,
+      espesor_tablero: 0.03,
+      alto_zocalo: 0.1,
+      columnas: 10,
+      niveles: 10,
+    });
+    expect(custom.notices).toHaveLength(0);
+    expect(custom.resolved.ancho_total).toBe(5.5);
+    expect(custom.resolved.columnas).toBe(10);
+    expect(custom.resolved.niveles).toBe(10);
+
+    const tooSmall = estanteriaTemplate.resolveParams({
+      ancho_total: 0.1,
+      alto_total: 0.2,
+      profundidad: 0.05,
+      espesor_tablero: 0.025,
+      alto_zocalo: 0.08,
+      columnas: 1,
+      niveles: 2,
+    });
+    expect(tooSmall.resolved.ancho_total).toBe(0.3);
+    expect(tooSmall.resolved.alto_total).toBe(0.595);
+    expect(tooSmall.resolved.profundidad).toBe(0.15);
+    expect(tooSmall.notices.map((n) => n.paramId)).toEqual(
+      expect.arrayContaining(['profundidad', 'ancho_total', 'alto_total'])
+    );
+  });
 });

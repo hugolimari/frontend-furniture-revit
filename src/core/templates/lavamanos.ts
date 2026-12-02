@@ -11,6 +11,7 @@ import {
   SolidPrimitive,
   TemplateDefinition,
 } from '../types';
+import { clampIntWithNotice, clampLengthWithNotice } from './helpers';
 
 const LOD_FULL: LodVisibility = { coarse: true, medium: true, fine: true, plan: true };
 const LOD_NO_COARSE: LodVisibility = { coarse: false, medium: true, fine: true, plan: true };
@@ -21,11 +22,6 @@ const BASIN_R_INT = 0.145;
 const BASIN_HALF_STRAIGHT = 0.065;
 const BASIN_WALL = 0.022;
 const BASIN_PITCH = 0.485; // 0.464 m outer oval length + ~0.021 m spacing
-
-function clampRange(val: unknown, min: number, max: number, fallback: number): number {
-  const n = typeof val === 'number' && Number.isFinite(val) ? val : fallback;
-  return Math.min(max, Math.max(min, n));
-}
 
 interface BasinPlacement {
   bx: number;
@@ -268,58 +264,66 @@ export const lavamanosTemplate: TemplateDefinition = {
   resolveParams(raw: Record<string, ParamValue>) {
     const notices: ClampNotice[] = [];
     const modo: 'L' | 'straight' = raw.modo === 'straight' ? 'straight' : 'L';
-    const prof = quantizeMeters(clampRange(raw.profundidad_meson, 0.5, 0.8, 0.6));
-    const altura = quantizeMeters(clampRange(raw.altura_total, 0.75, 1.0, 0.9));
 
-    const minAncho = modo === 'L' ? quantizeMeters(prof + 0.65) : 0.65;
-    const reqAncho = quantizeMeters(clampRange(raw.ancho_total_x, 0.65, 3.0, 1.4));
-    const ancho = Math.max(minAncho, reqAncho);
-    if (ancho > reqAncho) {
-      notices.push({
-        code: 'CLAMP_MIN_ARM_X',
-        paramId: 'ancho_total_x',
-        requested: reqAncho,
-        applied: ancho,
-        reasonKey: 'clamp.generic',
-        vars: { requested: `${reqAncho} m`, applied: `${ancho} m` },
-      });
-    }
+    const prof = clampLengthWithNotice(
+      raw.profundidad_meson,
+      0.48,
+      2.0,
+      0.6,
+      'profundidad_meson',
+      'CLAMP_DEPTH',
+      notices
+    );
+    const altura = clampLengthWithNotice(
+      raw.altura_total,
+      0.5,
+      2.0,
+      0.9,
+      'altura_total',
+      'CLAMP_HEIGHT',
+      notices
+    );
 
-    const reqLargo = quantizeMeters(clampRange(raw.largo_total_y, 1.15, 3.0, 1.58));
-    const minLargo = quantizeMeters(prof + 0.65);
-    const largo = modo === 'L' ? Math.max(minLargo, reqLargo) : reqLargo;
-    if (modo === 'L' && largo > reqLargo) {
-      notices.push({
-        code: 'CLAMP_MIN_ARM_Y',
-        paramId: 'largo_total_y',
-        requested: reqLargo,
-        applied: largo,
-        reasonKey: 'clamp.generic',
-        vars: { requested: `${reqLargo} m`, applied: `${largo} m` },
-      });
-    }
+    const minAncho = modo === 'L' ? quantizeMeters(prof + 0.65) : 0.55;
+    const ancho = clampLengthWithNotice(
+      raw.ancho_total_x,
+      minAncho,
+      20.0,
+      1.4,
+      'ancho_total_x',
+      'CLAMP_MIN_ARM_X',
+      notices
+    );
+
+    const minLargo = modo === 'L' ? quantizeMeters(prof + 0.65) : Math.max(0.55, prof);
+    const largo = clampLengthWithNotice(
+      raw.largo_total_y,
+      minLargo,
+      20.0,
+      1.58,
+      'largo_total_y',
+      'CLAMP_MIN_ARM_Y',
+      notices
+    );
 
     let maxBachas: number;
     if (modo === 'straight') {
-      maxBachas = Math.max(1, Math.min(6, Math.floor((ancho - 0.04) / BASIN_PITCH)));
+      maxBachas = Math.max(1, Math.floor((ancho - 0.04) / BASIN_PITCH));
     } else {
       const capX = Math.max(1, Math.floor((ancho - prof - 0.01) / BASIN_PITCH));
       const capY = Math.max(1, Math.floor((largo - prof - 0.01) / BASIN_PITCH));
-      maxBachas = Math.min(6, capX + capY);
+      maxBachas = capX + capY;
     }
 
-    const reqBachas = Math.round(clampRange(raw.cantidad_bachas, 1, 6, 3));
-    const bachas = Math.min(reqBachas, maxBachas);
-    if (bachas < reqBachas) {
-      notices.push({
-        code: 'CLAMP_BASINS',
-        paramId: 'cantidad_bachas',
-        requested: reqBachas,
-        applied: bachas,
-        reasonKey: 'clamp.generic',
-        vars: { requested: reqBachas, applied: bachas },
-      });
-    }
+    const bachas = clampIntWithNotice(
+      raw.cantidad_bachas,
+      1,
+      maxBachas,
+      3,
+      'cantidad_bachas',
+      'CLAMP_BASINS',
+      notices
+    );
 
     const resolved: Record<string, ParamValue> = {
       modo,

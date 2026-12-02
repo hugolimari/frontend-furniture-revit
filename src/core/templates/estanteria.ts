@@ -10,14 +10,10 @@ import {
   SolidPrimitive,
   TemplateDefinition,
 } from '../types';
+import { clampIntWithNotice, clampLengthWithNotice } from './helpers';
 
 const LOD_FULL: LodVisibility = { coarse: true, medium: true, fine: true, plan: true };
 const LOD_NO_PLAN: LodVisibility = { coarse: true, medium: true, fine: true, plan: false };
-
-function clampRange(val: unknown, min: number, max: number, fallback: number): number {
-  const n = typeof val === 'number' && Number.isFinite(val) ? val : fallback;
-  return Math.min(max, Math.max(min, n));
-}
 
 export const estanteriaTemplate: TemplateDefinition = {
   id: 'estanteria',
@@ -175,42 +171,81 @@ export const estanteriaTemplate: TemplateDefinition = {
   resolveParams(raw: Record<string, ParamValue>) {
     const notices: ClampNotice[] = [];
 
-    const ancho = quantizeMeters(clampRange(raw.ancho_total, 0.6, 3.0, 1.6));
-    const alto = quantizeMeters(clampRange(raw.alto_total, 0.8, 2.6, 2.0));
-    const prof = quantizeMeters(clampRange(raw.profundidad, 0.25, 0.6, 0.35));
-    const espesor = quantizeMeters(clampRange(raw.espesor_tablero, 0.015, 0.04, 0.025));
-    const altoZocalo = quantizeMeters(clampRange(raw.alto_zocalo, 0.05, 0.15, 0.08));
-
-    const reqCols = Math.round(clampRange(raw.columnas, 1, 6, 3));
-    const maxCols = Math.max(1, Math.min(6, Math.floor((ancho - espesor) / (0.25 + espesor))));
-    const cols = Math.min(reqCols, maxCols);
-    if (cols < reqCols) {
-      notices.push({
-        code: 'CLAMP_COLS',
-        paramId: 'columnas',
-        requested: reqCols,
-        applied: cols,
-        reasonKey: 'clamp.colsMinClear',
-        vars: { requested: reqCols, applied: cols, minClear: '0.25 m' },
-      });
-    }
-
-    const reqNiveles = Math.round(clampRange(raw.niveles, 2, 8, 5));
-    const maxNiveles = Math.max(
-      2,
-      Math.min(8, Math.floor((alto - altoZocalo - espesor) / (0.22 + espesor)))
+    // Physical structural limits (slider ranges stay standard while manual input spans physical bounds)
+    const espesor = clampLengthWithNotice(
+      raw.espesor_tablero,
+      0.01,
+      0.12,
+      0.025,
+      'espesor_tablero',
+      'CLAMP_BOARD_THICK',
+      notices
     );
-    const niveles = Math.min(reqNiveles, maxNiveles);
-    if (niveles < reqNiveles) {
-      notices.push({
-        code: 'CLAMP_LEVELS',
-        paramId: 'niveles',
-        requested: reqNiveles,
-        applied: niveles,
-        reasonKey: 'clamp.levelsMinClear',
-        vars: { requested: reqNiveles, applied: niveles, minClear: '0.22 m' },
-      });
-    }
+    const altoZocalo = clampLengthWithNotice(
+      raw.alto_zocalo,
+      0.02,
+      0.5,
+      0.08,
+      'alto_zocalo',
+      'CLAMP_PLINTH',
+      notices
+    );
+    const minProf = Math.max(0.15, quantizeMeters(2 * espesor + 0.05));
+    const prof = clampLengthWithNotice(
+      raw.profundidad,
+      minProf,
+      3.0,
+      0.35,
+      'profundidad',
+      'CLAMP_DEPTH',
+      notices
+    );
+    const minAncho = quantizeMeters(2 * espesor + 0.25);
+    const ancho = clampLengthWithNotice(
+      raw.ancho_total,
+      minAncho,
+      20.0,
+      1.6,
+      'ancho_total',
+      'CLAMP_WIDTH',
+      notices
+    );
+    const minAlto = quantizeMeters(altoZocalo + 2 * (0.22 + espesor) + espesor);
+    const alto = clampLengthWithNotice(
+      raw.alto_total,
+      minAlto,
+      10.0,
+      2.0,
+      'alto_total',
+      'CLAMP_HEIGHT',
+      notices
+    );
+
+    const maxCols = Math.max(1, Math.floor((ancho - espesor) / (0.25 + espesor)));
+    const cols = clampIntWithNotice(
+      raw.columnas,
+      1,
+      maxCols,
+      3,
+      'columnas',
+      'CLAMP_COLS',
+      notices,
+      'clamp.colsMinClear',
+      { minClear: '0.25 m' }
+    );
+
+    const maxNiveles = Math.max(2, Math.floor((alto - altoZocalo - espesor) / (0.22 + espesor)));
+    const niveles = clampIntWithNotice(
+      raw.niveles,
+      2,
+      maxNiveles,
+      5,
+      'niveles',
+      'CLAMP_LEVELS',
+      notices,
+      'clamp.levelsMinClear',
+      { minClear: '0.22 m' }
+    );
 
     const resolved: Record<string, ParamValue> = {
       ancho_total: ancho,

@@ -46,7 +46,7 @@ describe('JSON preset export / import service', () => {
     base.activeTemplateId = 'mostrador_caja';
     base.paramsByTemplate.mostrador_caja = {
       ...base.paramsByTemplate.mostrador_caja,
-      largo_total_x: 12.0,
+      largo_total_x: 30.0,
       altura_atencion: 1.0,
       altura_trabajo: 1.0,
       altura_escritorio: 0.82,
@@ -57,10 +57,10 @@ describe('JSON preset export / import service', () => {
 
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
-      expect(parsed.preset.paramsByTemplate.mostrador_caja.largo_total_x).toBe(7.0);
+      expect(parsed.preset.paramsByTemplate.mostrador_caja.largo_total_x).toBe(25.0);
       expect(parsed.preset.paramsByTemplate.mostrador_caja.altura_trabajo).toBe(0.9);
       expect(parsed.preset.paramsByTemplate.mostrador_caja.altura_escritorio).toBe(0.79);
-      expect(parsed.notices.length).toBeGreaterThanOrEqual(2);
+      expect(parsed.notices.length).toBeGreaterThanOrEqual(3);
     }
   });
 

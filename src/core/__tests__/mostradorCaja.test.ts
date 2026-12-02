@@ -202,5 +202,21 @@ describe('mostrador_caja template & Revit 2027 compiler integration', () => {
           .length
       ).toBeGreaterThan(0);
     }
+    // Manual inputs beyond standard slider ranges are allowed when physically consistent
+    const customRaw = {
+      ...defaultParams(),
+      largo_total_x: 10.5,
+      largo_modulo_caja_x: 2.4,
+      altura_atencion: 1.4,
+      altura_trabajo: 1.2,
+      altura_escritorio: 0.95,
+      cantidad_listones: 80,
+    };
+    const customRes = mostradorCajaTemplate.resolveParams(customRaw);
+    expect(customRes.notices).toHaveLength(0);
+    expect(customRes.resolved.largo_total_x).toBe(10.5);
+    expect(customRes.resolved.cantidad_listones).toBe(80);
+    const customModel = mostradorCajaTemplate.buildModel(customRes.resolved, materials, 'OST_Furniture');
+    expect(customModel.primitives.length).toBeGreaterThan(80);
   });
 });

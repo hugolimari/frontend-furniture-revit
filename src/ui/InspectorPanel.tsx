@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Info, RotateCcw } from 'lucide-react';
 import {
   ClampNotice,
   Language,
@@ -119,6 +119,14 @@ export function InspectorPanel({
       <div className="flex-1 overflow-y-auto p-3">
         {activeTab === 'parameters' && (
           <div className="space-y-4">
+            <div className="border border-[#2A2F38] bg-[#0E1013]/80 p-2.5 text-[11px] leading-relaxed text-[#9CA3AF]">
+              <div className="flex items-center gap-1.5 font-mono-cad font-semibold text-[#D1D5DB]">
+                <Info className="h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
+                {translate(language, 'inspector.manualHintTitle')}
+              </div>
+              <p className="mt-1">{translate(language, 'inspector.manualHintBody')}</p>
+            </div>
+
             {notices.length > 0 && (
               <div className="border border-[#2563EB] bg-[#2563EB]/10 p-2.5 text-xs text-[#DBEAFE]">
                 <div className="flex items-center gap-1.5 font-mono-cad text-[11px] font-semibold">
@@ -126,9 +134,19 @@ export function InspectorPanel({
                   {translate(language, 'inspector.clampTitle')}
                 </div>
                 <ul className="mt-1.5 space-y-1 text-[11px] text-[#BFDBFE]">
-                  {notices.map((n) => (
-                    <li key={n.paramId}>{translate(language, n.reasonKey, n.vars)}</li>
-                  ))}
+                  {notices.map((n) => {
+                    const pDesc = template.params.find((p) => p.id === n.paramId);
+                    return (
+                      <li key={n.paramId}>
+                        {pDesc && (
+                          <strong className="font-semibold text-[#DBEAFE]">
+                            {pDesc.label[language]}:{' '}
+                          </strong>
+                        )}
+                        {translate(language, n.reasonKey, n.vars)}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             )}

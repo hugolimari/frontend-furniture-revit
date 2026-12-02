@@ -16,6 +16,9 @@ interface ViewportControlsProps {
   fitTrigger: number;
 }
 
+const PLAN_UP: [number, number, number] = [0, 0, -1];
+const PERSP_UP: [number, number, number] = [0, 1, 0];
+
 function revitDirToThree(dir: [number, number, number]): THREE.Vector3 {
   return new THREE.Vector3(dir[0], dir[2], -dir[1]).normalize();
 }
@@ -69,7 +72,7 @@ export function ViewportControls({
       const cam = orthoRef.current;
       if (cam) {
         cam.up.set(0, 0, -1);
-        cam.position.set(cx, cy + Math.max(5, radius * 3), cz);
+        cam.position.set(cx, cy + Math.max(8, radius * 4), cz);
         const pad = 1.4;
         const zoomX = size.width / (spanX * pad);
         const zoomY = size.height / (spanZ * pad);
@@ -101,32 +104,60 @@ export function ViewportControls({
       controlsRef.current.target.copy(target);
       controlsRef.current.update();
     }
-  }, [templateId, viewMode, fitTrigger, activeBounds, usageDirection, frontSideLabel, size.width, size.height]);
+  }, [
+    templateId,
+    viewMode,
+    fitTrigger,
+    activeBounds,
+    usageDirection,
+    frontSideLabel,
+    size.width,
+    size.height,
+  ]);
+
+  if (viewMode === 'plan') {
+    return (
+      <>
+        <OrthographicCamera
+          ref={orthoRef}
+          makeDefault
+          up={PLAN_UP}
+          near={0.05}
+          far={200}
+          zoom={180}
+        />
+        <OrbitControls
+          key="ortho-controls"
+          ref={controlsRef}
+          makeDefault
+          enableDamping={false}
+          enableRotate={false}
+          enablePan
+          enableZoom
+          minZoom={20}
+          maxZoom={1200}
+        />
+      </>
+    );
+  }
 
   return (
     <>
       <PerspectiveCamera
         ref={perspRef}
-        makeDefault={viewMode !== 'plan'}
+        makeDefault
+        up={PERSP_UP}
         fov={45}
         near={0.05}
         far={200}
-        position={[2.4, 1.8, 2.4]}
-      />
-      <OrthographicCamera
-        ref={orthoRef}
-        makeDefault={viewMode === 'plan'}
-        near={0.05}
-        far={200}
-        position={[0.8, 8, -0.2]}
-        zoom={180}
       />
       <OrbitControls
+        key="persp-controls"
         ref={controlsRef}
         makeDefault
         enableDamping
         dampingFactor={0.12}
-        enableRotate={viewMode !== 'plan'}
+        enableRotate
         enablePan
         enableZoom
         minDistance={0.4}

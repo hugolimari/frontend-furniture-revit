@@ -1,0 +1,224 @@
+export type Language = 'es' | 'en';
+export type UnitMode = 'm' | 'mm';
+export type RevitCategoryId =
+  | 'OST_Furniture'
+  | 'OST_Casework'
+  | 'OST_PlumbingFixtures'
+  | 'OST_GenericModel';
+
+export type ParamValue = number | boolean | string;
+export type Bounds3D = [number, number, number, number, number, number]; // [minX, maxX, minY, maxY, minZ, maxZ]
+
+export const MIN_CURVE_METERS = 0.003;
+export const QUANTIZE_STEP = 1e-4;
+export const M_TO_FT = 1.0 / 0.3048;
+export const REVIT_NAME_REGEX = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+export interface LodVisibility {
+  coarse: boolean;
+  medium: boolean;
+  fine: boolean;
+  plan: boolean;
+}
+
+export type Loop2D =
+  | { type: 'points'; points: Array<[number, number]> }
+  | { type: 'circle'; cx: number; cy: number; radius: number }
+  | {
+      type: 'stadium';
+      cx: number;
+      cy: number;
+      rMinor: number;
+      halfStraight: number;
+      orientation: 'H' | 'V';
+    };
+
+export type SolidPrimitive =
+  | {
+      kind: 'box';
+      id: string;
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+      zIni: number;
+      zFin: number;
+      materialId: string;
+      lod: LodVisibility;
+      visibilityParamId?: string;
+    }
+  | {
+      kind: 'cylinder';
+      id: string;
+      cx: number;
+      cy: number;
+      radius: number;
+      zIni: number;
+      zFin: number;
+      materialId: string;
+      lod: LodVisibility;
+      visibilityParamId?: string;
+    }
+  | {
+      kind: 'polygon';
+      id: string;
+      outer: Array<[number, number]>;
+      holes?: Loop2D[];
+      zIni: number;
+      zFin: number;
+      materialId: string;
+      lod: LodVisibility;
+      visibilityParamId?: string;
+    }
+  | {
+      kind: 'stadium';
+      id: string;
+      cx: number;
+      cy: number;
+      rMinor: number;
+      halfStraight: number;
+      orientation: 'H' | 'V';
+      innerHole?: { rMinor: number; halfStraight: number };
+      zIni: number;
+      zFin: number;
+      materialId: string;
+      lod: LodVisibility;
+      visibilityParamId?: string;
+    }
+  | {
+      kind: 'arc_band';
+      id: string;
+      cx: number;
+      cy: number;
+      rInt: number;
+      rExt: number;
+      angIni: number;
+      angFin: number;
+      zIni: number;
+      zFin: number;
+      materialId: string;
+      lod: LodVisibility;
+      visibilityParamId?: string;
+    };
+
+export interface MaterialSpec {
+  id: string;
+  revitName: string;
+  label: Record<Language, string>;
+  rgb: [number, number, number];
+  shininess: number;
+  smoothness: number;
+}
+
+export interface ParamDescriptor {
+  id: string;
+  kind: 'number' | 'boolean' | 'enum';
+  label: Record<Language, string>;
+  group: Record<Language, string>;
+  revitBinding: 'structural' | 'info_length' | 'visibility_yesno';
+  revitName?: string;
+  defaultValue: ParamValue;
+  min?: number;
+  max?: number;
+  step?: number;
+  options?: Array<{ value: string; label: Record<Language, string> }>;
+  visibleWhen?: Record<string, ParamValue>;
+}
+
+export interface DerivedParam {
+  id: string;
+  revitName: string;
+  label: Record<Language, string>;
+  op: 'not';
+  sourceParamId: string;
+}
+
+export interface ClampNotice {
+  code: string;
+  paramId: string;
+  requested: number;
+  applied: number;
+  reasonKey: string;
+  vars: Record<string, string | number>;
+}
+
+export interface ModelIR {
+  templateId: string;
+  typeName: string;
+  category: RevitCategoryId;
+  primitives: SolidPrimitive[];
+  materials: MaterialSpec[];
+  infoParams: Array<{ revitName: string; meters: number }>;
+  visibilityParams: Array<{ id: string; revitName: string; defaultValue: boolean }>;
+  derivedParams: Array<{
+    id: string;
+    revitName: string;
+    op: 'not';
+    sourceRevitName: string;
+    resolvedValue: boolean;
+  }>;
+  identity: { description: string; typeComments: string };
+  fullBounds: Bounds3D;
+  activeBounds: Bounds3D;
+}
+
+export interface TemplateDefinition {
+  id: string;
+  version: number;
+  label: Record<Language, string>;
+  description: Record<Language, string>;
+  defaultCategory: RevitCategoryId;
+  viewportHint: {
+    usageDirection: [number, number, number];
+    frontSideLabel: '+Y' | '-Y' | '+X' | '-X';
+  };
+  params: ParamDescriptor[];
+  derivedParams: DerivedParam[];
+  defaultMaterials: MaterialSpec[];
+  resolveParams(raw: Record<string, ParamValue>): {
+    resolved: Record<string, ParamValue>;
+    notices: ClampNotice[];
+  };
+  buildModel(
+    resolved: Record<string, ParamValue>,
+    materials: Record<string, MaterialSpec>,
+    categoryOverride?: RevitCategoryId
+  ): ModelIR;
+}
+
+export interface WorkspacePresetV1 {
+  schemaVersion: 1;
+  language: Language;
+  unitMode: UnitMode;
+  activeTemplateId: string;
+  categoryOverrides: Partial<Record<string, RevitCategoryId>>;
+  paramsByTemplate: Record<string, Record<string, ParamValue>>;
+  materialsByTemplate: Record<string, Record<string, [number, number, number]>>;
+}
+
+/**
+ * Evaluates whether a primitive tagged with `visibilityParamId` is visible
+ * under the current resolved parameter values and derived parameters.
+ */
+export function evalVisibilityParam(
+  visibilityParamId: string | undefined,
+  resolvedParams: Record<string, ParamValue>,
+  derivedParams: Array<{ id: string; op: 'not'; sourceParamId?: string; sourceRevitName?: string; resolvedValue?: boolean }>
+): boolean {
+  if (!visibilityParamId) {
+    return true;
+  }
+  const derived = derivedParams.find((d) => d.id === visibilityParamId);
+  if (derived) {
+    if (typeof derived.resolvedValue === 'boolean') {
+      return derived.resolvedValue;
+    }
+    if (derived.sourceParamId !== undefined) {
+      return !Boolean(resolvedParams[derived.sourceParamId]);
+    }
+  }
+  if (visibilityParamId in resolvedParams) {
+    return Boolean(resolvedParams[visibilityParamId]);
+  }
+  return true;
+}

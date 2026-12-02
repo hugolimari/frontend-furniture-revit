@@ -1,0 +1,212 @@
+import { describe, expect, it } from 'vitest';
+import {
+  GeometryValidationError,
+  computeBounds,
+  quantizeMeters,
+  signedArea2D,
+  validateModelIR,
+} from '../geometry/sanitizer';
+import { LodVisibility, MaterialSpec, ModelIR, evalVisibilityParam } from '../types';
+
+const LOD_ALL: LodVisibility = { coarse: true, medium: true, fine: true, plan: true };
+
+const BASE_MAT: MaterialSpec = {
+  id: 'mat1',
+  revitName: 'Material_Test',
+  label: { es: 'Test', en: 'Test' },
+  rgb: [120, 120, 120],
+  shininess: 50,
+  smoothness: 50,
+};
+
+function makeModel(overrides: Partial<ModelIR>): ModelIR {
+  return {
+    templateId: 'test',
+    typeName: 'TestType',
+    category: 'OST_Furniture',
+    primitives: [],
+    materials: [BASE_MAT],
+    infoParams: [],
+    visibilityParams: [],
+    derivedParams: [],
+    identity: { description: 'desc', typeComments: 'comments' },
+    fullBounds: [0, 0, 0, 0, 0, 0],
+    activeBounds: [0, 0, 0, 0, 0, 0],
+    ...overrides,
+  };
+}
+
+describe('sanitizer & geometry invariants', () => {
+  it('quantizes to 1e-4m and rejects non-finite numbers', () => {
+    expect(quantizeMeters(0.8500000000000001)).toBe(0.85);
+    expect(quantizeMeters(-0)).toBe(0);
+    expect(() => quantizeMeters(Number.NaN, 'p1')).toThrow(GeometryValidationError);
+    expect(() => quantizeMeters(Number.POSITIVE_INFINITY, 'p1')).toThrow(GeometryValidationError);
+  });
+
+  it('rejects primitives thinner than 0.003m', () => {
+    const model = makeModel({
+      primitives: [
+        {
+          kind: 'box',
+          id: 'thin_box',
+          x1: 0,
+          y1: 0,
+          x2: 0.5,
+          y2: 0.5,
+          zIni: 0.1,
+          zFin: 0.102,
+          materialId: 'mat1',
+          lod: LOD_ALL,
+        },
+      ],
+    });
+    expect(() => validateModelIR(model)).toThrow(GeometryValidationError);
+  });
+
+  it('normalizes polygon outer CCW and hole CW winding and degrades near-circular stadium holes', () => {
+    const model = makeModel({
+      primitives: [
+        {
+          kind: 'polygon',
+          id: 'poly_cw',
+          // Given CW, should normalize to CCW
+          outer: [
+            [0, 0],
+            [0, 1],
+            [1, 1],
+            [1, 0],
+          ],
+          holes: [
+            {
+              type: 'points',
+              // Given CCW, should normalize to CW
+              points: [
+                [0.2, 0.2],
+                [0.4, 0.2],
+                [0.4, 0.4],
+                [0.2, 0.4],
+              ],
+            },
+            {
+              type: 'stadium',
+              cx: 0.7,
+              cy: 0.7,
+              rMinor: 0.1,
+              halfStraight: 0.001,
+              orientation: 'H',
+            },
+          ],
+          zIni: 0,
+          zFin: 0.05,
+          materialId: 'mat1',
+          lod: LOD_ALL,
+        },
+      ],
+    });
+
+    const validated = validateModelIR(model);
+    const poly = validated.primitives[0];
+    expect(poly.kind).toBe('polygon');
+    if (poly.kind === 'polygon') {
+      expect(signedArea2D(poly.outer)).toBeGreaterThan(0);
+      expect(poly.holes?.[0].type).toBe('points');
+      if (poly.holes?.[0].type === 'points') {
+        expect(signedArea2D(poly.holes[0].points)).toBeLessThan(0);
+      }
+      expect(poly.holes?.[1].type).toBe('circle');
+    }
+  });
+
+  it('validates arc_band chord >= 0.003m for <= pi and > pi and computes cardinal bounds', () => {
+    const validLargeArc = makeModel({
+      primitives: [
+        {
+          kind: 'arc_band',
+          id: 'chair_back',
+          cx: 0,
+          cy: -0.32,
+          rInt: 0.18,
+          rExt: 0.22,
+          angIni: 0,
+          angFin: 1.5 * Math.PI,
+          zIni: 0.5,
+          zFin: 0.84,
+          materialId: 'mat1',
+          lod: LOD_ALL,
+        },
+      ],
+    });
+    const out = validateModelIR(validLargeArc);
+    expect(out.fullBounds).toEqual([-0.22, 0.22, -0.54, -0.1, 0.5, 0.84]);
+
+    const tooShortChord = makeModel({
+      primitives: [
+        {
+          kind: 'arc_band',
+          id: 'tiny_arc',
+          cx: 0,
+          cy: 0,
+          rInt: 0.02,
+          rExt: 0.05,
+          angIni: 0,
+          angFin: 0.06,
+          zIni: 0,
+          zFin: 0.1,
+          materialId: 'mat1',
+          lod: LOD_ALL,
+        },
+      ],
+    });
+    expect(() => validateModelIR(tooShortChord)).toThrow(GeometryValidationError);
+  });
+
+  it('evaluates visibility and differentiates fullBounds vs activeBounds with negative Y', () => {
+    const model = makeModel({
+      visibilityParams: [{ id: 'ShowChair', revitName: 'ShowChair', defaultValue: false }],
+      derivedParams: [
+        {
+          id: 'HideChair',
+          revitName: 'HideChair',
+          op: 'not',
+          sourceRevitName: 'ShowChair',
+          resolvedValue: true,
+        },
+      ],
+      primitives: [
+        {
+          kind: 'box',
+          id: 'counter',
+          x1: 0,
+          y1: 0,
+          x2: 2,
+          y2: 0.8,
+          zIni: 0,
+          zFin: 0.9,
+          materialId: 'mat1',
+          lod: LOD_ALL,
+        },
+        {
+          kind: 'cylinder',
+          id: 'chair',
+          cx: 1,
+          cy: -0.32,
+          radius: 0.2,
+          zIni: 0,
+          zFin: 0.5,
+          materialId: 'mat1',
+          lod: LOD_ALL,
+          visibilityParamId: 'ShowChair',
+        },
+      ],
+    });
+
+    const out = validateModelIR(model);
+    expect(out.fullBounds).toEqual([0, 2, -0.52, 0.8, 0, 0.9]);
+    expect(out.activeBounds).toEqual([0, 2, 0, 0.8, 0, 0.9]);
+
+    expect(evalVisibilityParam('ShowChair', { ShowChair: false }, out.derivedParams)).toBe(false);
+    expect(evalVisibilityParam('HideChair', { ShowChair: false }, out.derivedParams)).toBe(true);
+    expect(computeBounds(out.primitives, () => true)).toEqual([0, 2, -0.52, 0.8, 0, 0.9]);
+  });
+});

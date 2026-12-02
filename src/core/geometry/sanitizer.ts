@@ -1,0 +1,434 @@
+import {
+  Bounds3D,
+  Loop2D,
+  MIN_CURVE_METERS,
+  ModelIR,
+  QUANTIZE_STEP,
+  REVIT_NAME_REGEX,
+  SolidPrimitive,
+} from '../types';
+
+export class GeometryValidationError extends Error {
+  readonly primitiveId: string;
+  readonly code: string;
+
+  constructor(primitiveId: string, code: string, message: string) {
+    super(message);
+    this.name = 'GeometryValidationError';
+    this.primitiveId = primitiveId;
+    this.code = code;
+  }
+}
+
+export function quantizeMeters(value: number, primitiveId = 'model'): number {
+  if (!Number.isFinite(value)) {
+    throw new GeometryValidationError(
+      primitiveId,
+      'NON_FINITE',
+      `Non-finite numeric value detected on "${primitiveId}"`
+    );
+  }
+  const rounded = Math.round(value / QUANTIZE_STEP) * QUANTIZE_STEP;
+  const fixed = Number(rounded.toFixed(4));
+  return fixed === 0 ? 0 : fixed;
+}
+
+export function signedArea2D(points: Array<[number, number]>): number {
+  let sum = 0;
+  for (let i = 0; i < points.length; i++) {
+    const [x1, y1] = points[i];
+    const [x2, y2] = points[(i + 1) % points.length];
+    sum += x1 * y2 - x2 * y1;
+  }
+  return sum * 0.5;
+}
+
+function dist2D(a: [number, number], b: [number, number]): number {
+  return Math.hypot(b[0] - a[0], b[1] - a[1]);
+}
+
+function validatePointLoop(
+  points: Array<[number, number]>,
+  wantCCW: boolean,
+  primitiveId: string
+): Array<[number, number]> {
+  if (points.length < 3) {
+    throw new GeometryValidationError(
+      primitiveId,
+      'DEGENERATE_POLYGON',
+      `Polygon loop on "${primitiveId}" requires at least 3 vertices`
+    );
+  }
+  const qPts: Array<[number, number]> = points.map(([x, y]) => [
+    quantizeMeters(x, primitiveId),
+    quantizeMeters(y, primitiveId),
+  ]);
+
+  for (let i = 0; i < qPts.length; i++) {
+    const len = dist2D(qPts[i], qPts[(i + 1) % qPts.length]);
+    if (len < MIN_CURVE_METERS) {
+      throw new GeometryValidationError(
+        primitiveId,
+        'SHORT_CURVE',
+        `Polygon edge ${i} on "${primitiveId}" is ${len.toFixed(4)}m (< ${MIN_CURVE_METERS}m)`
+      );
+    }
+  }
+
+  const area = signedArea2D(qPts);
+  if (Math.abs(area) < MIN_CURVE_METERS * MIN_CURVE_METERS) {
+    throw new GeometryValidationError(
+      primitiveId,
+      'ZERO_AREA',
+      `Polygon loop on "${primitiveId}" has near-zero area`
+    );
+  }
+
+  const isCCW = area > 0;
+  if (isCCW !== wantCCW) {
+    return [...qPts].reverse();
+  }
+  return qPts;
+}
+
+function normalizeLoop2D(loop: Loop2D, primitiveId: string): Loop2D {
+  if (loop.type === 'points') {
+    return {
+      type: 'points',
+      points: validatePointLoop(loop.points, false, primitiveId),
+    };
+  }
+  if (loop.type === 'circle') {
+    const r = quantizeMeters(loop.radius, primitiveId);
+    if (r < MIN_CURVE_METERS) {
+      throw new GeometryValidationError(
+        primitiveId,
+        'SHORT_RADIUS',
+        `Circle hole radius ${r}m on "${primitiveId}" is below ${MIN_CURVE_METERS}m`
+      );
+    }
+    return {
+      type: 'circle',
+      cx: quantizeMeters(loop.cx, primitiveId),
+      cy: quantizeMeters(loop.cy, primitiveId),
+      radius: r,
+    };
+  }
+
+  const rMinor = quantizeMeters(loop.rMinor, primitiveId);
+  const halfStraight = quantizeMeters(loop.halfStraight, primitiveId);
+  const cx = quantizeMeters(loop.cx, primitiveId);
+  const cy = quantizeMeters(loop.cy, primitiveId);
+
+  if (rMinor < MIN_CURVE_METERS) {
+    throw new GeometryValidationError(
+      primitiveId,
+      'SHORT_RADIUS',
+      `Stadium hole radius ${rMinor}m on "${primitiveId}" is below ${MIN_CURVE_METERS}m`
+    );
+  }
+  if (halfStraight < 0.0015) {
+    return { type: 'circle', cx, cy, radius: rMinor };
+  }
+  return {
+    type: 'stadium',
+    cx,
+    cy,
+    rMinor,
+    halfStraight,
+    orientation: loop.orientation,
+  };
+}
+
+function normalizePrimitive(p: SolidPrimitive): SolidPrimitive {
+  const zIni = quantizeMeters(p.zIni, p.id);
+  const zFin = quantizeMeters(p.zFin, p.id);
+  if (zFin - zIni < MIN_CURVE_METERS) {
+    throw new GeometryValidationError(
+      p.id,
+      'SHORT_HEIGHT',
+      `Extrusion height ${(zFin - zIni).toFixed(4)}m on "${p.id}" is below ${MIN_CURVE_METERS}m`
+    );
+  }
+
+  switch (p.kind) {
+    case 'box': {
+      const x1 = quantizeMeters(p.x1, p.id);
+      const y1 = quantizeMeters(p.y1, p.id);
+      const x2 = quantizeMeters(p.x2, p.id);
+      const y2 = quantizeMeters(p.y2, p.id);
+      if (x2 - x1 < MIN_CURVE_METERS || y2 - y1 < MIN_CURVE_METERS) {
+        throw new GeometryValidationError(
+          p.id,
+          'SHORT_BOX_DIM',
+          `Box "${p.id}" spans (${(x2 - x1).toFixed(4)}m x ${(y2 - y1).toFixed(4)}m) below ${MIN_CURVE_METERS}m`
+        );
+      }
+      return { ...p, x1, y1, x2, y2, zIni, zFin };
+    }
+    case 'cylinder': {
+      const cx = quantizeMeters(p.cx, p.id);
+      const cy = quantizeMeters(p.cy, p.id);
+      const radius = quantizeMeters(p.radius, p.id);
+      if (radius < MIN_CURVE_METERS) {
+        throw new GeometryValidationError(
+          p.id,
+          'SHORT_RADIUS',
+          `Cylinder "${p.id}" radius ${radius}m is below ${MIN_CURVE_METERS}m`
+        );
+      }
+      return { ...p, cx, cy, radius, zIni, zFin };
+    }
+    case 'polygon': {
+      const outer = validatePointLoop(p.outer, true, p.id);
+      const holes = p.holes?.map((h) => normalizeLoop2D(h, p.id));
+      return { ...p, outer, holes, zIni, zFin };
+    }
+    case 'stadium': {
+      const cx = quantizeMeters(p.cx, p.id);
+      const cy = quantizeMeters(p.cy, p.id);
+      const rMinor = quantizeMeters(p.rMinor, p.id);
+      const halfStraight = quantizeMeters(p.halfStraight, p.id);
+      if (rMinor < MIN_CURVE_METERS) {
+        throw new GeometryValidationError(
+          p.id,
+          'SHORT_RADIUS',
+          `Stadium "${p.id}" rMinor ${rMinor}m is below ${MIN_CURVE_METERS}m`
+        );
+      }
+      if (halfStraight > 0 && halfStraight < 0.0015) {
+        return {
+          ...p,
+          cx,
+          cy,
+          rMinor,
+          halfStraight: 0,
+          zIni,
+          zFin,
+        };
+      }
+      let innerHole = p.innerHole;
+      if (innerHole) {
+        const ir = quantizeMeters(innerHole.rMinor, p.id);
+        const ih = quantizeMeters(innerHole.halfStraight, p.id);
+        if (ir < MIN_CURVE_METERS || rMinor - ir < MIN_CURVE_METERS) {
+          throw new GeometryValidationError(
+            p.id,
+            'INVALID_INNER_STADIUM',
+            `Stadium "${p.id}" innerHole clearance violates ${MIN_CURVE_METERS}m`
+          );
+        }
+        innerHole = { rMinor: ir, halfStraight: ih < 0.0015 ? 0 : ih };
+      }
+      return { ...p, cx, cy, rMinor, halfStraight, innerHole, zIni, zFin };
+    }
+    case 'arc_band': {
+      const cx = quantizeMeters(p.cx, p.id);
+      const cy = quantizeMeters(p.cy, p.id);
+      const rInt = quantizeMeters(p.rInt, p.id);
+      const rExt = quantizeMeters(p.rExt, p.id);
+      if (!Number.isFinite(p.angIni) || !Number.isFinite(p.angFin)) {
+        throw new GeometryValidationError(p.id, 'NON_FINITE', `Non-finite arc angles on "${p.id}"`);
+      }
+      const sweep = p.angFin - p.angIni;
+      if (sweep < 0.05 || sweep > 1.95 * Math.PI) {
+        throw new GeometryValidationError(
+          p.id,
+          'INVALID_ARC_SWEEP',
+          `Arc band "${p.id}" sweep ${sweep.toFixed(4)} rad must lie in [0.05, ${(1.95 * Math.PI).toFixed(4)}]`
+        );
+      }
+      if (rInt < MIN_CURVE_METERS || rExt - rInt < MIN_CURVE_METERS) {
+        throw new GeometryValidationError(
+          p.id,
+          'INVALID_ARC_RADII',
+          `Arc band "${p.id}" radii rInt=${rInt}, rExt=${rExt} violate ${MIN_CURVE_METERS}m`
+        );
+      }
+      const chordAngle = sweep > Math.PI ? sweep / 4 : sweep / 2;
+      const innerChord = 2 * rInt * Math.sin(chordAngle);
+      if (innerChord < MIN_CURVE_METERS) {
+        throw new GeometryValidationError(
+          p.id,
+          'SHORT_ARC_CHORD',
+          `Arc band "${p.id}" inner chord ${innerChord.toFixed(4)}m is below ${MIN_CURVE_METERS}m`
+        );
+      }
+      return { ...p, cx, cy, rInt, rExt, zIni, zFin };
+    }
+  }
+}
+
+export function computePrimitiveBounds(p: SolidPrimitive): Bounds3D {
+  switch (p.kind) {
+    case 'box':
+      return [p.x1, p.x2, p.y1, p.y2, p.zIni, p.zFin];
+    case 'cylinder':
+      return [
+        p.cx - p.radius,
+        p.cx + p.radius,
+        p.cy - p.radius,
+        p.cy + p.radius,
+        p.zIni,
+        p.zFin,
+      ];
+    case 'polygon': {
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const [x, y] of p.outer) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+      return [minX, maxX, minY, maxY, p.zIni, p.zFin];
+    }
+    case 'stadium': {
+      const extX = p.orientation === 'H' ? p.halfStraight + p.rMinor : p.rMinor;
+      const extY = p.orientation === 'V' ? p.halfStraight + p.rMinor : p.rMinor;
+      return [p.cx - extX, p.cx + extX, p.cy - extY, p.cy + extY, p.zIni, p.zFin];
+    }
+    case 'arc_band': {
+      const candidateAngles = [p.angIni, p.angFin];
+      const baseTurn = Math.floor(p.angIni / (2 * Math.PI)) * 2 * Math.PI;
+      for (let turn = -1; turn <= 2; turn++) {
+        for (const card of [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5]) {
+          const a = baseTurn + turn * 2 * Math.PI + card;
+          if (a >= p.angIni && a <= p.angFin) {
+            candidateAngles.push(a);
+          }
+        }
+      }
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const a of candidateAngles) {
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        for (const r of [p.rInt, p.rExt]) {
+          const x = p.cx + r * ca;
+          const y = p.cy + r * sa;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+      return [
+        quantizeMeters(minX, p.id),
+        quantizeMeters(maxX, p.id),
+        quantizeMeters(minY, p.id),
+        quantizeMeters(maxY, p.id),
+        p.zIni,
+        p.zFin,
+      ];
+    }
+  }
+}
+
+export function computeBounds(
+  primitives: SolidPrimitive[],
+  isVisibleFn: (p: SolidPrimitive) => boolean = () => true
+): Bounds3D {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  let any = false;
+
+  for (const p of primitives) {
+    if (!isVisibleFn(p)) continue;
+    any = true;
+    const [px1, px2, py1, py2, pz1, pz2] = computePrimitiveBounds(p);
+    if (px1 < minX) minX = px1;
+    if (px2 > maxX) maxX = px2;
+    if (py1 < minY) minY = py1;
+    if (py2 > maxY) maxY = py2;
+    if (pz1 < minZ) minZ = pz1;
+    if (pz2 > maxZ) maxZ = pz2;
+  }
+
+  if (!any) {
+    return [0, 0, 0, 0, 0, 0];
+  }
+  return [minX, maxX, minY, maxY, minZ, maxZ];
+}
+
+export function validateModelIR(model: ModelIR): ModelIR {
+  const matIds = new Set(model.materials.map((m) => m.id));
+  const visIds = new Set<string>([
+    ...model.visibilityParams.map((v) => v.id),
+    ...model.derivedParams.map((d) => d.id),
+  ]);
+
+  const usedNames = new Set<string>();
+  for (const ip of model.infoParams) {
+    if (!REVIT_NAME_REGEX.test(ip.revitName)) {
+      throw new GeometryValidationError(ip.revitName, 'INVALID_REVIT_NAME', `Invalid revitName "${ip.revitName}"`);
+    }
+    if (!Number.isFinite(ip.meters) || ip.meters < 0) {
+      throw new GeometryValidationError(ip.revitName, 'INVALID_INFO_METERS', `Invalid meters on "${ip.revitName}"`);
+    }
+    if (usedNames.has(ip.revitName)) {
+      throw new GeometryValidationError(ip.revitName, 'DUPLICATE_REVIT_NAME', `Duplicate revitName "${ip.revitName}"`);
+    }
+    usedNames.add(ip.revitName);
+  }
+  for (const vp of model.visibilityParams) {
+    if (!REVIT_NAME_REGEX.test(vp.revitName)) {
+      throw new GeometryValidationError(vp.revitName, 'INVALID_REVIT_NAME', `Invalid revitName "${vp.revitName}"`);
+    }
+    if (usedNames.has(vp.revitName)) {
+      throw new GeometryValidationError(vp.revitName, 'DUPLICATE_REVIT_NAME', `Duplicate revitName "${vp.revitName}"`);
+    }
+    usedNames.add(vp.revitName);
+  }
+  for (const dp of model.derivedParams) {
+    if (!REVIT_NAME_REGEX.test(dp.revitName) || !REVIT_NAME_REGEX.test(dp.sourceRevitName)) {
+      throw new GeometryValidationError(dp.revitName, 'INVALID_REVIT_NAME', `Invalid derived revitName "${dp.revitName}"`);
+    }
+    if (usedNames.has(dp.revitName)) {
+      throw new GeometryValidationError(dp.revitName, 'DUPLICATE_REVIT_NAME', `Duplicate revitName "${dp.revitName}"`);
+    }
+    usedNames.add(dp.revitName);
+  }
+
+  const normalizedPrimitives = model.primitives.map((rawPrim) => {
+    if (!matIds.has(rawPrim.materialId)) {
+      throw new GeometryValidationError(
+        rawPrim.id,
+        'UNKNOWN_MATERIAL',
+        `Primitive "${rawPrim.id}" references unknown material "${rawPrim.materialId}"`
+      );
+    }
+    if (rawPrim.visibilityParamId && !visIds.has(rawPrim.visibilityParamId)) {
+      throw new GeometryValidationError(
+        rawPrim.id,
+        'UNKNOWN_VISIBILITY_PARAM',
+        `Primitive "${rawPrim.id}" references unknown visibilityParamId "${rawPrim.visibilityParamId}"`
+      );
+    }
+    return normalizePrimitive(rawPrim);
+  });
+
+  const visMap = new Map<string, boolean>();
+  for (const vp of model.visibilityParams) visMap.set(vp.id, vp.defaultValue);
+  for (const dp of model.derivedParams) visMap.set(dp.id, dp.resolvedValue);
+
+  const fullBounds = computeBounds(normalizedPrimitives, () => true);
+  const activeBounds = computeBounds(normalizedPrimitives, (p) =>
+    p.visibilityParamId ? visMap.get(p.visibilityParamId) ?? true : true
+  );
+
+  return {
+    ...model,
+    primitives: normalizedPrimitives,
+    fullBounds,
+    activeBounds,
+  };
+}

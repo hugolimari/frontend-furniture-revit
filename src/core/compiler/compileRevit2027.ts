@@ -1,0 +1,64 @@
+import { validateModelIR } from '../geometry/sanitizer';
+import { ModelIR } from '../types';
+import { REVIT_2027_KERNEL_BODY, REVIT_2027_KERNEL_PREFIX } from './revitKernelTemplate';
+
+const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+/**
+ * Pure TypeScript UTF-8 to Base64 encoder (no DOM `btoa` or Node `Buffer` dependencies).
+ */
+export function utf8ToBase64(input: string): string {
+  const bytes: number[] = [];
+  for (let i = 0; i < input.length; i++) {
+    let code = input.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff && i + 1 < input.length) {
+      const next = input.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        code = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00);
+        i++;
+      }
+    }
+    if (code < 0x80) {
+      bytes.push(code);
+    } else if (code < 0x800) {
+      bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+    } else if (code < 0x10000) {
+      bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+    } else {
+      bytes.push(
+        0xf0 | (code >> 18),
+        0x80 | ((code >> 12) & 0x3f),
+        0x80 | ((code >> 6) & 0x3f),
+        0x80 | (code & 0x3f)
+      );
+    }
+  }
+
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i];
+    const hasB1 = i + 1 < bytes.length;
+    const hasB2 = i + 2 < bytes.length;
+    const b1 = hasB1 ? bytes[i + 1] : 0;
+    const b2 = hasB2 ? bytes[i + 2] : 0;
+
+    out += BASE64_CHARS[b0 >> 2];
+    out += BASE64_CHARS[((b0 & 0x03) << 4) | (b1 >> 4)];
+    out += hasB1 ? BASE64_CHARS[((b1 & 0x0f) << 2) | (b2 >> 6)] : '=';
+    out += hasB2 ? BASE64_CHARS[b2 & 0x3f] : '=';
+  }
+  return out;
+}
+
+export function compileRevit2027(model: ModelIR, options?: { typeName?: string }): string {
+  const validated = validateModelIR(model);
+  const payload: ModelIR = options?.typeName
+    ? { ...validated, typeName: options.typeName }
+    : validated;
+
+  const jsonStr = JSON.stringify(payload);
+  const b64 = utf8ToBase64(jsonStr);
+
+  const script = `${REVIT_2027_KERNEL_PREFIX}\nPAYLOAD_B64 = "${b64}"\n${REVIT_2027_KERNEL_BODY}`;
+  return script.replace(/\r\n/g, '\n');
+}

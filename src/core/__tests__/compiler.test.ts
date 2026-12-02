@@ -1,0 +1,219 @@
+import { describe, expect, it } from 'vitest';
+import { compileRevit2027, utf8ToBase64 } from '../compiler/compileRevit2027';
+import { validateModelIR } from '../geometry/sanitizer';
+import { LodVisibility, ModelIR, TemplateDefinition } from '../types';
+
+const LOD_ALL: LodVisibility = { coarse: true, medium: true, fine: true, plan: true };
+
+const syntheticDummyTemplate: TemplateDefinition = {
+  id: 'dummy_bench',
+  version: 1,
+  label: { es: 'Banco Dummy', en: 'Dummy Bench' },
+  description: { es: 'Plantilla sintética', en: 'Synthetic template' },
+  defaultCategory: 'OST_GenericModel',
+  viewportHint: { usageDirection: [0, -1, 0.5], frontSideLabel: '-Y' },
+  params: [
+    {
+      id: 'width',
+      kind: 'number',
+      label: { es: 'Ancho', en: 'Width' },
+      group: { es: 'Dim', en: 'Dim' },
+      revitBinding: 'info_length',
+      revitName: 'Info_Width',
+      defaultValue: 1.25,
+    },
+    {
+      id: 'open_flag',
+      kind: 'boolean',
+      label: { es: 'Abrir', en: 'Open' },
+      group: { es: 'Vis', en: 'Vis' },
+      revitBinding: 'visibility_yesno',
+      revitName: 'Open_Flag',
+      defaultValue: false,
+    },
+  ],
+  derivedParams: [
+    {
+      id: 'Closed_Flag',
+      revitName: 'Closed_Flag',
+      label: { es: 'Cerrado', en: 'Closed' },
+      op: 'not',
+      sourceParamId: 'open_flag',
+    },
+  ],
+  defaultMaterials: [
+    {
+      id: 'wood',
+      revitName: 'Madera Roble — Especial',
+      label: { es: 'Madera', en: 'Wood' },
+      rgb: [180, 140, 100],
+      shininess: 50,
+      smoothness: 60,
+    },
+  ],
+  resolveParams(raw) {
+    return {
+      resolved: {
+        width: typeof raw.width === 'number' ? raw.width : 1.25,
+        open_flag: typeof raw.open_flag === 'boolean' ? raw.open_flag : false,
+      },
+      notices: [],
+    };
+  },
+  buildModel(resolved, materials) {
+    const w = Number(resolved.width);
+    const open = Boolean(resolved.open_flag);
+    const model: ModelIR = {
+      templateId: 'dummy_bench',
+      typeName: 'Dummy 1.25m',
+      category: 'OST_GenericModel',
+      materials: [materials.wood ?? this.defaultMaterials[0]],
+      infoParams: [{ revitName: 'Info_Width', meters: w }],
+      visibilityParams: [{ id: 'open_flag', revitName: 'Open_Flag', defaultValue: open }],
+      derivedParams: [
+        {
+          id: 'Closed_Flag',
+          revitName: 'Closed_Flag',
+          op: 'not',
+          sourceRevitName: 'Open_Flag',
+          resolvedValue: !open,
+        },
+      ],
+      identity: { description: 'Dummy', typeComments: 'Test' },
+      fullBounds: [0, w, 0, 0.5, 0, 0.8],
+      activeBounds: [0, w, 0, 0.5, 0, 0.8],
+      primitives: [
+        {
+          kind: 'box',
+          id: 'b1',
+          x1: 0,
+          y1: 0,
+          x2: w,
+          y2: 0.4,
+          zIni: 0,
+          zFin: 0.45,
+          materialId: 'wood',
+          lod: LOD_ALL,
+        },
+        {
+          kind: 'cylinder',
+          id: 'c1',
+          cx: 0.2,
+          cy: 0.2,
+          radius: 0.05,
+          zIni: 0.45,
+          zFin: 0.5,
+          materialId: 'wood',
+          lod: LOD_ALL,
+          visibilityParamId: 'open_flag',
+        },
+        {
+          kind: 'polygon',
+          id: 'p1',
+          outer: [
+            [0, 0],
+            [1, 0],
+            [1, 1],
+            [0, 1],
+          ],
+          holes: [{ type: 'stadium', cx: 0.5, cy: 0.5, rMinor: 0.1, halfStraight: 0.05, orientation: 'H' }],
+          zIni: 0.5,
+          zFin: 0.55,
+          materialId: 'wood',
+          lod: LOD_ALL,
+          visibilityParamId: 'Closed_Flag',
+        },
+        {
+          kind: 'stadium',
+          id: 's1',
+          cx: 0.5,
+          cy: 0.5,
+          rMinor: 0.12,
+          halfStraight: 0.05,
+          orientation: 'V',
+          innerHole: { rMinor: 0.09, halfStraight: 0.05 },
+          zIni: 0.55,
+          zFin: 0.6,
+          materialId: 'wood',
+          lod: LOD_ALL,
+        },
+        {
+          kind: 'arc_band',
+          id: 'a1',
+          cx: 0.5,
+          cy: -0.3,
+          rInt: 0.18,
+          rExt: 0.22,
+          angIni: 0.1,
+          angFin: 1.4 * Math.PI,
+          zIni: 0.5,
+          zFin: 0.8,
+          materialId: 'wood',
+          lod: LOD_ALL,
+        },
+      ],
+    };
+    return validateModelIR(model);
+  },
+};
+
+function assertStaticIronPython27(pySource: string): void {
+  const lines = pySource.split('\n');
+  expect(lines[0]).toBe('# -*- coding: utf-8 -*-');
+  expect(lines[1]).toBe('#! python2');
+  expect(lines[2]).toBe('from __future__ import division');
+  expect(pySource).not.toContain('\r\n');
+
+  // No Python 3 f-strings or annotations
+  expect(pySource).not.toMatch(/\bf["']/);
+  expect(pySource).not.toMatch(/\bdef\s+\w+\([^)]*:\s*[A-Za-z_]/);
+  expect(pySource).not.toMatch(/\)\s*->\s*[A-Za-z_]/);
+
+  // Exclusive Revit 2027 API (no legacy 2018-2023 tokens or SubTransaction/ViewPlan)
+  expect(pySource).not.toContain('ParameterType');
+  expect(pySource).not.toContain('BuiltInParameterGroup');
+  expect(pySource).not.toContain('DisplayUnitType');
+  expect(pySource).not.toContain('.IntegerValue');
+  expect(pySource).not.toContain('SubTransaction');
+  expect(pySource).not.toContain('ViewPlan');
+  expect(pySource).not.toContain('NewReferencePlane');
+
+  // Required Revit 2027 API & safety guards
+  expect(pySource).toContain('SpecTypeId');
+  expect(pySource).toContain('GroupTypeId');
+  expect(pySource).toContain('Category.GetCategory');
+  expect(pySource).toContain('GenericForm');
+  expect(pySource).toContain('M_TO_FT = 1.0 / 0.3048');
+  expect(pySource).toContain('FamilyElementVisibility');
+  expect(pySource).toContain('AssociateElementParameterToFamilyParameter');
+  expect(pySource).toContain('"%d mm" % mm_int');
+}
+
+describe('compileRevit2027 & IronPython 2.7 kernel', () => {
+  it('compiles a synthetic template with all 5 primitives without modifying the compiler', () => {
+    const { resolved } = syntheticDummyTemplate.resolveParams({});
+    const matMap = Object.fromEntries(
+      syntheticDummyTemplate.defaultMaterials.map((m) => [m.id, m])
+    );
+    const ir = syntheticDummyTemplate.buildModel(resolved, matMap);
+    const py = compileRevit2027(ir);
+
+    assertStaticIronPython27(py);
+
+    const match = py.match(/^PAYLOAD_B64 = "([A-Za-z0-9+/=]+)"$/m);
+    expect(match).not.toBeNull();
+    const decodedJson = Buffer.from(match![1], 'base64').toString('utf-8');
+    expect(utf8ToBase64(decodedJson)).toBe(match![1]);
+
+    const parsed = JSON.parse(decodedJson) as ModelIR;
+    expect(parsed.templateId).toBe('dummy_bench');
+    expect(parsed.primitives).toHaveLength(5);
+    expect(parsed.materials[0].revitName).toBe('Madera Roble — Especial');
+    expect(parsed.infoParams[0]).toEqual({ revitName: 'Info_Width', meters: 1.25 });
+    expect(parsed.derivedParams[0]).toMatchObject({
+      revitName: 'Closed_Flag',
+      sourceRevitName: 'Open_Flag',
+      op: 'not',
+    });
+  });
+});

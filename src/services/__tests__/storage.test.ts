@@ -1,0 +1,96 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  WORKSPACE_STORAGE_KEY,
+  createDefaultWorkspaceState,
+  loadWorkspaceState,
+  sanitizeWorkspacePreset,
+  saveWorkspaceState,
+} from '../storage';
+
+describe('workspace localStorage persistence', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it('creates valid default state and roundtrips through localStorage', () => {
+    const def = createDefaultWorkspaceState();
+    expect(def.schemaVersion).toBe(1);
+    expect(def.activeTemplateId).toBe('estanteria');
+
+    const modified = {
+      ...def,
+      language: 'en' as const,
+      unitMode: 'mm' as const,
+      paramsByTemplate: {
+        ...def.paramsByTemplate,
+        estanteria: {
+          ...def.paramsByTemplate.estanteria,
+          ancho_total: 2.2,
+          Mostrar_Puertas_Inferiores: true,
+        },
+      },
+    };
+
+    expect(saveWorkspaceState(modified)).toBe(true);
+    const loaded = loadWorkspaceState();
+    expect(loaded.language).toBe('en');
+    expect(loaded.unitMode).toBe('mm');
+    expect(loaded.paramsByTemplate.estanteria.ancho_total).toBe(2.2);
+    expect(loaded.paramsByTemplate.estanteria.Mostrar_Puertas_Inferiores).toBe(true);
+  });
+
+  it('falls back cleanly on corrupted JSON or mismatched schemaVersion', () => {
+    window.localStorage.setItem(WORKSPACE_STORAGE_KEY, '{bad json');
+    expect(loadWorkspaceState()).toEqual(createDefaultWorkspaceState());
+
+    window.localStorage.setItem(
+      WORKSPACE_STORAGE_KEY,
+      JSON.stringify({ schemaVersion: 99, activeTemplateId: 'unknown' })
+    );
+    expect(loadWorkspaceState()).toEqual(createDefaultWorkspaceState());
+  });
+
+  it('sanitizes unknown templates, invalid categories, non-finite numbers, and invalid RGB', () => {
+    const sanitized = sanitizeWorkspacePreset({
+      schemaVersion: 1,
+      language: 'fr',
+      unitMode: 'in',
+      activeTemplateId: 'does_not_exist',
+      categoryOverrides: { estanteria: 'OST_Walls', bad: 'OST_Furniture' },
+      paramsByTemplate: {
+        estanteria: {
+          ancho_total: Number.NaN,
+          columnas: 4,
+          Mostrar_Zocalo: 'invalid',
+        },
+      },
+      materialsByTemplate: {
+        estanteria: {
+          estructura: [300, -5, 120],
+          fondo: [10, 20, 30],
+        },
+      },
+    });
+
+    expect(sanitized).not.toBeNull();
+    expect(sanitized!.language).toBe('es');
+    expect(sanitized!.unitMode).toBe('m');
+    expect(sanitized!.activeTemplateId).toBe('estanteria');
+    expect(sanitized!.categoryOverrides).toEqual({});
+    expect(sanitized!.paramsByTemplate.estanteria.ancho_total).toBe(1.6);
+    expect(sanitized!.paramsByTemplate.estanteria.columnas).toBe(4);
+    expect(sanitized!.paramsByTemplate.estanteria.Mostrar_Zocalo).toBe(true);
+    expect(sanitized!.materialsByTemplate.estanteria.estructura).toEqual([206, 174, 134]);
+    expect(sanitized!.materialsByTemplate.estanteria.fondo).toEqual([10, 20, 30]);
+  });
+
+  it('returns false gracefully when storage throws QuotaExceededError', () => {
+    const throwingStorage = {
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+    };
+    expect(saveWorkspaceState(createDefaultWorkspaceState(), throwingStorage)).toBe(false);
+  });
+});

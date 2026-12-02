@@ -1,93 +1,205 @@
-import { useMemo, useState } from 'react';
-import { estanteriaTemplate, MaterialSpec, ParamValue } from './core';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  getTemplateById,
+  listTemplates,
+  MaterialSpec,
+  ParamValue,
+  RevitCategoryId,
+  WorkspacePresetV1,
+} from './core';
+import {
+  buildDefaultMaterialsMap,
+  buildDefaultParams,
+  loadWorkspaceState,
+  saveWorkspaceState,
+} from './services/storage';
+import { ExportModal } from './ui/ExportModal';
+import { InspectorPanel } from './ui/InspectorPanel';
+import { TopBar } from './ui/TopBar';
 import { FurnitureScene } from './viewport/FurnitureScene';
 import { CameraViewMode } from './viewport/ViewportControls';
 
-const VIEW_MODES: Array<{ id: CameraViewMode; label: string }> = [
-  { id: 'iso', label: 'Iso' },
-  { id: 'plan', label: 'Planta' },
-  { id: 'front', label: 'Frente' },
-  { id: 'back', label: 'Posterior' },
-];
-
 export default function App() {
+  const templates = useMemo(() => listTemplates(), []);
+  const [workspace, setWorkspace] = useState<WorkspacePresetV1>(() => loadWorkspaceState());
   const [viewMode, setViewMode] = useState<CameraViewMode>('iso');
   const [fitTrigger, setFitTrigger] = useState(0);
+  const [isExportOpen, setIsExportOpen] = useState(false);
 
-  const defaultRaw = useMemo(() => {
-    const raw: Record<string, ParamValue> = {};
-    for (const p of estanteriaTemplate.params) {
-      raw[p.id] = p.defaultValue;
-    }
-    return raw;
+  const latestWorkspaceRef = useRef(workspace);
+  latestWorkspaceRef.current = workspace;
+
+  // Debounced persistence (250 ms) + flush on unload
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      saveWorkspaceState(workspace);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [workspace]);
+
+  useEffect(() => {
+    const handleUnload = () => {
+      saveWorkspaceState(latestWorkspaceRef.current);
+    };
+    window.addEventListener('beforeunload', handleUnload);
+    return () => window.removeEventListener('beforeunload', handleUnload);
   }, []);
 
-  const defaultMaterials = useMemo(() => {
+  const activeTemplate = useMemo(
+    () => getTemplateById(workspace.activeTemplateId) ?? templates[0],
+    [workspace.activeTemplateId, templates]
+  );
+
+  const rawParams = useMemo(
+    () => workspace.paramsByTemplate[activeTemplate.id] ?? buildDefaultParams(activeTemplate),
+    [workspace.paramsByTemplate, activeTemplate]
+  );
+
+  const materialsMap = useMemo(() => {
+    const overrides = workspace.materialsByTemplate[activeTemplate.id] ?? {};
     const map: Record<string, MaterialSpec> = {};
-    for (const m of estanteriaTemplate.defaultMaterials) {
-      map[m.id] = m;
+    for (const def of activeTemplate.defaultMaterials) {
+      const rgb = overrides[def.id] ?? def.rgb;
+      map[def.id] = { ...def, rgb };
     }
     return map;
-  }, []);
+  }, [workspace.materialsByTemplate, activeTemplate]);
 
-  const { resolved } = useMemo(
-    () => estanteriaTemplate.resolveParams(defaultRaw),
-    [defaultRaw]
+  const activeCategory =
+    workspace.categoryOverrides[activeTemplate.id] ?? activeTemplate.defaultCategory;
+
+  const { resolved, notices } = useMemo(
+    () => activeTemplate.resolveParams(rawParams),
+    [activeTemplate, rawParams]
   );
 
   const model = useMemo(
-    () => estanteriaTemplate.buildModel(resolved, defaultMaterials),
-    [resolved, defaultMaterials]
+    () => activeTemplate.buildModel(resolved, materialsMap, activeCategory),
+    [activeTemplate, resolved, materialsMap, activeCategory]
   );
 
+  const handleChangeParam = (paramId: string, value: ParamValue) => {
+    setWorkspace((prev) => ({
+      ...prev,
+      paramsByTemplate: {
+        ...prev.paramsByTemplate,
+        [activeTemplate.id]: {
+          ...(prev.paramsByTemplate[activeTemplate.id] ?? buildDefaultParams(activeTemplate)),
+          [paramId]: value,
+        },
+      },
+    }));
+  };
+
+  const handleChangeMaterialRgb = (materialId: string, rgb: [number, number, number]) => {
+    setWorkspace((prev) => ({
+      ...prev,
+      materialsByTemplate: {
+        ...prev.materialsByTemplate,
+        [activeTemplate.id]: {
+          ...(prev.materialsByTemplate[activeTemplate.id] ??
+            buildDefaultMaterialsMap(activeTemplate)),
+          [materialId]: rgb,
+        },
+      },
+    }));
+  };
+
+  const handleResetMaterials = () => {
+    setWorkspace((prev) => ({
+      ...prev,
+      materialsByTemplate: {
+        ...prev.materialsByTemplate,
+        [activeTemplate.id]: buildDefaultMaterialsMap(activeTemplate),
+      },
+    }));
+  };
+
+  const handleChangeCategory = (cat: RevitCategoryId) => {
+    setWorkspace((prev) => ({
+      ...prev,
+      categoryOverrides: {
+        ...prev.categoryOverrides,
+        [activeTemplate.id]: cat,
+      },
+    }));
+  };
+
+  const handleResetTemplate = () => {
+    setWorkspace((prev) => ({
+      ...prev,
+      categoryOverrides: {
+        ...prev.categoryOverrides,
+        [activeTemplate.id]: activeTemplate.defaultCategory,
+      },
+      paramsByTemplate: {
+        ...prev.paramsByTemplate,
+        [activeTemplate.id]: buildDefaultParams(activeTemplate),
+      },
+      materialsByTemplate: {
+        ...prev.materialsByTemplate,
+        [activeTemplate.id]: buildDefaultMaterialsMap(activeTemplate),
+      },
+    }));
+    setFitTrigger((v) => v + 1);
+  };
+
   return (
-    <div className="flex h-screen w-screen flex-col bg-[#0E1013] text-[#E5E7EB]">
-      <header className="flex h-[44px] items-center justify-between border-b border-[#2A2F38] bg-[#141619] px-4">
-        <div className="flex items-center gap-3">
-          <span className="font-mono-cad text-xs font-semibold tracking-wider text-[#E5E7EB]">
-            MUEBLEGEN // REVIT 2027
-          </span>
-          <span className="border border-[#2A2F38] px-1.5 py-0.5 font-mono-cad text-[11px] text-[#9CA3AF]">
-            {estanteriaTemplate.label.es}
-          </span>
-        </div>
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0E1013] text-[#E5E7EB]">
+      <TopBar
+        templates={templates}
+        activeTemplateId={activeTemplate.id}
+        onSelectTemplate={(id) => {
+          setWorkspace((prev) => ({ ...prev, activeTemplateId: id }));
+          setFitTrigger((v) => v + 1);
+        }}
+        viewMode={viewMode}
+        onSelectViewMode={setViewMode}
+        onFitView={() => setFitTrigger((v) => v + 1)}
+        unitMode={workspace.unitMode}
+        onChangeUnitMode={(unitMode) => setWorkspace((prev) => ({ ...prev, unitMode }))}
+        language={workspace.language}
+        onChangeLanguage={(language) => setWorkspace((prev) => ({ ...prev, language }))}
+        onResetTemplate={handleResetTemplate}
+        onOpenExport={() => setIsExportOpen(true)}
+      />
 
-        <div className="flex items-center gap-1">
-          {VIEW_MODES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              onClick={() => setViewMode(m.id)}
-              className={`border px-2.5 py-1 font-mono-cad text-[11px] transition-colors ${
-                viewMode === m.id
-                  ? 'border-[#2563EB] bg-[#2563EB] text-white'
-                  : 'border-[#2A2F38] bg-[#0E1013] text-[#9CA3AF] hover:text-[#E5E7EB]'
-              }`}
-            >
-              {m.label}
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => setFitTrigger((v) => v + 1)}
-            className="ml-1 border border-[#2A2F38] bg-[#0E1013] px-2.5 py-1 font-mono-cad text-[11px] text-[#9CA3AF] hover:text-[#E5E7EB]"
-          >
-            Encuadrar
-          </button>
-        </div>
-      </header>
+      <div className="flex flex-1 overflow-hidden">
+        <main className="relative flex-1 overflow-hidden">
+          <FurnitureScene
+            model={model}
+            resolvedParams={resolved}
+            usageDirection={activeTemplate.viewportHint.usageDirection}
+            frontSideLabel={activeTemplate.viewportHint.frontSideLabel}
+            viewMode={viewMode}
+            fitTrigger={fitTrigger}
+            language={workspace.language}
+          />
+        </main>
 
-      <main className="relative flex-1 overflow-hidden">
-        <FurnitureScene
-          model={model}
+        <InspectorPanel
+          template={activeTemplate}
+          rawParams={rawParams}
           resolvedParams={resolved}
-          usageDirection={estanteriaTemplate.viewportHint.usageDirection}
-          frontSideLabel={estanteriaTemplate.viewportHint.frontSideLabel}
-          viewMode={viewMode}
-          fitTrigger={fitTrigger}
-          language="es"
+          notices={notices}
+          model={model}
+          materialsMap={materialsMap}
+          category={activeCategory}
+          language={workspace.language}
+          unitMode={workspace.unitMode}
+          onChangeParam={handleChangeParam}
+          onChangeMaterialRgb={handleChangeMaterialRgb}
+          onResetMaterials={handleResetMaterials}
+          onChangeCategory={handleChangeCategory}
         />
-      </main>
+      </div>
+
+      <ExportModal
+        isOpen={isExportOpen}
+        onClose={() => setIsExportOpen(false)}
+        model={model}
+        language={workspace.language}
+      />
     </div>
   );
 }

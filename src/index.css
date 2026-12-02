@@ -2,6 +2,7 @@
 
 :root {
   color-scheme: dark;
+  accent-color: #2563eb;
   --cad-bg: #0e1013;
   --cad-panel: #141619;
   --cad-border: #2a2f38;
@@ -24,4 +25,19 @@ body,
 .font-mono-cad {
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-variant-numeric: tabular-nums;
+}
+
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(14, 16, 19, 0.78);
 }

@@ -1,0 +1,185 @@
+import {
+  getTemplateById,
+  listTemplates,
+  ParamValue,
+  RevitCategoryId,
+  TemplateDefinition,
+  WorkspacePresetV1,
+} from '../core';
+
+export const WORKSPACE_STORAGE_KEY = 'mueblegen:workspace:v1';
+
+const VALID_CATEGORIES = new Set<RevitCategoryId>([
+  'OST_Furniture',
+  'OST_Casework',
+  'OST_PlumbingFixtures',
+  'OST_GenericModel',
+]);
+
+export function buildDefaultParams(tpl: TemplateDefinition): Record<string, ParamValue> {
+  const raw: Record<string, ParamValue> = {};
+  for (const p of tpl.params) {
+    raw[p.id] = p.defaultValue;
+  }
+  return raw;
+}
+
+export function buildDefaultMaterialsMap(
+  tpl: TemplateDefinition
+): Record<string, [number, number, number]> {
+  const map: Record<string, [number, number, number]> = {};
+  for (const m of tpl.defaultMaterials) {
+    map[m.id] = [...m.rgb] as [number, number, number];
+  }
+  return map;
+}
+
+export function createDefaultWorkspaceState(): WorkspacePresetV1 {
+  const templates = listTemplates();
+  const first = templates[0];
+  const paramsByTemplate: Record<string, Record<string, ParamValue>> = {};
+  const materialsByTemplate: Record<string, Record<string, [number, number, number]>> = {};
+
+  for (const tpl of templates) {
+    paramsByTemplate[tpl.id] = buildDefaultParams(tpl);
+    materialsByTemplate[tpl.id] = buildDefaultMaterialsMap(tpl);
+  }
+
+  return {
+    schemaVersion: 1,
+    language: 'es',
+    unitMode: 'm',
+    activeTemplateId: first.id,
+    categoryOverrides: {},
+    paramsByTemplate,
+    materialsByTemplate,
+  };
+}
+
+function isValidRgbTuple(val: unknown): val is [number, number, number] {
+  return (
+    Array.isArray(val) &&
+    val.length === 3 &&
+    val.every((c) => typeof c === 'number' && Number.isFinite(c) && c >= 0 && c <= 255)
+  );
+}
+
+export function sanitizeWorkspacePreset(raw: unknown): WorkspacePresetV1 | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return null;
+  }
+  const obj = raw as Record<string, unknown>;
+  if (obj.schemaVersion !== 1) {
+    return null;
+  }
+
+  const defaults = createDefaultWorkspaceState();
+  const language = obj.language === 'en' ? 'en' : 'es';
+  const unitMode = obj.unitMode === 'mm' ? 'mm' : 'm';
+
+  const activeTemplateId =
+    typeof obj.activeTemplateId === 'string' && getTemplateById(obj.activeTemplateId)
+      ? obj.activeTemplateId
+      : defaults.activeTemplateId;
+
+  const categoryOverrides: Partial<Record<string, RevitCategoryId>> = {};
+  if (obj.categoryOverrides && typeof obj.categoryOverrides === 'object' && !Array.isArray(obj.categoryOverrides)) {
+    for (const [tid, cat] of Object.entries(obj.categoryOverrides as Record<string, unknown>)) {
+      if (getTemplateById(tid) && typeof cat === 'string' && VALID_CATEGORIES.has(cat as RevitCategoryId)) {
+        categoryOverrides[tid] = cat as RevitCategoryId;
+      }
+    }
+  }
+
+  const paramsByTemplate = { ...defaults.paramsByTemplate };
+  if (obj.paramsByTemplate && typeof obj.paramsByTemplate === 'object' && !Array.isArray(obj.paramsByTemplate)) {
+    for (const [tid, pObj] of Object.entries(obj.paramsByTemplate as Record<string, unknown>)) {
+      const tpl = getTemplateById(tid);
+      if (!tpl || !pObj || typeof pObj !== 'object' || Array.isArray(pObj)) continue;
+
+      const merged: Record<string, ParamValue> = { ...defaults.paramsByTemplate[tid] };
+      for (const desc of tpl.params) {
+        const candidate = (pObj as Record<string, unknown>)[desc.id];
+        if (desc.kind === 'number' && typeof candidate === 'number' && Number.isFinite(candidate)) {
+          merged[desc.id] = candidate;
+        } else if (desc.kind === 'boolean' && typeof candidate === 'boolean') {
+          merged[desc.id] = candidate;
+        } else if (
+          desc.kind === 'enum' &&
+          typeof candidate === 'string' &&
+          desc.options?.some((o) => o.value === candidate)
+        ) {
+          merged[desc.id] = candidate;
+        }
+      }
+      // Run non-destructive validation/clamping check without overwriting raw valid requests
+      tpl.resolveParams(merged);
+      paramsByTemplate[tid] = merged;
+    }
+  }
+
+  const materialsByTemplate = { ...defaults.materialsByTemplate };
+  if (
+    obj.materialsByTemplate &&
+    typeof obj.materialsByTemplate === 'object' &&
+    !Array.isArray(obj.materialsByTemplate)
+  ) {
+    for (const [tid, mObj] of Object.entries(obj.materialsByTemplate as Record<string, unknown>)) {
+      const tpl = getTemplateById(tid);
+      if (!tpl || !mObj || typeof mObj !== 'object' || Array.isArray(mObj)) continue;
+      const mergedMats: Record<string, [number, number, number]> = {
+        ...defaults.materialsByTemplate[tid],
+      };
+      for (const mat of tpl.defaultMaterials) {
+        const candidate = (mObj as Record<string, unknown>)[mat.id];
+        if (isValidRgbTuple(candidate)) {
+          mergedMats[mat.id] = [
+            Math.round(candidate[0]),
+            Math.round(candidate[1]),
+            Math.round(candidate[2]),
+          ];
+        }
+      }
+      materialsByTemplate[tid] = mergedMats;
+    }
+  }
+
+  return {
+    schemaVersion: 1,
+    language,
+    unitMode,
+    activeTemplateId,
+    categoryOverrides,
+    paramsByTemplate,
+    materialsByTemplate,
+  };
+}
+
+export function loadWorkspaceState(
+  storage: Pick<Storage, 'getItem'> | undefined =
+    typeof window !== 'undefined' ? window.localStorage : undefined
+): WorkspacePresetV1 {
+  if (!storage) return createDefaultWorkspaceState();
+  try {
+    const raw = storage.getItem(WORKSPACE_STORAGE_KEY);
+    if (!raw) return createDefaultWorkspaceState();
+    const parsed = JSON.parse(raw);
+    return sanitizeWorkspacePreset(parsed) ?? createDefaultWorkspaceState();
+  } catch {
+    return createDefaultWorkspaceState();
+  }
+}
+
+export function saveWorkspaceState(
+  state: WorkspacePresetV1,
+  storage: Pick<Storage, 'setItem'> | undefined =
+    typeof window !== 'undefined' ? window.localStorage : undefined
+): boolean {
+  if (!storage) return false;
+  try {
+    storage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(state));
+    return true;
+  } catch {
+    return false;
+  }
+}

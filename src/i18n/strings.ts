@@ -43,6 +43,15 @@ export type UiMessageKey =
   | 'export.errorTitle'
   | 'export.bytes'
   | 'export.primitivesCount'
+  | 'export.otherFormatsTitle'
+  | 'export.otherFormatsHint'
+  | 'export.formatGlb'
+  | 'export.formatDxf'
+  | 'export.formatSvg'
+  | 'export.formatCsv'
+  | 'export.formatStl'
+  | 'export.formatObj'
+  | 'export.otherError'
   | 'clamp.colsMinClear'
   | 'clamp.levelsMinClear'
   | 'clamp.generic'
@@ -100,6 +109,16 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'export.errorTitle': 'Error de validación geométrica',
     'export.bytes': 'Tamaño',
     'export.primitivesCount': 'Sólidos',
+    'export.otherFormatsTitle': 'Otros formatos opcionales (solo sólidos visibles activos)',
+    'export.otherFormatsHint':
+      'Exporta el estado actual sin alterar el script principal de Revit 2027.',
+    'export.formatGlb': 'Malla PBR 3D (Blender / Rhino)',
+    'export.formatDxf': 'CAD 3D por capas (AutoCAD)',
+    'export.formatSvg': 'Plano 2D Planta + Elevación',
+    'export.formatCsv': 'Lista de despiece (BOM mm)',
+    'export.formatStl': 'Impresión 3D binaria',
+    'export.formatObj': 'Geometría Wavefront',
+    'export.otherError': 'No se pudo generar el archivo solicitado.',
     'clamp.colsMinClear':
       'Columnas reducidas de {requested} a {applied} para mantener vano libre mínimo de {minClear}.',
     'clamp.levelsMinClear':
@@ -159,6 +178,16 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'export.errorTitle': 'Geometry validation error',
     'export.bytes': 'Size',
     'export.primitivesCount': 'Solids',
+    'export.otherFormatsTitle': 'Other optional formats (currently visible solids)',
+    'export.otherFormatsHint':
+      'Exports the active configuration alongside the main Revit 2027 script.',
+    'export.formatGlb': 'PBR 3D Mesh (Blender / Rhino)',
+    'export.formatDxf': 'Layered 3D CAD (AutoCAD)',
+    'export.formatSvg': '2D Plan + Elevation Sheet',
+    'export.formatCsv': 'Cut list / BOM (mm)',
+    'export.formatStl': '3D Printing Binary',
+    'export.formatObj': 'Wavefront Geometry',
+    'export.otherError': 'Could not generate the requested export file.',
     'clamp.colsMinClear':
       'Columns clamped from {requested} to {applied} to preserve {minClear} minimum clear bay width.',
     'clamp.levelsMinClear':

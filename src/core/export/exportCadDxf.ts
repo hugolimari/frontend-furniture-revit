@@ -1,0 +1,182 @@
+import { ModelIR, SolidPrimitive } from '../types';
+import {
+  buildMaterialMap,
+  filterActivePrimitives,
+  sampleArcBandPoints,
+  sampleCirclePoints,
+  sampleLoopPoints,
+  sampleStadiumPoints,
+} from './shared';
+
+function sanitizeLayerName(raw: string): string {
+  const clean = raw.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
+  return `MG_${clean || 'DEFAULT'}`.slice(0, 31);
+}
+
+function formatNum(n: number): string {
+  return n.toFixed(4);
+}
+
+function dxf3DFace(
+  layer: string,
+  p1: [number, number, number],
+  p2: [number, number, number],
+  p3: [number, number, number],
+  p4: [number, number, number]
+): string[] {
+  return [
+    '0',
+    '3DFACE',
+    '8',
+    layer,
+    '10',
+    formatNum(p1[0]),
+    '20',
+    formatNum(p1[1]),
+    '30',
+    formatNum(p1[2]),
+    '11',
+    formatNum(p2[0]),
+    '21',
+    formatNum(p2[1]),
+    '31',
+    formatNum(p2[2]),
+    '12',
+    formatNum(p3[0]),
+    '22',
+    formatNum(p3[1]),
+    '32',
+    formatNum(p3[2]),
+    '13',
+    formatNum(p4[0]),
+    '23',
+    formatNum(p4[1]),
+    '33',
+    formatNum(p4[2]),
+  ];
+}
+
+function dxfClosedPolyline3D(layer: string, pts: Array<[number, number]>, z: number): string[] {
+  const out: string[] = ['0', 'POLYLINE', '8', layer, '66', '1', '70', '9'];
+  for (const [x, y] of pts) {
+    out.push('0', 'VERTEX', '8', layer, '70', '32', '10', formatNum(x), '20', formatNum(y), '30', formatNum(z));
+  }
+  out.push('0', 'SEQEND');
+  return out;
+}
+
+function emitExtrudedLoopFaces(
+  layer: string,
+  pts: Array<[number, number]>,
+  zIni: number,
+  zFin: number
+): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    out.push(
+      ...dxf3DFace(
+        layer,
+        [a[0], a[1], zIni],
+        [b[0], b[1], zIni],
+        [b[0], b[1], zFin],
+        [a[0], a[1], zFin]
+      )
+    );
+  }
+  out.push(...dxfClosedPolyline3D(layer, pts, zIni));
+  out.push(...dxfClosedPolyline3D(layer, pts, zFin));
+  return out;
+}
+
+function emitPrimitiveEntities(prim: SolidPrimitive, layer: string): string[] {
+  if (prim.kind === 'box') {
+    const { x1, y1, x2, y2, zIni, zFin } = prim;
+    return [
+      ...dxf3DFace(layer, [x1, y1, zIni], [x2, y1, zIni], [x2, y2, zIni], [x1, y2, zIni]),
+      ...dxf3DFace(layer, [x1, y1, zFin], [x2, y1, zFin], [x2, y2, zFin], [x1, y2, zFin]),
+      ...dxf3DFace(layer, [x1, y1, zIni], [x2, y1, zIni], [x2, y1, zFin], [x1, y1, zFin]),
+      ...dxf3DFace(layer, [x2, y1, zIni], [x2, y2, zIni], [x2, y2, zFin], [x2, y1, zFin]),
+      ...dxf3DFace(layer, [x2, y2, zIni], [x1, y2, zIni], [x1, y2, zFin], [x2, y2, zFin]),
+      ...dxf3DFace(layer, [x1, y2, zIni], [x1, y1, zIni], [x1, y1, zFin], [x1, y2, zFin]),
+    ];
+  }
+
+  if (prim.kind === 'cylinder') {
+    const pts = sampleCirclePoints(prim.cx, prim.cy, prim.radius, 24);
+    return emitExtrudedLoopFaces(layer, pts, prim.zIni, prim.zFin);
+  }
+
+  if (prim.kind === 'polygon') {
+    const out = emitExtrudedLoopFaces(layer, prim.outer, prim.zIni, prim.zFin);
+    if (prim.holes) {
+      for (const h of prim.holes) {
+        out.push(...emitExtrudedLoopFaces(layer, sampleLoopPoints(h), prim.zIni, prim.zFin));
+      }
+    }
+    return out;
+  }
+
+  if (prim.kind === 'stadium') {
+    const pts = sampleStadiumPoints(
+      prim.cx,
+      prim.cy,
+      prim.rMinor,
+      prim.halfStraight,
+      prim.orientation,
+      12
+    );
+    const out = emitExtrudedLoopFaces(layer, pts, prim.zIni, prim.zFin);
+    if (prim.innerHole) {
+      const holePts = sampleStadiumPoints(
+        prim.cx,
+        prim.cy,
+        prim.innerHole.rMinor,
+        prim.innerHole.halfStraight,
+        prim.orientation,
+        12
+      );
+      out.push(...emitExtrudedLoopFaces(layer, holePts, prim.zIni, prim.zFin));
+    }
+    return out;
+  }
+
+  const arcPts = sampleArcBandPoints(
+    prim.cx,
+    prim.cy,
+    prim.rInt,
+    prim.rExt,
+    prim.angIni,
+    prim.angFin,
+    24
+  );
+  return emitExtrudedLoopFaces(layer, arcPts, prim.zIni, prim.zFin);
+}
+
+/**
+ * Generates an R12 ASCII DXF file in meters (Z-up) organized by material layers.
+ */
+export function exportCadDxf(model: ModelIR): string {
+  const active = filterActivePrimitives(model);
+  const matMap = buildMaterialMap(model);
+  const lines: string[] = [];
+
+  lines.push('0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1009', '9', '$INSUNITS', '70', '6', '0', 'ENDSEC');
+
+  lines.push('0', 'SECTION', '2', 'TABLES', '0', 'TABLE', '2', 'LAYER', '70', String(model.materials.length));
+  for (let i = 0; i < model.materials.length; i++) {
+    const mat = model.materials[i];
+    lines.push('0', 'LAYER', '2', sanitizeLayerName(mat.id), '70', '0', '62', String((i % 7) + 1), '6', 'CONTINUOUS');
+  }
+  lines.push('0', 'ENDTAB', '0', 'ENDSEC');
+
+  lines.push('0', 'SECTION', '2', 'ENTITIES');
+  for (const prim of active) {
+    const matId = matMap[prim.materialId]?.id ?? prim.materialId;
+    lines.push(...emitPrimitiveEntities(prim, sanitizeLayerName(matId)));
+  }
+  lines.push('0', 'ENDSEC', '0', 'EOF');
+
+  return `${lines.join('\n')}\n`;
+}

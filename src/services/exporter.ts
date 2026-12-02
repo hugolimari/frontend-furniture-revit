@@ -33,16 +33,33 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
   return ok;
 }
 
-export function downloadPythonFile(templateId: string, scriptContent: string): void {
-  const normalized = scriptContent.replace(/\r\n/g, '\n');
-  const blob = new Blob([normalized], { type: 'text/x-python;charset=utf-8' });
+export function downloadBlob(filename: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);
-
   const link = document.createElement('a');
   link.href = url;
-  link.download = `${templateId}_revit2027.py`;
+  link.download = filename;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+}
+
+export function downloadTextFile(filename: string, mimeType: string, content: string): void {
+  const blob = new Blob([content], { type: mimeType });
+  downloadBlob(filename, blob);
+}
+
+export function downloadBinaryFile(
+  filename: string,
+  mimeType: string,
+  bytes: ArrayBuffer | Uint8Array
+): void {
+  const part = bytes instanceof Uint8Array ? new Uint8Array(bytes) : bytes;
+  const blob = new Blob([part], { type: mimeType });
+  downloadBlob(filename, blob);
+}
+
+export function downloadPythonFile(templateId: string, scriptContent: string): void {
+  const normalized = scriptContent.replace(/\r\n/g, '\n');
+  downloadTextFile(`${templateId}_revit2027.py`, 'text/x-python;charset=utf-8', normalized);
 }

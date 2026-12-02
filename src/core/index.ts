@@ -1,6 +1,10 @@
 export * from './types';
 export * from './geometry/sanitizer';
 export * from './compiler/compileRevit2027';
+export { filterActivePrimitives } from './export/shared';
+export { exportBomCsv } from './export/exportBomCsv';
+export { exportDrawingSvg } from './export/exportDrawingSvg';
+export { exportCadDxf } from './export/exportCadDxf';
 export * from './templates/catalog';
 export { estanteriaTemplate } from './templates/estanteria';
 export { lavamanosTemplate } from './templates/lavamanos';

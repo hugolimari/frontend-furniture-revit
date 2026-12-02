@@ -1,9 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Copy, Download, X } from 'lucide-react';
-import { compileRevit2027, Language, ModelIR } from '../core';
+import {
+  Box,
+  Check,
+  Copy,
+  Download,
+  FileSpreadsheet,
+  Layers,
+  PenTool,
+  Printer,
+  X,
+} from 'lucide-react';
+import {
+  compileRevit2027,
+  exportBomCsv,
+  exportCadDxf,
+  exportDrawingSvg,
+  Language,
+  ModelIR,
+} from '../core';
 import { RFT_GUIDE } from '../i18n/rftGuide';
 import { translate } from '../i18n/strings';
-import { copyTextToClipboard, downloadPythonFile } from '../services/exporter';
+import {
+  copyTextToClipboard,
+  downloadBinaryFile,
+  downloadPythonFile,
+  downloadTextFile,
+} from '../services/exporter';
+import { exportModelGlb, exportModelObj, exportModelStl } from '../services/meshExporters';
 
 interface ExportModalProps {
   isOpen: boolean;
@@ -15,6 +38,8 @@ interface ExportModalProps {
 export function ExportModal({ isOpen, onClose, model, language }: ExportModalProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [busyFormat, setBusyFormat] = useState<string | null>(null);
+  const [otherError, setOtherError] = useState<string | null>(null);
 
   // Lazy compilation only while modal is open
   const compileResult = useMemo(() => {
@@ -35,6 +60,7 @@ export function ExportModal({ isOpen, onClose, model, language }: ExportModalPro
 
     if (isOpen && !dialog.open) {
       setCopyState('idle');
+      setOtherError(null);
       dialog.showModal();
     } else if (!isOpen && dialog.open) {
       dialog.close();
@@ -87,6 +113,35 @@ export function ExportModal({ isOpen, onClose, model, language }: ExportModalPro
     downloadPythonFile(model.templateId, compileResult.script);
   };
 
+  const handleOptionalExport = async (
+    format: 'glb' | 'dxf' | 'svg' | 'csv' | 'stl' | 'obj'
+  ) => {
+    setBusyFormat(format);
+    setOtherError(null);
+    const base = `${model.templateId}_mueblegen`;
+    try {
+      if (format === 'glb') {
+        const buf = await exportModelGlb(model);
+        downloadBinaryFile(`${base}.glb`, 'model/gltf-binary', buf);
+      } else if (format === 'stl') {
+        const bytes = exportModelStl(model);
+        downloadBinaryFile(`${base}.stl`, 'model/stl', bytes);
+      } else if (format === 'obj') {
+        downloadTextFile(`${base}.obj`, 'text/plain;charset=utf-8', exportModelObj(model));
+      } else if (format === 'dxf') {
+        downloadTextFile(`${base}.dxf`, 'application/dxf;charset=utf-8', exportCadDxf(model));
+      } else if (format === 'svg') {
+        downloadTextFile(`${base}.svg`, 'image/svg+xml;charset=utf-8', exportDrawingSvg(model));
+      } else {
+        downloadTextFile(`${base}_despiece.csv`, 'text/csv;charset=utf-8', exportBomCsv(model));
+      }
+    } catch {
+      setOtherError(translate(language, 'export.otherError'));
+    } finally {
+      setBusyFormat(null);
+    }
+  };
+
   const byteLength = compileResult.script.length;
   const guideSections = RFT_GUIDE[language];
 
@@ -96,7 +151,7 @@ export function ExportModal({ isOpen, onClose, model, language }: ExportModalPro
       {...({ closedby: 'any' } as Record<string, string>)}
       aria-labelledby="export-modal-title"
       onClose={onClose}
-      className="m-auto max-h-[88vh] w-[min(860px,94vw)] border border-[#2A2F38] bg-[#141619] p-0 text-[#E5E7EB]"
+      className="m-auto max-h-[88vh] w-[min(860px,94vw)] overflow-hidden border border-[#2A2F38] bg-[#141619] p-0 text-[#E5E7EB] open:flex open:flex-col"
     >
       <div className="flex items-center justify-between border-b border-[#2A2F38] px-4 py-3">
         <div>
@@ -178,6 +233,52 @@ export function ExportModal({ isOpen, onClose, model, language }: ExportModalPro
             </pre>
           </>
         )}
+
+        <div className="border border-[#2A2F38] bg-[#0E1013] p-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-mono-cad text-xs font-semibold text-[#E5E7EB]">
+              {translate(language, 'export.otherFormatsTitle')}
+            </h2>
+            <span className="text-[11px] text-[#9CA3AF]">
+              {translate(language, 'export.otherFormatsHint')}
+            </span>
+          </div>
+
+          <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {(
+              [
+                { id: 'glb', ext: '.GLB', key: 'export.formatGlb', Icon: Box },
+                { id: 'dxf', ext: '.DXF', key: 'export.formatDxf', Icon: Layers },
+                { id: 'svg', ext: '.SVG', key: 'export.formatSvg', Icon: PenTool },
+                { id: 'csv', ext: '.CSV', key: 'export.formatCsv', Icon: FileSpreadsheet },
+                { id: 'stl', ext: '.STL', key: 'export.formatStl', Icon: Printer },
+                { id: 'obj', ext: '.OBJ', key: 'export.formatObj', Icon: Box },
+              ] as const
+            ).map(({ id, ext, key, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                disabled={busyFormat !== null}
+                onClick={() => void handleOptionalExport(id)}
+                className="flex items-start gap-2 border border-[#2A2F38] bg-[#141619] px-2.5 py-2 text-left transition-colors hover:border-[#2563EB] disabled:opacity-50"
+              >
+                <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
+                <span className="min-w-0">
+                  <span className="font-mono-cad block text-xs font-semibold text-[#E5E7EB]">
+                    {ext}
+                  </span>
+                  <span className="block truncate text-[10px] text-[#9CA3AF]">
+                    {translate(language, key)}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {otherError && (
+            <p className="mt-2 font-mono-cad text-xs text-[#FCA5A5]">{otherError}</p>
+          )}
+        </div>
 
         <details className="border border-[#2A2F38] bg-[#0E1013] p-3" open>
           <summary className="cursor-pointer font-mono-cad text-xs font-semibold text-[#E5E7EB]">

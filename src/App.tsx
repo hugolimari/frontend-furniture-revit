@@ -16,6 +16,7 @@ import {
   loadWorkspaceState,
   saveWorkspaceState,
 } from './services/storage';
+import { ErrorBoundary } from './ui/ErrorBoundary';
 import { ExportModal } from './ui/ExportModal';
 import { InspectorPanel } from './ui/InspectorPanel';
 import { TopBar } from './ui/TopBar';
@@ -222,15 +223,22 @@ export default function App() {
               </button>
             </div>
           )}
-          <FurnitureScene
-            model={model}
-            resolvedParams={resolved}
-            usageDirection={activeTemplate.viewportHint.usageDirection}
-            frontSideLabel={activeTemplate.viewportHint.frontSideLabel}
-            viewMode={viewMode}
-            fitTrigger={fitTrigger}
+          <ErrorBoundary
+            scope="viewport"
             language={workspace.language}
-          />
+            onReset={handleResetTemplate}
+            resetKeys={[activeTemplate.id, resolved, model]}
+          >
+            <FurnitureScene
+              model={model}
+              resolvedParams={resolved}
+              usageDirection={activeTemplate.viewportHint.usageDirection}
+              frontSideLabel={activeTemplate.viewportHint.frontSideLabel}
+              viewMode={viewMode}
+              fitTrigger={fitTrigger}
+              language={workspace.language}
+            />
+          </ErrorBoundary>
         </main>
 
         <InspectorPanel

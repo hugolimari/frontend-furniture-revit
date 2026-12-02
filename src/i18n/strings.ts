@@ -45,7 +45,13 @@ export type UiMessageKey =
   | 'export.primitivesCount'
   | 'clamp.colsMinClear'
   | 'clamp.levelsMinClear'
-  | 'clamp.generic';
+  | 'clamp.generic'
+  | 'error.appTitle'
+  | 'error.viewportTitle'
+  | 'error.subtitle'
+  | 'error.resetTemplate'
+  | 'error.resetWorkspace'
+  | 'error.reload';
 
 const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
   es: {
@@ -99,6 +105,13 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'clamp.levelsMinClear':
       'Niveles reducidos de {requested} a {applied} para mantener altura libre mínima de {minClear}.',
     'clamp.generic': 'Parámetro ajustado de {requested} a {applied}.',
+    'error.appTitle': 'Error de renderizado en la aplicación',
+    'error.viewportTitle': 'No se pudo renderizar la vista 3D',
+    'error.subtitle':
+      'Se capturó una excepción inesperada para evitar una pantalla en negro. Puedes restablecer los parámetros o recargar el entorno.',
+    'error.resetTemplate': 'Restablecer plantilla',
+    'error.resetWorkspace': 'Limpiar estado guardado y recargar',
+    'error.reload': 'Recargar página',
   },
   en: {
     'app.title': 'MUEBLEGEN // REVIT 2027',
@@ -151,6 +164,13 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'clamp.levelsMinClear':
       'Levels clamped from {requested} to {applied} to preserve {minClear} minimum clear bay height.',
     'clamp.generic': 'Parameter clamped from {requested} to {applied}.',
+    'error.appTitle': 'Application rendering error',
+    'error.viewportTitle': 'Unable to render 3D viewport',
+    'error.subtitle':
+      'An unexpected runtime exception was caught to prevent a blank screen. You can reset the template parameters or reload the workspace.',
+    'error.resetTemplate': 'Reset template',
+    'error.resetWorkspace': 'Clear saved workspace & reload',
+    'error.reload': 'Reload page',
   },
 };
 

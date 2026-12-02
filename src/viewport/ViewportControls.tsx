@@ -18,6 +18,11 @@ interface ViewportControlsProps {
 
 const PLAN_UP: [number, number, number] = [0, 0, -1];
 const PERSP_UP: [number, number, number] = [0, 1, 0];
+const PLAN_MOUSE_BUTTONS = {
+  LEFT: THREE.MOUSE.PAN,
+  MIDDLE: THREE.MOUSE.DOLLY,
+  RIGHT: THREE.MOUSE.PAN,
+};
 
 function revitDirToThree(dir: [number, number, number]): THREE.Vector3 {
   return new THREE.Vector3(dir[0], dir[2], -dir[1]).normalize();
@@ -47,16 +52,30 @@ export function ViewportControls({
   const perspRef = useRef<THREE.PerspectiveCamera | null>(null);
   const orthoRef = useRef<THREE.OrthographicCamera | null>(null);
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
-  const { size } = useThree();
+  const { camera: activeThreeCamera, size } = useThree();
 
-  const lastFramingKeyRef = useRef<string>('');
+  const lastFramedRef = useRef<{
+    key: string;
+    cam: THREE.Camera | null;
+    controls: OrbitControlsImpl | null;
+  }>({ key: '', cam: null, controls: null });
 
   useEffect(() => {
+    const targetCam = viewMode === 'plan' ? orthoRef.current : perspRef.current;
+    const controls = controlsRef.current;
+    if (!targetCam || !controls) return;
+    // Wait until OrbitControls is bound to the newly activated camera instance
+    if (activeThreeCamera !== targetCam || controls.object !== targetCam) return;
+
     const key = `${templateId}:${viewMode}:${fitTrigger}`;
-    if (lastFramingKeyRef.current === key) {
+    if (
+      lastFramedRef.current.key === key &&
+      lastFramedRef.current.cam === targetCam &&
+      lastFramedRef.current.controls === controls
+    ) {
       return;
     }
-    lastFramingKeyRef.current = key;
+    lastFramedRef.current = { key, cam: targetCam, controls };
 
     const [minX, maxX, minY, maxY, minZ, maxZ] = activeBounds;
     const cx = (minX + maxX) * 0.5;
@@ -69,42 +88,37 @@ export function ViewportControls({
     const target = new THREE.Vector3(cx, cy, cz);
 
     if (viewMode === 'plan') {
-      const cam = orthoRef.current;
-      if (cam) {
-        cam.up.set(0, 0, -1);
-        cam.position.set(cx, cy + Math.max(8, radius * 4), cz);
-        const pad = 1.4;
-        const zoomX = size.width / (spanX * pad);
-        const zoomY = size.height / (spanZ * pad);
-        cam.zoom = Math.max(20, Math.min(zoomX, zoomY));
-        cam.updateProjectionMatrix();
-        cam.lookAt(target);
-      }
+      const cam = targetCam as THREE.OrthographicCamera;
+      cam.up.set(0, 0, -1);
+      cam.position.set(cx, cy + Math.max(8, radius * 4), cz);
+      const pad = 1.4;
+      const zoomX = size.width / (spanX * pad);
+      const zoomY = size.height / (spanZ * pad);
+      cam.zoom = Math.max(20, Math.min(zoomX, zoomY));
+      cam.updateProjectionMatrix();
+      cam.lookAt(target);
     } else {
-      const cam = perspRef.current;
-      if (cam) {
-        cam.up.set(0, 1, 0);
-        let dir: THREE.Vector3;
-        if (viewMode === 'iso') {
-          dir = revitDirToThree(usageDirection);
-        } else if (viewMode === 'front') {
-          dir = frontSideToThreeDir(frontSideLabel);
-        } else {
-          dir = frontSideToThreeDir(frontSideLabel).multiplyScalar(-1);
-          dir.y = Math.abs(dir.y);
-        }
-        const dist = radius * 2.45;
-        cam.position.copy(target).addScaledVector(dir, dist);
-        cam.updateProjectionMatrix();
-        cam.lookAt(target);
+      const cam = targetCam as THREE.PerspectiveCamera;
+      cam.up.set(0, 1, 0);
+      let dir: THREE.Vector3;
+      if (viewMode === 'iso') {
+        dir = revitDirToThree(usageDirection);
+      } else if (viewMode === 'front') {
+        dir = frontSideToThreeDir(frontSideLabel);
+      } else {
+        dir = frontSideToThreeDir(frontSideLabel).multiplyScalar(-1);
+        dir.y = Math.abs(dir.y);
       }
+      const dist = radius * 2.45;
+      cam.position.copy(target).addScaledVector(dir, dist);
+      cam.updateProjectionMatrix();
+      cam.lookAt(target);
     }
 
-    if (controlsRef.current) {
-      controlsRef.current.target.copy(target);
-      controlsRef.current.update();
-    }
+    controls.target.copy(target);
+    controls.update();
   }, [
+    activeThreeCamera,
     templateId,
     viewMode,
     fitTrigger,
@@ -124,7 +138,6 @@ export function ViewportControls({
           up={PLAN_UP}
           near={0.05}
           far={200}
-          zoom={180}
         />
         <OrbitControls
           key="ortho-controls"
@@ -134,6 +147,7 @@ export function ViewportControls({
           enableRotate={false}
           enablePan
           enableZoom
+          mouseButtons={PLAN_MOUSE_BUTTONS}
           minZoom={20}
           maxZoom={1200}
         />

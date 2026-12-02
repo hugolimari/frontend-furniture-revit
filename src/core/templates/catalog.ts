@@ -1,7 +1,8 @@
 import { TemplateDefinition } from '../types';
 import { estanteriaTemplate } from './estanteria';
+import { lavamanosTemplate } from './lavamanos';
 
-const REGISTRY: TemplateDefinition[] = [estanteriaTemplate];
+const REGISTRY: TemplateDefinition[] = [estanteriaTemplate, lavamanosTemplate];
 
 export function listTemplates(): TemplateDefinition[] {
   return [...REGISTRY];

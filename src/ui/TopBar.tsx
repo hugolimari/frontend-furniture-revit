@@ -1,4 +1,5 @@
-import { Code2, Maximize2, RotateCcw } from 'lucide-react';
+import { useRef } from 'react';
+import { Code2, Maximize2, RotateCcw, Save, Upload } from 'lucide-react';
 import { Language, TemplateDefinition, UnitMode } from '../core';
 import { translate } from '../i18n/strings';
 import { CameraViewMode } from '../viewport/ViewportControls';
@@ -15,6 +16,8 @@ interface TopBarProps {
   language: Language;
   onChangeLanguage: (lang: Language) => void;
   onResetTemplate: () => void;
+  onImportJsonFile: (file: File) => void;
+  onExportJson: () => void;
   onOpenExport: () => void;
 }
 
@@ -37,8 +40,11 @@ export function TopBar({
   language,
   onChangeLanguage,
   onResetTemplate,
+  onImportJsonFile,
+  onExportJson,
   onOpenExport,
 }: TopBarProps) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
   return (
     <header className="flex h-[44px] shrink-0 items-center justify-between gap-3 border-b border-[#2A2F38] bg-[#141619] px-3">
       <div className="flex items-center gap-3">
@@ -122,6 +128,38 @@ export function TopBar({
             </button>
           ))}
         </div>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".json,application/json"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) {
+              onImportJsonFile(file);
+            }
+            e.target.value = '';
+          }}
+        />
+
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          className="flex items-center gap-1 border border-[#2A2F38] bg-[#0E1013] px-2.5 py-1 text-[11px] text-[#9CA3AF] hover:text-[#E5E7EB]"
+        >
+          <Upload className="h-3 w-3" />
+          {translate(language, 'topbar.importJson')}
+        </button>
+
+        <button
+          type="button"
+          onClick={onExportJson}
+          className="flex items-center gap-1 border border-[#2A2F38] bg-[#0E1013] px-2.5 py-1 text-[11px] text-[#9CA3AF] hover:text-[#E5E7EB]"
+        >
+          <Save className="h-3 w-3" />
+          {translate(language, 'topbar.exportJson')}
+        </button>
 
         <button
           type="button"

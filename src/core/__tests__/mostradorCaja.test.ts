@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest';
+import { compileRevit2027 } from '../compiler/compileRevit2027';
+import { validateModelIR } from '../geometry/sanitizer';
+import { mostradorCajaTemplate } from '../templates/mostradorCaja';
+import { ParamValue } from '../types';
+
+function defaultParams(): Record<string, ParamValue> {
+  return Object.fromEntries(mostradorCajaTemplate.params.map((p) => [p.id, p.defaultValue]));
+}
+
+describe('mostrador_caja template & Revit 2027 compiler integration', () => {
+  it('supports negative Y coordinates for cashier chair and side partition, plus valid arc_band', () => {
+    const raw = defaultParams();
+    const { resolved, notices } = mostradorCajaTemplate.resolveParams(raw);
+    expect(notices).toHaveLength(0);
+
+    const materials = Object.fromEntries(
+      mostradorCajaTemplate.defaultMaterials.map((m) => [m.id, m])
+    );
+    const model = mostradorCajaTemplate.buildModel(
+      resolved,
+      materials,
+      mostradorCajaTemplate.defaultCategory
+    );
+
+    const validated = validateModelIR(model);
+    expect(validated.primitives.length).toBe(model.primitives.length);
+
+    // Must extend into negative Y (chair at Y = -0.32 m and side partition to Y = -0.45 m)
+    expect(model.fullBounds[2]).toBeLessThan(0);
+    expect(model.activeBounds[2]).toBeLessThan(0);
+
+    // Must include arc_band chair backrest with tight ring geometry and enclosed bounds
+    const arcBands = model.primitives.filter((p) => p.kind === 'arc_band');
+    expect(arcBands.length).toBeGreaterThanOrEqual(1);
+    for (const band of arcBands) {
+      if (band.kind === 'arc_band') {
+        expect(band.rExt - band.rInt).toBeGreaterThanOrEqual(0.003);
+        expect(Math.abs(band.angFin - band.angIni)).toBeGreaterThan(0);
+        expect(Math.abs(band.angFin - band.angIni)).toBeLessThan(2 * Math.PI);
+        expect(band.cx - band.rExt).toBeGreaterThanOrEqual(model.fullBounds[0] - 0.001);
+        expect(band.cx + band.rExt).toBeLessThanOrEqual(model.fullBounds[1] + 0.001);
+        expect(band.cy - band.rExt).toBeGreaterThanOrEqual(model.fullBounds[2] - 0.001);
+        expect(band.cy + band.rExt).toBeLessThanOrEqual(model.fullBounds[3] + 0.001);
+      }
+    }
+  });
+
+  it('clamps dependent dimensions non-destructively when requested values violate clearances', () => {
+    const raw = {
+      ...defaultParams(),
+      largo_total_x: 2.2,
+      largo_modulo_caja_x: 1.6,
+      altura_atencion: 1.0,
+      altura_trabajo: 1.0,
+      altura_escritorio: 0.82,
+      cantidad_listones: 40,
+    };
+
+    const { resolved, notices } = mostradorCajaTemplate.resolveParams(raw);
+    expect(resolved.largo_modulo_caja_x).toBe(1.2);
+    expect(resolved.altura_trabajo).toBe(0.9);
+    expect(resolved.altura_escritorio).toBe(0.79);
+    expect(Number(resolved.cantidad_listones)).toBeLessThan(40);
+    expect(notices.map((n) => n.code)).toEqual(
+      expect.arrayContaining([
+        'CLAMP_CAJA_LEN',
+        'CLAMP_WORK_HEIGHT',
+        'CLAMP_DESK_HEIGHT',
+        'CLAMP_SLATS',
+      ])
+    );
+  });
+
+  it('toggles Abrir_Gaveta_Dinero and compiles Vis_Gaveta_Cerrada with not(...) formula only', () => {
+    const materials = Object.fromEntries(
+      mostradorCajaTemplate.defaultMaterials.map((m) => [m.id, m])
+    );
+
+    const closedRaw = {
+      ...defaultParams(),
+      Abrir_Gaveta_Dinero: false,
+    };
+    const closedResolved = mostradorCajaTemplate.resolveParams(closedRaw).resolved;
+    const closedModel = mostradorCajaTemplate.buildModel(
+      closedResolved,
+      materials,
+      'OST_Furniture'
+    );
+
+    const openRaw = {
+      ...closedRaw,
+      Abrir_Gaveta_Dinero: true,
+    };
+    const openResolved = mostradorCajaTemplate.resolveParams(openRaw).resolved;
+    const openModel = mostradorCajaTemplate.buildModel(
+      openResolved,
+      materials,
+      'OST_Furniture'
+    );
+
+    const closedDerived = closedModel.derivedParams.find(
+      (d) => d.revitName === 'Vis_Gaveta_Cerrada'
+    );
+    const openDerived = openModel.derivedParams.find(
+      (d) => d.revitName === 'Vis_Gaveta_Cerrada'
+    );
+
+    expect(closedDerived?.resolvedValue).toBe(true);
+    expect(openDerived?.resolvedValue).toBe(false);
+
+    const openDrawerPrims = openModel.primitives.filter(
+      (p) => p.visibilityParamId === 'Abrir_Gaveta_Dinero'
+    );
+    const closedDrawerPrims = openModel.primitives.filter(
+      (p) => p.visibilityParamId === 'Vis_Gaveta_Cerrada'
+    );
+    expect(openDrawerPrims.length).toBeGreaterThan(0);
+    expect(closedDrawerPrims.length).toBeGreaterThan(0);
+
+    // Ensure fullBounds keeps negative Y coverage regardless of toggle
+    expect(closedModel.fullBounds[2]).toBeLessThan(0);
+    expect(openModel.fullBounds[2]).toBeLessThan(0);
+
+    const pySource = compileRevit2027(openModel);
+    expect(pySource).toContain('# -*- coding: utf-8 -*-');
+    expect(pySource).toContain('#! python2');
+    expect(pySource).toContain('PAYLOAD_B64');
+    expect(pySource).toContain('SpecTypeId.Length');
+    expect(pySource).toContain('SpecTypeId.Boolean.YesNo');
+    expect(pySource).toContain('GroupTypeId.IdentityData');
+    expect(pySource).toContain('FamilyElementVisibility');
+    expect(pySource).toContain('fm.SetFormula(p_der, "not(%s)" % dp["sourceRevitName"])');
+    expect(pySource).not.toContain('fm.Set(p_der');
+    expect(pySource).toContain('t.Commit()');
+    expect(pySource).toContain('t.RollBack()');
+
+    // Decode PAYLOAD_B64 and verify derivedParams payload embeds Vis_Gaveta_Cerrada -> Abrir_Gaveta_Dinero
+    const match = pySource.match(/PAYLOAD_B64 = "([A-Za-z0-9+/=]+)"/);
+    expect(match).not.toBeNull();
+    if (match) {
+      const jsonStr = Buffer.from(match[1], 'base64').toString('utf8');
+      const payload = JSON.parse(jsonStr);
+      expect(payload.templateId).toBe('mostrador_caja');
+      expect(payload.derivedParams).toEqual([
+        expect.objectContaining({
+          revitName: 'Vis_Gaveta_Cerrada',
+          sourceRevitName: 'Abrir_Gaveta_Dinero',
+        }),
+      ]);
+    }
+  });
+});

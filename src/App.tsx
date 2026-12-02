@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import {
   getTemplateById,
   listTemplates,
@@ -7,6 +8,8 @@ import {
   RevitCategoryId,
   WorkspacePresetV1,
 } from './core';
+import { translate } from './i18n/strings';
+import { downloadPresetJsonFile, parseImportedPresetJson } from './services/presets';
 import {
   buildDefaultMaterialsMap,
   buildDefaultParams,
@@ -25,6 +28,10 @@ export default function App() {
   const [viewMode, setViewMode] = useState<CameraViewMode>('iso');
   const [fitTrigger, setFitTrigger] = useState(0);
   const [isExportOpen, setIsExportOpen] = useState(false);
+  const [presetBanner, setPresetBanner] = useState<{
+    kind: 'ok' | 'error';
+    message: string;
+  } | null>(null);
 
   const latestWorkspaceRef = useRef(workspace);
   latestWorkspaceRef.current = workspace;
@@ -144,6 +151,33 @@ export default function App() {
     setFitTrigger((v) => v + 1);
   };
 
+  const handleImportJsonFile = async (file: File) => {
+    const raw = await file.text();
+    const result = parseImportedPresetJson(raw);
+    if (!result.ok) {
+      setPresetBanner({
+        kind: 'error',
+        message: translate(workspace.language, result.errorKey),
+      });
+      return;
+    }
+    setWorkspace(result.preset);
+    setFitTrigger((v) => v + 1);
+    setPresetBanner({
+      kind: 'ok',
+      message:
+        result.notices.length > 0
+          ? translate(result.preset.language, 'presets.clampedNotice', {
+              count: result.notices.length,
+            })
+          : translate(result.preset.language, 'presets.importedNotice'),
+    });
+  };
+
+  const handleExportJson = () => {
+    downloadPresetJsonFile(workspace);
+  };
+
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0E1013] text-[#E5E7EB]">
       <TopBar
@@ -161,11 +195,33 @@ export default function App() {
         language={workspace.language}
         onChangeLanguage={(language) => setWorkspace((prev) => ({ ...prev, language }))}
         onResetTemplate={handleResetTemplate}
+        onImportJsonFile={handleImportJsonFile}
+        onExportJson={handleExportJson}
         onOpenExport={() => setIsExportOpen(true)}
       />
 
       <div className="flex flex-1 overflow-hidden">
         <main className="relative flex-1 overflow-hidden">
+          {presetBanner && (
+            <div
+              role="status"
+              className={`absolute left-3 top-3 z-20 flex items-center gap-2 border px-3 py-1.5 text-xs ${
+                presetBanner.kind === 'error'
+                  ? 'border-[#EF4444]/60 bg-[#141619] text-[#FCA5A5]'
+                  : 'border-[#2563EB]/60 bg-[#141619] text-[#E5E7EB]'
+              }`}
+            >
+              <span>{presetBanner.message}</span>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setPresetBanner(null)}
+                className="text-[#9CA3AF] hover:text-[#E5E7EB]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
           <FurnitureScene
             model={model}
             resolvedParams={resolved}

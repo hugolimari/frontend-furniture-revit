@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import {
+  exportWorkspacePresetJson,
+  parseImportedPresetJson,
+} from '../presets';
+import { createDefaultWorkspaceState } from '../storage';
+
+describe('JSON preset export / import service', () => {
+  it('round-trips a customized mostrador_caja preset including language, units, category, and materials', () => {
+    const initial = createDefaultWorkspaceState();
+    initial.activeTemplateId = 'mostrador_caja';
+    initial.language = 'en';
+    initial.unitMode = 'mm';
+    initial.categoryOverrides.mostrador_caja = 'OST_Casework';
+    initial.paramsByTemplate.mostrador_caja = {
+      ...initial.paramsByTemplate.mostrador_caja,
+      largo_total_x: 4.8,
+      Abrir_Gaveta_Dinero: true,
+      Mostrar_Silla_Cajero: false,
+    };
+    initial.materialsByTemplate.mostrador_caja = {
+      ...initial.materialsByTemplate.mostrador_caja,
+      nogal: [90, 60, 45],
+    };
+
+    const json = exportWorkspacePresetJson(initial);
+    const parsed = parseImportedPresetJson(json);
+
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.notices).toHaveLength(0);
+      expect(parsed.preset.schemaVersion).toBe(1);
+      expect(parsed.preset.activeTemplateId).toBe('mostrador_caja');
+      expect(parsed.preset.language).toBe('en');
+      expect(parsed.preset.unitMode).toBe('mm');
+      expect(parsed.preset.categoryOverrides.mostrador_caja).toBe('OST_Casework');
+      expect(parsed.preset.paramsByTemplate.mostrador_caja.largo_total_x).toBe(4.8);
+      expect(parsed.preset.paramsByTemplate.mostrador_caja.Abrir_Gaveta_Dinero).toBe(true);
+      expect(parsed.preset.paramsByTemplate.mostrador_caja.Mostrar_Silla_Cajero).toBe(false);
+      expect(parsed.preset.materialsByTemplate.mostrador_caja.nogal).toEqual([90, 60, 45]);
+    }
+  });
+
+  it('clamps out-of-range parameters on import and reports ClampNotice items', () => {
+    const base = createDefaultWorkspaceState();
+    base.activeTemplateId = 'mostrador_caja';
+    base.paramsByTemplate.mostrador_caja = {
+      ...base.paramsByTemplate.mostrador_caja,
+      largo_total_x: 12.0,
+      altura_atencion: 1.0,
+      altura_trabajo: 1.0,
+      altura_escritorio: 0.82,
+    };
+
+    const raw = JSON.stringify(base);
+    const parsed = parseImportedPresetJson(raw);
+
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.preset.paramsByTemplate.mostrador_caja.largo_total_x).toBe(7.0);
+      expect(parsed.preset.paramsByTemplate.mostrador_caja.altura_trabajo).toBe(0.9);
+      expect(parsed.preset.paramsByTemplate.mostrador_caja.altura_escritorio).toBe(0.79);
+      expect(parsed.notices.length).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it('rejects malformed JSON strings', () => {
+    const parsed = parseImportedPresetJson('{ invalid json :::');
+    expect(parsed).toEqual({ ok: false, errorKey: 'presets.invalidJson' });
+  });
+
+  it('rejects valid JSON with unsupported schemaVersion or wrong root type', () => {
+    expect(parseImportedPresetJson(JSON.stringify({ schemaVersion: 2 }))).toEqual({
+      ok: false,
+      errorKey: 'presets.invalidSchema',
+    });
+    expect(parseImportedPresetJson(JSON.stringify(['array']))).toEqual({
+      ok: false,
+      errorKey: 'presets.invalidSchema',
+    });
+    expect(parseImportedPresetJson(JSON.stringify({}))).toEqual({
+      ok: false,
+      errorKey: 'presets.invalidSchema',
+    });
+  });
+});

@@ -9,7 +9,13 @@ export type UiMessageKey =
   | 'topbar.view.back'
   | 'topbar.view.fit'
   | 'topbar.reset'
+  | 'topbar.importJson'
+  | 'topbar.exportJson'
   | 'topbar.export'
+  | 'presets.invalidJson'
+  | 'presets.invalidSchema'
+  | 'presets.importedNotice'
+  | 'presets.clampedNotice'
   | 'tabs.parameters'
   | 'tabs.materials'
   | 'tabs.revit'
@@ -49,7 +55,13 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'topbar.view.back': 'Posterior',
     'topbar.view.fit': 'Encuadrar',
     'topbar.reset': 'Restablecer',
+    'topbar.importJson': 'Importar JSON',
+    'topbar.exportJson': 'Guardar JSON',
     'topbar.export': 'Exportar .py',
+    'presets.invalidJson': 'El archivo seleccionado no contiene JSON válido.',
+    'presets.invalidSchema': 'El archivo JSON no corresponde a un preset válido (schemaVersion: 1).',
+    'presets.importedNotice': 'Preset cargado correctamente.',
+    'presets.clampedNotice': 'Preset cargado con {count} parámetro(s) ajustado(s) al rango permitido.',
     'tabs.parameters': 'Parámetros',
     'tabs.materials': 'Materiales',
     'tabs.revit': 'Revit / LOD',
@@ -92,7 +104,13 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'topbar.view.back': 'Back',
     'topbar.view.fit': 'Fit',
     'topbar.reset': 'Reset',
+    'topbar.importJson': 'Import JSON',
+    'topbar.exportJson': 'Save JSON',
     'topbar.export': 'Export .py',
+    'presets.invalidJson': 'The selected file does not contain valid JSON.',
+    'presets.invalidSchema': 'The JSON file is not a valid preset (expected schemaVersion: 1).',
+    'presets.importedNotice': 'Preset loaded successfully.',
+    'presets.clampedNotice': 'Preset loaded with {count} parameter(s) clamped to valid bounds.',
     'tabs.parameters': 'Parameters',
     'tabs.materials': 'Materials',
     'tabs.revit': 'Revit / LOD',

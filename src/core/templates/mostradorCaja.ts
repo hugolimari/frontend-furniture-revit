@@ -489,18 +489,22 @@ export const mostradorCajaTemplate: TemplateDefinition = {
       materialId: 'marmol',
       lod: LOD_FULL,
     });
-    primitives.push({
-      kind: 'box',
-      id: 'div_vert_int',
-      x1: xDivCaja - 0.02,
-      y1: y0,
-      x2: xDivCaja,
-      y2: yTot - espBorde,
-      zIni: altTrab + 0.05,
-      zFin: altAtencion - 0.08,
-      materialId: 'laton',
-      lod: LOD_FULL,
-    });
+    const divVertZIni = quantizeMeters(altTrab + 0.05);
+    const divVertZFin = quantizeMeters(altAtencion - 0.08);
+    if (divVertZFin - divVertZIni >= 0.005) {
+      primitives.push({
+        kind: 'box',
+        id: 'div_vert_int',
+        x1: xDivCaja - 0.02,
+        y1: y0,
+        x2: xDivCaja,
+        y2: yTot - espBorde,
+        zIni: divVertZIni,
+        zFin: divVertZFin,
+        materialId: 'laton',
+        lod: LOD_FULL,
+      });
+    }
 
     primitives.push({
       kind: 'box',

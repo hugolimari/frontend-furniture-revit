@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileRevit2027 } from '../compiler/compileRevit2027';
 import { validateModelIR } from '../geometry/sanitizer';
+import { listTemplates } from '../templates/catalog';
 import { mostradorCajaTemplate } from '../templates/mostradorCaja';
 import { ParamValue } from '../types';
 
@@ -148,6 +149,58 @@ describe('mostrador_caja template & Revit 2027 compiler integration', () => {
           sourceRevitName: 'Abrir_Gaveta_Dinero',
         }),
       ]);
+    }
+  });
+
+  it('never throws when sweeping altura_trabajo across full range or testing all template extremes', () => {
+    const materials = Object.fromEntries(
+      mostradorCajaTemplate.defaultMaterials.map((m) => [m.id, m])
+    );
+
+    // Exact regression scenario: default params + altura_trabajo raised to max (1.0)
+    for (const altAtencion of [1.0, 1.1, 1.25]) {
+      for (let altTrab = 0.8; altTrab <= 1.001; altTrab += 0.02) {
+        const raw = {
+          ...defaultParams(),
+          altura_atencion: altAtencion,
+          altura_trabajo: Number(altTrab.toFixed(2)),
+        };
+        const { resolved } = mostradorCajaTemplate.resolveParams(raw);
+        const model = mostradorCajaTemplate.buildModel(resolved, materials, 'OST_Furniture');
+        expect(model.primitives.length).toBeGreaterThan(0);
+      }
+    }
+
+    // Extreme min/max sweep on every numeric parameter of every registered template
+    for (const tpl of listTemplates()) {
+      const base = Object.fromEntries(tpl.params.map((p) => [p.id, p.defaultValue]));
+      const tplMats = Object.fromEntries(tpl.defaultMaterials.map((m) => [m.id, m]));
+      for (const p of tpl.params) {
+        if (p.kind === 'number') {
+          for (const edgeVal of [p.min ?? p.defaultValue, p.max ?? p.defaultValue]) {
+            const { resolved } = tpl.resolveParams({ ...base, [p.id]: edgeVal });
+            const built = tpl.buildModel(resolved, tplMats, tpl.defaultCategory);
+            expect(built.primitives.length).toBeGreaterThan(0);
+          }
+        }
+      }
+      // All-min and all-max numeric corners combined
+      const allMin = { ...base };
+      const allMax = { ...base };
+      for (const p of tpl.params) {
+        if (p.kind === 'number') {
+          if (p.min !== undefined) allMin[p.id] = p.min;
+          if (p.max !== undefined) allMax[p.id] = p.max;
+        }
+      }
+      expect(
+        tpl.buildModel(tpl.resolveParams(allMin).resolved, tplMats, tpl.defaultCategory).primitives
+          .length
+      ).toBeGreaterThan(0);
+      expect(
+        tpl.buildModel(tpl.resolveParams(allMax).resolved, tplMats, tpl.defaultCategory).primitives
+          .length
+      ).toBeGreaterThan(0);
     }
   });
 });

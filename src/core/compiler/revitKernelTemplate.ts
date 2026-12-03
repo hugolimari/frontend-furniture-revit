@@ -7,8 +7,8 @@ import json
 import math
 import sys
 
-if "IronPython" not in sys.version or sys.version_info[0] != 2:
-    raise Exception("Este script requiere el motor IronPython 2.7 dentro de pyRevit en Revit 2027.")
+if sys.version_info[0] != 2:
+    raise Exception("Este script requiere el motor IronPython 2.7 (#! python2) dentro de pyRevit en Revit 2027.")
 
 from Autodesk.Revit.DB import (
     Arc,

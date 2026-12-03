@@ -178,6 +178,10 @@ function assertStaticIronPython27(pySource: string): void {
   expect(pySource).not.toContain('ViewPlan');
   expect(pySource).not.toContain('NewReferencePlane');
 
+  // Must not reject .NETStandard / .NET Core IronPython 2.7 builds where sys.version omits "IronPython"
+  expect(pySource).not.toContain('"IronPython" not in sys.version');
+  expect(pySource).toContain('sys.version_info[0] != 2');
+
   // Required Revit 2027 API & safety guards
   expect(pySource).toContain('SpecTypeId');
   expect(pySource).toContain('GroupTypeId');

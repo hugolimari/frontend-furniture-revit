@@ -227,7 +227,10 @@ def ensure_parameter(fm, name, group_id, spec_id, is_instance):
 
 
 def main():
-    doc = __revit__.ActiveUIDocument.Document
+    uiapp = globals().get("__revit__")
+    if uiapp is None or uiapp.ActiveUIDocument is None:
+        raise Exception(u"Ejecuta este script dentro de Revit 2027 con un documento de Familia abierto.")
+    doc = uiapp.ActiveUIDocument.Document
     if not doc.IsFamilyDocument:
         TaskDialog.Show("MuebleGen", u"Abre una plantilla de Familia (.rft / .rfa) en Revit 2027 antes de ejecutar el script.")
         return
@@ -326,6 +329,5 @@ def main():
         raise
 
 
-if __name__ == "__main__":
-    main()
+main()
 `;

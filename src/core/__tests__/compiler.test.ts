@@ -182,6 +182,10 @@ function assertStaticIronPython27(pySource: string): void {
   expect(pySource).not.toContain('"IronPython" not in sys.version');
   expect(pySource).toContain('sys.version_info[0] != 2');
 
+  // Must invoke main() unconditionally so interactive RevitPythonShell / pyRevit consoles run it
+  expect(pySource).not.toContain('if __name__ == "__main__":');
+  expect(pySource.trimEnd().endsWith('main()')).toBe(true);
+
   // Required Revit 2027 API & safety guards
   expect(pySource).toContain('SpecTypeId');
   expect(pySource).toContain('GroupTypeId');

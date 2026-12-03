@@ -220,17 +220,33 @@ def configure_lod(element, lod):
 
 
 def ensure_parameter(fm, name, group_id, spec_id, is_instance):
-    existing = fm.get_Parameter(name)
-    if existing is not None:
-        return existing
+    for fp in fm.Parameters:
+        if fp.Definition.Name == name:
+            return fp
     return fm.AddParameter(name, group_id, spec_id, is_instance)
 
 
-def main():
-    uiapp = globals().get("__revit__")
+def get_active_revit_doc():
+    uiapp = None
+    try:
+        uiapp = __revit__
+    except NameError:
+        uiapp = None
+
+    if uiapp is None:
+        try:
+            from pyrevit import HOST_APP
+            uiapp = HOST_APP.uiapp
+        except Exception:
+            uiapp = None
+
     if uiapp is None or uiapp.ActiveUIDocument is None:
-        raise Exception(u"Ejecuta este script dentro de Revit 2027 con un documento de Familia abierto.")
-    doc = uiapp.ActiveUIDocument.Document
+        raise Exception(u"No se encontró un documento activo de Revit 2027 (__revit__).")
+    return uiapp.ActiveUIDocument.Document
+
+
+def main():
+    doc = get_active_revit_doc()
     if not doc.IsFamilyDocument:
         TaskDialog.Show("MuebleGen", u"Abre una plantilla de Familia (.rft / .rfa) en Revit 2027 antes de ejecutar el script.")
         return

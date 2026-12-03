@@ -58,7 +58,11 @@ export function compileRevit2027(model: ModelIR, options?: { typeName?: string }
 
   const jsonStr = JSON.stringify(payload);
   const b64 = utf8ToBase64(jsonStr);
+  const chunks: string[] = [];
+  for (let i = 0; i < b64.length; i += 76) {
+    chunks.push(`    "${b64.slice(i, i + 76)}"`);
+  }
 
-  const script = `${REVIT_2027_KERNEL_PREFIX}\nPAYLOAD_B64 = "${b64}"\n${REVIT_2027_KERNEL_BODY}`;
+  const script = `${REVIT_2027_KERNEL_PREFIX}\nPAYLOAD_B64 = (\n${chunks.join('\n')}\n)\n${REVIT_2027_KERNEL_BODY}`;
   return script.replace(/\r\n/g, '\n');
 }

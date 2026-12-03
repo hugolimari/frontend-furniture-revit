@@ -137,10 +137,11 @@ describe('mostrador_caja template & Revit 2027 compiler integration', () => {
     expect(pySource).toContain('t.RollBack()');
 
     // Decode PAYLOAD_B64 and verify derivedParams payload embeds Vis_Gaveta_Cerrada -> Abrir_Gaveta_Dinero
-    const match = pySource.match(/PAYLOAD_B64 = "([A-Za-z0-9+/=]+)"/);
+    const match = pySource.match(/PAYLOAD_B64 = \(([\s\S]*?)\)/);
     expect(match).not.toBeNull();
     if (match) {
-      const jsonStr = Buffer.from(match[1], 'base64').toString('utf8');
+      const b64Clean = match[1].replace(/[^A-Za-z0-9+/=]/g, '');
+      const jsonStr = Buffer.from(b64Clean, 'base64').toString('utf8');
       const payload = JSON.parse(jsonStr);
       expect(payload.templateId).toBe('mostrador_caja');
       expect(payload.derivedParams).toEqual([

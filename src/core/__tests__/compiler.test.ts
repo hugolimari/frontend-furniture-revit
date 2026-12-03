@@ -208,10 +208,13 @@ describe('compileRevit2027 & IronPython 2.7 kernel', () => {
 
     assertStaticIronPython27(py);
 
-    const match = py.match(/^PAYLOAD_B64 = "([A-Za-z0-9+/=]+)"$/m);
+    // Must resolve __revit__ across builtins/globals & wrap PAYLOAD_B64 lines under 90 chars
+    expect(py).toContain('uiapp = __revit__');
+    const match = py.match(/^PAYLOAD_B64 = \(([\s\S]*?)\)$/m);
     expect(match).not.toBeNull();
-    const decodedJson = Buffer.from(match![1], 'base64').toString('utf-8');
-    expect(utf8ToBase64(decodedJson)).toBe(match![1]);
+    const b64Clean = match![1].replace(/[^A-Za-z0-9+/=]/g, '');
+    const decodedJson = Buffer.from(b64Clean, 'base64').toString('utf-8');
+    expect(utf8ToBase64(decodedJson)).toBe(b64Clean);
 
     const parsed = JSON.parse(decodedJson) as ModelIR;
     expect(parsed.templateId).toBe('dummy_bench');

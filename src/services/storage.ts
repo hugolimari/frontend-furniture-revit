@@ -1,7 +1,10 @@
 import {
+  clampShininess,
+  clampSmoothness,
   getTemplateById,
   IdentityOverride,
   listTemplates,
+  MaterialFinishOverride,
   ParamValue,
   RevitCategoryId,
   TemplateDefinition,
@@ -55,6 +58,7 @@ export function createDefaultWorkspaceState(): WorkspacePresetV1 {
     identityOverrides: {},
     paramsByTemplate,
     materialsByTemplate,
+    materialFinishesByTemplate: {},
   };
 }
 
@@ -147,6 +151,9 @@ export function sanitizeWorkspacePreset(raw: unknown): WorkspacePresetV1 | null 
     }
   }
 
+  const materialFinishesByTemplate: Partial<
+    Record<string, Record<string, MaterialFinishOverride>>
+  > = {};
   const materialsByTemplate = { ...defaults.materialsByTemplate };
   if (
     obj.materialsByTemplate &&
@@ -167,9 +174,65 @@ export function sanitizeWorkspacePreset(raw: unknown): WorkspacePresetV1 | null 
             Math.round(candidate[1]),
             Math.round(candidate[2]),
           ];
+        } else if (candidate && typeof candidate === 'object' && !Array.isArray(candidate)) {
+          const rec = candidate as Record<string, unknown>;
+          if (isValidRgbTuple(rec.rgb)) {
+            mergedMats[mat.id] = [
+              Math.round(rec.rgb[0]),
+              Math.round(rec.rgb[1]),
+              Math.round(rec.rgb[2]),
+            ];
+          }
+          const fin: MaterialFinishOverride = {};
+          if (typeof rec.shininess === 'number' && Number.isFinite(rec.shininess)) {
+            fin.shininess = clampShininess(rec.shininess);
+          }
+          if (typeof rec.smoothness === 'number' && Number.isFinite(rec.smoothness)) {
+            fin.smoothness = clampSmoothness(rec.smoothness);
+          }
+          if (fin.shininess !== undefined || fin.smoothness !== undefined) {
+            materialFinishesByTemplate[tid] = {
+              ...(materialFinishesByTemplate[tid] ?? {}),
+              [mat.id]: fin,
+            };
+          }
         }
       }
       materialsByTemplate[tid] = mergedMats;
+    }
+  }
+
+  if (
+    obj.materialFinishesByTemplate &&
+    typeof obj.materialFinishesByTemplate === 'object' &&
+    !Array.isArray(obj.materialFinishesByTemplate)
+  ) {
+    for (const [tid, fObj] of Object.entries(
+      obj.materialFinishesByTemplate as Record<string, unknown>
+    )) {
+      const tpl = getTemplateById(tid);
+      if (!tpl || !fObj || typeof fObj !== 'object' || Array.isArray(fObj)) continue;
+      const cleanedForTpl: Record<string, MaterialFinishOverride> = {
+        ...(materialFinishesByTemplate[tid] ?? {}),
+      };
+      for (const mat of tpl.defaultMaterials) {
+        const entry = (fObj as Record<string, unknown>)[mat.id];
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+        const rec = entry as Record<string, unknown>;
+        const fin: MaterialFinishOverride = {};
+        if (typeof rec.shininess === 'number' && Number.isFinite(rec.shininess)) {
+          fin.shininess = clampShininess(rec.shininess);
+        }
+        if (typeof rec.smoothness === 'number' && Number.isFinite(rec.smoothness)) {
+          fin.smoothness = clampSmoothness(rec.smoothness);
+        }
+        if (fin.shininess !== undefined || fin.smoothness !== undefined) {
+          cleanedForTpl[mat.id] = fin;
+        }
+      }
+      if (Object.keys(cleanedForTpl).length > 0) {
+        materialFinishesByTemplate[tid] = cleanedForTpl;
+      }
     }
   }
 
@@ -182,6 +245,7 @@ export function sanitizeWorkspacePreset(raw: unknown): WorkspacePresetV1 | null 
     identityOverrides,
     paramsByTemplate,
     materialsByTemplate,
+    materialFinishesByTemplate,
   };
 }
 

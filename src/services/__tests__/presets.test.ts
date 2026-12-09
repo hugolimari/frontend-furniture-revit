@@ -123,4 +123,26 @@ describe('JSON preset export / import service', () => {
       });
     }
   });
+
+  it('round-trips materialFinishesByTemplate while staying compatible with legacy RGB-only JSON', () => {
+    const state = createDefaultWorkspaceState();
+    state.activeTemplateId = 'estanteria';
+    state.materialsByTemplate.estanteria.estructura = [196, 164, 98];
+    state.materialFinishesByTemplate = {
+      estanteria: {
+        estructura: { shininess: 110, smoothness: 84 },
+      },
+    };
+
+    const json = exportWorkspacePresetJson(state);
+    const imported = parseImportedPresetJson(json);
+    expect(imported.ok).toBe(true);
+    if (imported.ok) {
+      expect(imported.preset.materialsByTemplate.estanteria.estructura).toEqual([196, 164, 98]);
+      expect(imported.preset.materialFinishesByTemplate?.estanteria?.estructura).toEqual({
+        shininess: 110,
+        smoothness: 84,
+      });
+    }
+  });
 });

@@ -352,6 +352,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
       zFin: 0.08,
       materialId: 'laton',
       lod: LOD_NO_PLAN,
+      partRole: 'trim',
     });
 
     // 2. Left low service body + steel top
@@ -366,6 +367,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
       zFin: altTrab - 0.04,
       materialId: 'nogal',
       lod: LOD_FULL,
+      partRole: 'panel',
     });
     primitives.push({
       kind: 'box',
@@ -378,6 +380,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
       zFin: altTrab,
       materialId: 'acero',
       lod: LOD_FULL,
+      partRole: 'panel',
     });
 
     // 3. High L service bar
@@ -397,6 +400,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
       zFin: altAtencion - 0.05,
       materialId: 'nogal',
       lod: LOD_FULL,
+      partRole: 'panel',
     });
     primitives.push({
       kind: 'polygon',
@@ -406,6 +410,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
       zFin: altAtencion - 0.035,
       materialId: 'laton',
       lod: LOD_FULL,
+      partRole: 'trim',
     });
     primitives.push({
       kind: 'polygon',
@@ -415,6 +420,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
       zFin: altAtencion,
       materialId: 'marmol',
       lod: LOD_FULL,
+      partRole: 'panel',
     });
 
     // 4. Parametric front slats
@@ -432,6 +438,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         zFin: altTrab,
         materialId: 'nogal',
         lod: LOD_NO_COARSE,
+        partRole: 'trim',
       });
     }
 
@@ -447,6 +454,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
       zFin: altAtencion,
       materialId: 'marmol',
       lod: LOD_FULL,
+      partRole: 'panel',
     });
     primitives.push({
       kind: 'box',
@@ -459,6 +467,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
       zFin: altAtencion,
       materialId: 'marmol',
       lod: LOD_FULL,
+      partRole: 'panel',
     });
     primitives.push({
       kind: 'box',
@@ -471,6 +480,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
       zFin: altAtencion,
       materialId: 'marmol',
       lod: LOD_FULL,
+      partRole: 'panel',
     });
 
     primitives.push({
@@ -484,6 +494,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
       zFin: altTrab + 0.01,
       materialId: 'nogal',
       lod: LOD_FULL,
+      partRole: 'panel',
     });
     primitives.push({
       kind: 'box',
@@ -496,6 +507,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
       zFin: altTrab + 0.05,
       materialId: 'marmol',
       lod: LOD_FULL,
+      partRole: 'panel',
     });
     const divVertZIni = quantizeMeters(altTrab + 0.05);
     const divVertZFin = quantizeMeters(altAtencion - 0.08);
@@ -511,6 +523,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         zFin: divVertZFin,
         materialId: 'laton',
         lod: LOD_FULL,
+        partRole: 'trim',
       });
     }
 
@@ -525,6 +538,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
       zFin: altTrab - 0.04,
       materialId: 'nogal',
       lod: LOD_FULL,
+      partRole: 'panel',
     });
     primitives.push({
       kind: 'box',
@@ -537,6 +551,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
       zFin: altTrab,
       materialId: 'marmol',
       lod: LOD_FULL,
+      partRole: 'panel',
     });
     primitives.push({
       kind: 'box',
@@ -549,6 +564,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
       zFin: altTrab + 0.08,
       materialId: 'laton',
       lod: LOD_FULL,
+      partRole: 'trim',
     });
 
     // 6. POS equipment (Mostrar_Equipo_POS)
@@ -573,6 +589,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         materialId: 'pos_neg',
         lod: LOD_FULL,
         visibilityParamId: 'Mostrar_Equipo_POS',
+        partRole: 'fixture',
       },
       {
         kind: 'box',
@@ -586,6 +603,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         materialId: 'pos_neg',
         lod: LOD_FULL,
         visibilityParamId: 'Mostrar_Equipo_POS',
+        partRole: 'fixture',
       },
       {
         kind: 'box',
@@ -599,6 +617,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         materialId: 'pos_neg',
         lod: LOD_FULL,
         visibilityParamId: 'Mostrar_Equipo_POS',
+        partRole: 'fixture',
       },
       {
         kind: 'box',
@@ -612,6 +631,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         materialId: 'pantalla',
         lod: LOD_FULL,
         visibilityParamId: 'Mostrar_Equipo_POS',
+        partRole: 'fixture',
       },
       {
         kind: 'box',
@@ -625,6 +645,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         materialId: 'pos_neg',
         lod: LOD_FULL,
         visibilityParamId: 'Mostrar_Equipo_POS',
+        partRole: 'fixture',
       },
       {
         kind: 'box',
@@ -638,6 +659,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         materialId: 'pos_neg',
         lod: LOD_FULL,
         visibilityParamId: 'Mostrar_Equipo_POS',
+        partRole: 'fixture',
       },
       {
         kind: 'box',
@@ -651,6 +673,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         materialId: 'pos_neg',
         lod: LOD_FULL,
         visibilityParamId: 'Mostrar_Equipo_POS',
+        partRole: 'fixture',
       }
     );
 
@@ -666,6 +689,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
       zFin: altEsc,
       materialId: 'nogal',
       lod: LOD_FULL,
+      partRole: 'panel',
     });
 
     const gavX1 = xDivCaja + 0.08;
@@ -684,6 +708,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
       zFin: altEsc + 0.1,
       materialId: 'pos_neg',
       lod: LOD_FULL,
+      partRole: 'hardware',
     });
 
     // Closed drawer front & lock -> Vis_Gaveta_Cerrada = not(Abrir_Gaveta_Dinero)
@@ -700,6 +725,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         materialId: 'acero',
         lod: LOD_FULL,
         visibilityParamId: 'Vis_Gaveta_Cerrada',
+        partRole: 'hardware',
       },
       {
         kind: 'cylinder',
@@ -712,6 +738,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         materialId: 'laton',
         lod: LOD_FULL,
         visibilityParamId: 'Vis_Gaveta_Cerrada',
+        partRole: 'hardware',
       }
     );
 
@@ -729,6 +756,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         materialId: 'pos_neg',
         lod: LOD_NO_COARSE,
         visibilityParamId: 'Abrir_Gaveta_Dinero',
+        partRole: 'hardware',
       },
       {
         kind: 'box',
@@ -742,6 +770,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         materialId: 'acero',
         lod: LOD_NO_COARSE,
         visibilityParamId: 'Abrir_Gaveta_Dinero',
+        partRole: 'hardware',
       }
     );
 
@@ -759,6 +788,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         materialId: 'acero',
         lod: LOD_NO_COARSE,
         visibilityParamId: 'Abrir_Gaveta_Dinero',
+        partRole: 'hardware',
       });
     }
 
@@ -776,6 +806,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         materialId: 'nogal',
         lod: LOD_FULL,
         visibilityParamId: 'Mostrar_Tabique_Lateral',
+        partRole: 'panel',
       },
       {
         kind: 'box',
@@ -789,6 +820,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         materialId: 'marmol',
         lod: LOD_FULL,
         visibilityParamId: 'Mostrar_Tabique_Lateral',
+        partRole: 'panel',
       }
     );
 
@@ -807,6 +839,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         materialId: 'laton',
         lod: LOD_FULL,
         visibilityParamId: 'Mostrar_Silla_Cajero',
+        partRole: 'fixture',
       },
       {
         kind: 'cylinder',
@@ -819,6 +852,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         materialId: 'pos_neg',
         lod: LOD_FULL,
         visibilityParamId: 'Mostrar_Silla_Cajero',
+        partRole: 'fixture',
       },
       {
         kind: 'cylinder',
@@ -831,6 +865,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         materialId: 'laton',
         lod: LOD_FULL,
         visibilityParamId: 'Mostrar_Silla_Cajero',
+        partRole: 'fixture',
       },
       {
         kind: 'cylinder',
@@ -843,6 +878,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         materialId: 'cuero',
         lod: LOD_FULL,
         visibilityParamId: 'Mostrar_Silla_Cajero',
+        partRole: 'fixture',
       },
       {
         kind: 'arc_band',
@@ -858,6 +894,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         materialId: 'cuero',
         lod: LOD_FULL,
         visibilityParamId: 'Mostrar_Silla_Cajero',
+        partRole: 'fixture',
       }
     );
 

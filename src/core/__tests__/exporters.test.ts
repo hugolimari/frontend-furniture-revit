@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  estanteriaTemplate,
   exportBomCsv,
   exportCadDxf,
   exportDrawingSvg,
   listTemplates,
+  ModelIR,
   mostradorCajaTemplate,
   ParamValue,
 } from '../index';
@@ -19,14 +21,57 @@ function buildModelForTemplate(tplId: string, paramOverrides: Record<string, Par
   return tpl.buildModel(resolved, mats, tpl.defaultCategory);
 }
 
+function parseCsvRows(csv: string): string[][] {
+  const clean = csv.replace(/^\uFEFF/, '');
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (inQuotes) {
+      if (ch === '"' && clean[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field);
+      field = '';
+    } else if (ch === '\n') {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else if (ch !== '\r') {
+      field += ch;
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows;
+}
+
 describe('Core optional CAD / BOM exporters (CSV, SVG, DXF)', () => {
   it('generates valid BOM CSV, 2D SVG, and R12 DXF for all registered templates', () => {
     for (const tpl of listTemplates()) {
       const model = buildModelForTemplate(tpl.id);
 
       const csv = exportBomCsv(model);
-      expect(csv.startsWith('\uFEFFid,kind,material,length_x_mm,depth_y_mm,height_z_mm')).toBe(true);
-      const dataRows = csv.trim().split('\n').slice(1);
+      expect(
+        csv.startsWith(
+          '\uFEFFrole,quantity,part_name,material,length_mm,width_mm,thickness_mm,area_m2,volume_m3'
+        )
+      ).toBe(true);
+      const dataRows = parseCsvRows(csv).slice(1);
       expect(dataRows.length).toBeGreaterThan(0);
 
       const svg = exportDrawingSvg(model);
@@ -41,6 +86,78 @@ describe('Core optional CAD / BOM exporters (CSV, SVG, DXF)', () => {
       expect(dxf).toContain('3DFACE');
       expect(dxf.trimEnd().endsWith('0\nEOF')).toBe(true);
     }
+  });
+
+  it('groups identical carpentry parts, computes length/width/thickness, and separates hardware/fixtures', () => {
+    const shelfModel = buildModelForTemplate(estanteriaTemplate.id, {
+      Mostrar_Puertas_Inferiores: true,
+    });
+    const shelfCsv = exportBomCsv(shelfModel);
+    const shelfRows = parseCsvRows(shelfCsv).slice(1);
+
+    // 5 levels => 6 identical shelves (`repisa`)
+    const repisaRow = shelfRows.find((r) => r[2] === 'repisa');
+    expect(repisaRow).toBeDefined();
+    expect(repisaRow![0]).toBe('panel');
+    expect(repisaRow![1]).toBe('6');
+    expect(Number(repisaRow![4])).toBe(1550);
+    expect(Number(repisaRow![5])).toBe(344);
+    expect(Number(repisaRow![6])).toBe(25);
+    expect(Number(repisaRow![7])).toBeCloseTo(6 * 1.55 * 0.344, 4);
+
+    // Side gables (`costado_izq` + `costado_der`) share normalized name & sorted dims (2000 x 344 x 25)
+    const costadoRow = shelfRows.find((r) => r[2] === 'costado');
+    expect(costadoRow).toBeDefined();
+    expect(costadoRow![0]).toBe('panel');
+    expect(costadoRow![1]).toBe('2');
+    expect(Number(costadoRow![4])).toBe(2000);
+    expect(Number(costadoRow![5])).toBe(344);
+    expect(Number(costadoRow![6])).toBe(25);
+
+    // Carpentry (`panel`, `trim`) appear before `hardware` / `fixture`
+    const roleOrder = shelfRows.map((r) => r[0]);
+    const lastPanelIdx = roleOrder.lastIndexOf('panel');
+    const firstTrimIdx = roleOrder.indexOf('trim');
+    const firstHardwareIdx = roleOrder.indexOf('hardware');
+    expect(lastPanelIdx).toBeLessThan(firstTrimIdx);
+    expect(firstTrimIdx).toBeLessThan(firstHardwareIdx);
+
+    // Mostrador front slats (`liston_0..28`) group into 29 units
+    const counterModel = buildModelForTemplate(mostradorCajaTemplate.id);
+    const counterRows = parseCsvRows(exportBomCsv(counterModel)).slice(1);
+    const listonRow = counterRows.find((r) => r[2] === 'liston');
+    expect(listonRow).toBeDefined();
+    expect(listonRow![0]).toBe('trim');
+    expect(listonRow![1]).toBe('29');
+    expect(Number(listonRow![4])).toBe(820);
+    expect(Number(listonRow![5])).toBe(20);
+    expect(Number(listonRow![6])).toBe(15);
+  });
+
+  it('preserves RFC 4180 CSV escaping for commas, quotes, and newlines', () => {
+    const base = buildModelForTemplate(estanteriaTemplate.id);
+    const specialModel: ModelIR = {
+      ...base,
+      materials: [
+        {
+          ...base.materials[0],
+          revitName: 'Roble "Especial", 25mm\nLote A',
+        },
+        ...base.materials.slice(1),
+      ],
+      primitives: [
+        {
+          ...base.primitives[0],
+          id: 'pieza, "principal"',
+        },
+      ],
+    };
+
+    const csv = exportBomCsv(specialModel);
+    const rows = parseCsvRows(csv);
+    expect(rows).toHaveLength(2);
+    expect(rows[1][2]).toBe('pieza, "principal"');
+    expect(rows[1][3]).toBe('Roble "Especial", 25mm\nLote A');
   });
 
   it('respects visibilityParamId and derivedParams toggles in optional exports', () => {

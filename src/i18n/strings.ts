@@ -33,6 +33,9 @@ export type UiMessageKey =
   | 'inspector.clampTitle'
   | 'inspector.requestedVsApplied'
   | 'inspector.materialsReset'
+  | 'inspector.materialFinishPalette'
+  | 'inspector.materialShininess'
+  | 'inspector.materialSmoothness'
   | 'inspector.categoryLabel'
   | 'inspector.identityTitle'
   | 'inspector.identityReset'
@@ -136,6 +139,9 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'inspector.clampTitle': 'Ajuste geométrico automático',
     'inspector.requestedVsApplied': 'Solicitado: {requested} -> Aplicado: {applied}',
     'inspector.materialsReset': 'Restablecer materiales',
+    'inspector.materialFinishPalette': 'Acabado rápido',
+    'inspector.materialShininess': 'Brillo (Shininess)',
+    'inspector.materialSmoothness': 'Suavidad (Smoothness)',
     'inspector.categoryLabel': 'Categoría Revit (BuiltInCategory)',
     'inspector.identityTitle': 'Identidad de Tipo BIM (Revit)',
     'inspector.identityReset': 'Restablecer auto',
@@ -244,6 +250,9 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'inspector.clampTitle': 'Automatic geometry clamp',
     'inspector.requestedVsApplied': 'Requested: {requested} -> Applied: {applied}',
     'inspector.materialsReset': 'Reset materials',
+    'inspector.materialFinishPalette': 'Quick finish',
+    'inspector.materialShininess': 'Shininess',
+    'inspector.materialSmoothness': 'Smoothness',
     'inspector.categoryLabel': 'Revit Category (BuiltInCategory)',
     'inspector.identityTitle': 'BIM Type Identity (Revit)',
     'inspector.identityReset': 'Reset auto',

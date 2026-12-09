@@ -6,6 +6,7 @@ export { exportBomCsv } from './export/exportBomCsv';
 export { exportDrawingSvg } from './export/exportDrawingSvg';
 export { exportCadDxf } from './export/exportCadDxf';
 export * from './templates/catalog';
+export * from './templates/materialFinishes';
 export * from './templates/studioPresets';
 export { estanteriaTemplate } from './templates/estanteria';
 export { lavamanosTemplate } from './templates/lavamanos';

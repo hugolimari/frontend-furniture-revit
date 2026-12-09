@@ -397,6 +397,7 @@ export const lavamanosTemplate: TemplateDefinition = {
       zFin: altura,
       materialId: 'mesada',
       lod: LOD_FULL,
+      partRole: 'panel',
     });
 
     // Sanitary backsplash along walls (Yes/No)
@@ -412,6 +413,7 @@ export const lavamanosTemplate: TemplateDefinition = {
       materialId: 'mesada',
       lod: LOD_NO_COARSE,
       visibilityParamId: 'Mostrar_Zocalo_Superior_Muro',
+      partRole: 'trim',
     });
     if (modo === 'L') {
       primitives.push({
@@ -426,6 +428,7 @@ export const lavamanosTemplate: TemplateDefinition = {
         materialId: 'mesada',
         lod: LOD_NO_COARSE,
         visibilityParamId: 'Mostrar_Zocalo_Superior_Muro',
+        partRole: 'trim',
       });
     }
 
@@ -445,6 +448,7 @@ export const lavamanosTemplate: TemplateDefinition = {
         zFin: altura + 0.008,
         materialId: 'porcelana',
         lod: LOD_FULL,
+        partRole: 'fixture',
       });
       primitives.push({
         kind: 'stadium',
@@ -458,6 +462,7 @@ export const lavamanosTemplate: TemplateDefinition = {
         zFin: altura - 0.22,
         materialId: 'porcelana',
         lod: LOD_FULL,
+        partRole: 'fixture',
       });
       primitives.push({
         kind: 'cylinder',
@@ -469,6 +474,7 @@ export const lavamanosTemplate: TemplateDefinition = {
         zFin: altura - 0.215,
         materialId: 'oscuro',
         lod: LOD_FULL,
+        partRole: 'fixture',
       });
       primitives.push({
         kind: 'cylinder',
@@ -480,6 +486,7 @@ export const lavamanosTemplate: TemplateDefinition = {
         zFin: altura - 0.24,
         materialId: 'cromo',
         lod: LOD_SIPHON,
+        partRole: 'fixture',
       });
       primitives.push({
         kind: 'cylinder',
@@ -491,6 +498,7 @@ export const lavamanosTemplate: TemplateDefinition = {
         zFin: altura + 0.012,
         materialId: 'oscuro',
         lod: LOD_FULL,
+        partRole: 'fixture',
       });
       primitives.push({
         kind: 'cylinder',
@@ -502,6 +510,7 @@ export const lavamanosTemplate: TemplateDefinition = {
         zFin: altura + 0.14,
         materialId: 'cromo',
         lod: LOD_FULL,
+        partRole: 'fixture',
       });
 
       if (b.orientation === 'H') {
@@ -516,6 +525,7 @@ export const lavamanosTemplate: TemplateDefinition = {
           zFin: altura + 0.145,
           materialId: 'cromo',
           lod: LOD_FULL,
+          partRole: 'fixture',
         });
       } else {
         primitives.push({
@@ -529,6 +539,7 @@ export const lavamanosTemplate: TemplateDefinition = {
           zFin: altura + 0.145,
           materialId: 'cromo',
           lod: LOD_FULL,
+          partRole: 'fixture',
         });
       }
     });
@@ -553,6 +564,7 @@ export const lavamanosTemplate: TemplateDefinition = {
         materialId: 'oscuro',
         lod: LOD_NO_PLAN,
         visibilityParamId: 'Mostrar_Gabinete_Inferior',
+        partRole: 'trim',
       });
       primitives.push({
         kind: 'polygon',
@@ -563,6 +575,7 @@ export const lavamanosTemplate: TemplateDefinition = {
         materialId: 'gabinete',
         lod: LOD_NO_PLAN,
         visibilityParamId: 'Mostrar_Gabinete_Inferior',
+        partRole: 'panel',
       });
     } else {
       primitives.push({
@@ -577,6 +590,7 @@ export const lavamanosTemplate: TemplateDefinition = {
         materialId: 'oscuro',
         lod: LOD_NO_PLAN,
         visibilityParamId: 'Mostrar_Gabinete_Inferior',
+        partRole: 'trim',
       });
       primitives.push({
         kind: 'box',
@@ -590,6 +604,7 @@ export const lavamanosTemplate: TemplateDefinition = {
         materialId: 'gabinete',
         lod: LOD_NO_PLAN,
         visibilityParamId: 'Mostrar_Gabinete_Inferior',
+        partRole: 'panel',
       });
     }
 

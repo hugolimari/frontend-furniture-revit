@@ -1,9 +1,12 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, Info, RotateCcw } from 'lucide-react';
 import {
+  ARCHITECTURAL_FINISHES,
+  ArchitecturalFinishPreset,
   ClampNotice,
   IdentityOverride,
   Language,
+  MaterialFinishOverride,
   MaterialSpec,
   ModelIR,
   ParamDescriptor,
@@ -34,6 +37,8 @@ interface InspectorPanelProps {
   onChangeParam: (paramId: string, value: ParamValue) => void;
   onApplyStudioPreset: (preset: StudioPreset) => void;
   onChangeMaterialRgb: (materialId: string, rgb: [number, number, number]) => void;
+  onChangeMaterialFinish?: (materialId: string, finish: MaterialFinishOverride) => void;
+  onApplyMaterialPreset?: (materialId: string, preset: ArchitecturalFinishPreset) => void;
   onResetMaterials: () => void;
   onChangeCategory: (category: RevitCategoryId) => void;
   onChangeIdentity: (field: keyof IdentityOverride, value: string | undefined) => void;
@@ -100,6 +105,8 @@ export function InspectorPanel({
   onChangeParam,
   onApplyStudioPreset,
   onChangeMaterialRgb,
+  onChangeMaterialFinish,
+  onApplyMaterialPreset,
   onResetMaterials,
   onChangeCategory,
   onChangeIdentity,
@@ -321,14 +328,15 @@ export function InspectorPanel({
               return (
                 <div
                   key={def.id}
-                  className="border border-[#2A2F38] bg-[#0E1013]/50 p-2.5"
+                  data-testid={`material-card-${def.id}`}
+                  className="space-y-2 border border-[#2A2F38] bg-[#0E1013]/50 p-2.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div>
+                    <div className="min-w-0">
                       <div className="text-xs font-medium text-[#E5E7EB]">
                         {mat.label[language]}
                       </div>
-                      <div className="font-mono-cad text-[10px] text-[#6B7280]">
+                      <div className="truncate font-mono-cad text-[10px] text-[#6B7280]">
                         {mat.revitName}
                       </div>
                     </div>
@@ -340,11 +348,105 @@ export function InspectorPanel({
                         const rgb = hexToRgb(e.target.value);
                         if (rgb) onChangeMaterialRgb(def.id, rgb);
                       }}
-                      className="h-7 w-9 cursor-pointer border border-[#2A2F38] bg-transparent p-0"
+                      className="h-7 w-9 shrink-0 cursor-pointer border border-[#2A2F38] bg-transparent p-0"
                     />
                   </div>
-                  <div className="mt-2 font-mono-cad text-[11px] text-[#9CA3AF]">
+
+                  <div className="font-mono-cad text-[10px] text-[#9CA3AF]">
                     RGB({mat.rgb[0]}, {mat.rgb[1]}, {mat.rgb[2]}) // {hex.toUpperCase()}
+                  </div>
+
+                  <div className="border-t border-[#2A2F38] pt-2">
+                    <div className="mb-1.5 font-mono-cad text-[10px] uppercase tracking-wider text-[#9CA3AF]">
+                      {translate(language, 'inspector.materialFinishPalette')}
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {ARCHITECTURAL_FINISHES.map((preset) => {
+                        const isActive =
+                          mat.rgb[0] === preset.rgb[0] &&
+                          mat.rgb[1] === preset.rgb[1] &&
+                          mat.rgb[2] === preset.rgb[2] &&
+                          mat.shininess === preset.shininess &&
+                          mat.smoothness === preset.smoothness;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            data-testid={`finish-preset-${def.id}-${preset.id}`}
+                            onClick={() => {
+                              if (onApplyMaterialPreset) {
+                                onApplyMaterialPreset(def.id, preset);
+                              } else {
+                                onChangeMaterialRgb(def.id, [...preset.rgb] as [number, number, number]);
+                                onChangeMaterialFinish?.(def.id, {
+                                  shininess: preset.shininess,
+                                  smoothness: preset.smoothness,
+                                });
+                              }
+                            }}
+                            className={`flex items-center gap-1 border px-1.5 py-0.5 text-[10px] transition-colors ${
+                              isActive
+                                ? 'border-[#2563EB] bg-[#2563EB]/20 text-[#DBEAFE]'
+                                : 'border-[#2A2F38] bg-[#141619] text-[#D1D5DB] hover:border-[#2563EB]'
+                            }`}
+                          >
+                            <span
+                              className="inline-block h-2 w-2 shrink-0 rounded-full border border-white/20"
+                              style={{ backgroundColor: rgbToHex(preset.rgb) }}
+                            />
+                            <span>{preset.label[language]}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 border-t border-[#2A2F38] pt-2">
+                    <div>
+                      <div className="flex items-center justify-between font-mono-cad text-[10px] text-[#9CA3AF]">
+                        <label htmlFor={`mat-shininess-${def.id}`}>
+                          {translate(language, 'inspector.materialShininess')}
+                        </label>
+                        <span className="text-[#E5E7EB]">{mat.shininess}</span>
+                      </div>
+                      <input
+                        id={`mat-shininess-${def.id}`}
+                        type="range"
+                        min={0}
+                        max={128}
+                        step={1}
+                        value={mat.shininess}
+                        onChange={(e) =>
+                          onChangeMaterialFinish?.(def.id, {
+                            shininess: Number(e.target.value),
+                          })
+                        }
+                        className="mt-0.5 h-1.5 w-full cursor-pointer accent-[#2563EB]"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between font-mono-cad text-[10px] text-[#9CA3AF]">
+                        <label htmlFor={`mat-smoothness-${def.id}`}>
+                          {translate(language, 'inspector.materialSmoothness')}
+                        </label>
+                        <span className="text-[#E5E7EB]">{mat.smoothness}</span>
+                      </div>
+                      <input
+                        id={`mat-smoothness-${def.id}`}
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={mat.smoothness}
+                        onChange={(e) =>
+                          onChangeMaterialFinish?.(def.id, {
+                            smoothness: Number(e.target.value),
+                          })
+                        }
+                        className="mt-0.5 h-1.5 w-full cursor-pointer accent-[#2563EB]"
+                      />
+                    </div>
                   </div>
                 </div>
               );

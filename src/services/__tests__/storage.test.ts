@@ -137,4 +137,51 @@ describe('workspace localStorage persistence', () => {
       },
     });
   });
+
+  it('maintains backwards compatibility with rgb-only presets and sanitizes materialFinishesByTemplate', () => {
+    const rgbOnly = sanitizeWorkspacePreset({
+      schemaVersion: 1,
+      language: 'es',
+      unitMode: 'm',
+      activeTemplateId: 'estanteria',
+      categoryOverrides: {},
+      paramsByTemplate: {},
+      materialsByTemplate: {
+        estanteria: {
+          estructura: [100, 110, 120],
+        },
+      },
+    });
+    expect(rgbOnly).not.toBeNull();
+    expect(rgbOnly!.materialsByTemplate.estanteria.estructura).toEqual([100, 110, 120]);
+    expect(rgbOnly!.materialFinishesByTemplate).toEqual({});
+
+    const withFinishes = sanitizeWorkspacePreset({
+      schemaVersion: 1,
+      language: 'en',
+      unitMode: 'mm',
+      activeTemplateId: 'estanteria',
+      categoryOverrides: {},
+      paramsByTemplate: {},
+      materialsByTemplate: {},
+      materialFinishesByTemplate: {
+        estanteria: {
+          estructura: { shininess: 200, smoothness: -10 },
+          fondo: { shininess: 88.4, smoothness: 90 },
+          unknown_mat: { shininess: 50, smoothness: 50 },
+        },
+        unknown_tpl: {
+          estructura: { shininess: 60 },
+        },
+      },
+    });
+
+    expect(withFinishes).not.toBeNull();
+    expect(withFinishes!.materialFinishesByTemplate).toEqual({
+      estanteria: {
+        estructura: { shininess: 128, smoothness: 0 },
+        fondo: { shininess: 88, smoothness: 90 },
+      },
+    });
+  });
 });

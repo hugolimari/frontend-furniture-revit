@@ -202,9 +202,18 @@ export function buildMaterialParams(material: MaterialSpec): {
   metalness: number;
 } {
   const [r, g, b] = material.rgb;
+  const smoothnessNorm = Math.max(0, Math.min(100, material.smoothness)) / 100;
+  const shininessNorm = Math.max(0, Math.min(128, material.shininess)) / 128;
+  const roughness = Number(
+    Math.min(0.95, Math.max(0.08, 1 - smoothnessNorm * 0.78 - shininessNorm * 0.14)).toFixed(3)
+  );
+  const metalness =
+    material.shininess >= 95
+      ? Number(Math.min(0.85, 0.5 + ((material.shininess - 95) / 33) * 0.3).toFixed(3))
+      : Number((shininessNorm * 0.18).toFixed(3));
   return {
     colorCss: `rgb(${r}, ${g}, ${b})`,
-    roughness: Math.min(0.95, Math.max(0.12, 1 - material.smoothness / 120)),
-    metalness: material.shininess >= 95 ? 0.55 : 0.08,
+    roughness,
+    metalness,
   };
 }

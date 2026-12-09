@@ -294,6 +294,7 @@ export const estanteriaTemplate: TemplateDefinition = {
       zFin: alto,
       materialId: 'estructura',
       lod: LOD_FULL,
+      partRole: 'panel',
     });
     primitives.push({
       kind: 'box',
@@ -306,6 +307,7 @@ export const estanteriaTemplate: TemplateDefinition = {
       zFin: alto,
       materialId: 'estructura',
       lod: LOD_FULL,
+      partRole: 'panel',
     });
 
     // Horizontal boards (niveles + 1)
@@ -325,6 +327,7 @@ export const estanteriaTemplate: TemplateDefinition = {
         zFin: zIni + t,
         materialId: 'estructura',
         lod: LOD_FULL,
+        partRole: 'panel',
       });
     }
 
@@ -345,6 +348,7 @@ export const estanteriaTemplate: TemplateDefinition = {
         zFin: divZFin,
         materialId: 'estructura',
         lod: LOD_FULL,
+        partRole: 'panel',
       });
     }
 
@@ -361,6 +365,7 @@ export const estanteriaTemplate: TemplateDefinition = {
       materialId: 'fondo',
       lod: LOD_FULL,
       visibilityParamId: 'Mostrar_Panel_Trasero',
+      partRole: 'panel',
     });
 
     // Recessed plinth rails (Yes/No)
@@ -376,6 +381,7 @@ export const estanteriaTemplate: TemplateDefinition = {
       materialId: 'herrajes',
       lod: LOD_NO_PLAN,
       visibilityParamId: 'Mostrar_Zocalo',
+      partRole: 'trim',
     });
     primitives.push({
       kind: 'box',
@@ -389,6 +395,7 @@ export const estanteriaTemplate: TemplateDefinition = {
       materialId: 'herrajes',
       lod: LOD_NO_PLAN,
       visibilityParamId: 'Mostrar_Zocalo',
+      partRole: 'trim',
     });
 
     // Lower doors on compartment level 0 (Yes/No)
@@ -414,6 +421,7 @@ export const estanteriaTemplate: TemplateDefinition = {
           materialId: 'estructura',
           lod: LOD_FULL,
           visibilityParamId: 'Mostrar_Puertas_Inferiores',
+          partRole: 'panel',
         });
         primitives.push({
           kind: 'cylinder',
@@ -426,6 +434,7 @@ export const estanteriaTemplate: TemplateDefinition = {
           materialId: 'herrajes',
           lod: LOD_FULL,
           visibilityParamId: 'Mostrar_Puertas_Inferiores',
+          partRole: 'hardware',
         });
       } else {
         const xMid = bayX1 + bayW * 0.5;
@@ -446,6 +455,7 @@ export const estanteriaTemplate: TemplateDefinition = {
           materialId: 'estructura',
           lod: LOD_FULL,
           visibilityParamId: 'Mostrar_Puertas_Inferiores',
+          partRole: 'panel',
         });
         primitives.push({
           kind: 'cylinder',
@@ -458,6 +468,7 @@ export const estanteriaTemplate: TemplateDefinition = {
           materialId: 'herrajes',
           lod: LOD_FULL,
           visibilityParamId: 'Mostrar_Puertas_Inferiores',
+          partRole: 'hardware',
         });
 
         primitives.push({
@@ -472,6 +483,7 @@ export const estanteriaTemplate: TemplateDefinition = {
           materialId: 'estructura',
           lod: LOD_FULL,
           visibilityParamId: 'Mostrar_Puertas_Inferiores',
+          partRole: 'panel',
         });
         primitives.push({
           kind: 'cylinder',
@@ -484,6 +496,7 @@ export const estanteriaTemplate: TemplateDefinition = {
           materialId: 'herrajes',
           lod: LOD_FULL,
           visibilityParamId: 'Mostrar_Puertas_Inferiores',
+          partRole: 'hardware',
         });
       }
     }

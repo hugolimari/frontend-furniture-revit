@@ -2,10 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import {
   applyIdentityOverride,
+  ArchitecturalFinishPreset,
+  clampShininess,
+  clampSmoothness,
   getStudioPresetsForTemplate,
   getTemplateById,
   IdentityOverride,
   listTemplates,
+  MaterialFinishOverride,
   MaterialSpec,
   ParamValue,
   RevitCategoryId,
@@ -86,13 +90,20 @@ export default function App() {
 
   const materialsMap = useMemo(() => {
     const overrides = workspace.materialsByTemplate[activeTemplate.id] ?? {};
+    const finishOverrides = workspace.materialFinishesByTemplate?.[activeTemplate.id] ?? {};
     const map: Record<string, MaterialSpec> = {};
     for (const def of activeTemplate.defaultMaterials) {
       const rgb = overrides[def.id] ?? def.rgb;
-      map[def.id] = { ...def, rgb };
+      const fin = finishOverrides[def.id];
+      map[def.id] = {
+        ...def,
+        rgb,
+        shininess: fin?.shininess ?? def.shininess,
+        smoothness: fin?.smoothness ?? def.smoothness,
+      };
     }
     return map;
-  }, [workspace.materialsByTemplate, activeTemplate]);
+  }, [workspace.materialsByTemplate, workspace.materialFinishesByTemplate, activeTemplate]);
 
   const activeCategory =
     workspace.categoryOverrides[activeTemplate.id] ?? activeTemplate.defaultCategory;
@@ -146,14 +157,68 @@ export default function App() {
     }));
   };
 
+  const handleChangeMaterialFinish = (materialId: string, finish: MaterialFinishOverride) => {
+    setWorkspace((prev) => {
+      const prevFinishes = prev.materialFinishesByTemplate ?? {};
+      const tplFinishes = { ...(prevFinishes[activeTemplate.id] ?? {}) };
+      const current = { ...(tplFinishes[materialId] ?? {}) };
+      if (finish.shininess !== undefined) {
+        current.shininess = clampShininess(finish.shininess);
+      }
+      if (finish.smoothness !== undefined) {
+        current.smoothness = clampSmoothness(finish.smoothness);
+      }
+      tplFinishes[materialId] = current;
+      return {
+        ...prev,
+        materialFinishesByTemplate: {
+          ...prevFinishes,
+          [activeTemplate.id]: tplFinishes,
+        },
+      };
+    });
+  };
+
+  const handleApplyMaterialPreset = (materialId: string, preset: ArchitecturalFinishPreset) => {
+    setWorkspace((prev) => {
+      const prevFinishes = prev.materialFinishesByTemplate ?? {};
+      return {
+        ...prev,
+        materialsByTemplate: {
+          ...prev.materialsByTemplate,
+          [activeTemplate.id]: {
+            ...(prev.materialsByTemplate[activeTemplate.id] ??
+              buildDefaultMaterialsMap(activeTemplate)),
+            [materialId]: [...preset.rgb] as [number, number, number],
+          },
+        },
+        materialFinishesByTemplate: {
+          ...prevFinishes,
+          [activeTemplate.id]: {
+            ...(prevFinishes[activeTemplate.id] ?? {}),
+            [materialId]: {
+              shininess: preset.shininess,
+              smoothness: preset.smoothness,
+            },
+          },
+        },
+      };
+    });
+  };
+
   const handleResetMaterials = () => {
-    setWorkspace((prev) => ({
-      ...prev,
-      materialsByTemplate: {
-        ...prev.materialsByTemplate,
-        [activeTemplate.id]: buildDefaultMaterialsMap(activeTemplate),
-      },
-    }));
+    setWorkspace((prev) => {
+      const nextFinishes = { ...(prev.materialFinishesByTemplate ?? {}) };
+      delete nextFinishes[activeTemplate.id];
+      return {
+        ...prev,
+        materialsByTemplate: {
+          ...prev.materialsByTemplate,
+          [activeTemplate.id]: buildDefaultMaterialsMap(activeTemplate),
+        },
+        materialFinishesByTemplate: nextFinishes,
+      };
+    });
   };
 
   const handleChangeCategory = (cat: RevitCategoryId) => {
@@ -230,6 +295,8 @@ export default function App() {
     setWorkspace((prev) => {
       const nextIdentityOverrides = { ...(prev.identityOverrides ?? {}) };
       delete nextIdentityOverrides[activeTemplate.id];
+      const nextFinishes = { ...(prev.materialFinishesByTemplate ?? {}) };
+      delete nextFinishes[activeTemplate.id];
       return {
         ...prev,
         categoryOverrides: {
@@ -245,6 +312,7 @@ export default function App() {
           ...prev.materialsByTemplate,
           [activeTemplate.id]: buildDefaultMaterialsMap(activeTemplate),
         },
+        materialFinishesByTemplate: nextFinishes,
       };
     });
     setFitTrigger((v) => v + 1);
@@ -363,6 +431,8 @@ export default function App() {
             onChangeParam={handleChangeParam}
             onApplyStudioPreset={handleApplyStudioPreset}
             onChangeMaterialRgb={handleChangeMaterialRgb}
+            onChangeMaterialFinish={handleChangeMaterialFinish}
+            onApplyMaterialPreset={handleApplyMaterialPreset}
             onResetMaterials={handleResetMaterials}
             onChangeCategory={handleChangeCategory}
             onChangeIdentity={handleChangeIdentity}

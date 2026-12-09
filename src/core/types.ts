@@ -21,6 +21,8 @@ export interface LodVisibility {
   plan: boolean;
 }
 
+export type PartRole = 'panel' | 'trim' | 'hardware' | 'fixture';
+
 export type Loop2D =
   | { type: 'points'; points: Array<[number, number]> }
   | { type: 'circle'; cx: number; cy: number; radius: number }
@@ -46,6 +48,7 @@ export type SolidPrimitive =
       materialId: string;
       lod: LodVisibility;
       visibilityParamId?: string;
+      partRole?: PartRole;
     }
   | {
       kind: 'cylinder';
@@ -58,6 +61,7 @@ export type SolidPrimitive =
       materialId: string;
       lod: LodVisibility;
       visibilityParamId?: string;
+      partRole?: PartRole;
     }
   | {
       kind: 'polygon';
@@ -69,6 +73,7 @@ export type SolidPrimitive =
       materialId: string;
       lod: LodVisibility;
       visibilityParamId?: string;
+      partRole?: PartRole;
     }
   | {
       kind: 'stadium';
@@ -84,6 +89,7 @@ export type SolidPrimitive =
       materialId: string;
       lod: LodVisibility;
       visibilityParamId?: string;
+      partRole?: PartRole;
     }
   | {
       kind: 'arc_band';
@@ -99,11 +105,25 @@ export type SolidPrimitive =
       materialId: string;
       lod: LodVisibility;
       visibilityParamId?: string;
+      partRole?: PartRole;
     };
 
 export interface MaterialSpec {
   id: string;
   revitName: string;
+  label: Record<Language, string>;
+  rgb: [number, number, number];
+  shininess: number;
+  smoothness: number;
+}
+
+export interface MaterialFinishOverride {
+  shininess?: number;
+  smoothness?: number;
+}
+
+export interface ArchitecturalFinishPreset {
+  id: string;
   label: Record<Language, string>;
   rgb: [number, number, number];
   shininess: number;
@@ -211,6 +231,7 @@ export interface WorkspacePresetV1 {
   identityOverrides?: Partial<Record<string, IdentityOverride>>;
   paramsByTemplate: Record<string, Record<string, ParamValue>>;
   materialsByTemplate: Record<string, Record<string, [number, number, number]>>;
+  materialFinishesByTemplate?: Partial<Record<string, Record<string, MaterialFinishOverride>>>;
 }
 
 /**

@@ -11,3 +11,6 @@ export * from './templates/studioPresets';
 export { estanteriaTemplate } from './templates/estanteria';
 export { lavamanosTemplate } from './templates/lavamanos';
 export { mostradorCajaTemplate } from './templates/mostradorCaja';
+export { cocinaModularTemplate } from './templates/cocinaModular';
+export { closetVestidorTemplate } from './templates/closetVestidor';
+export { recepcionCurvaTemplate } from './templates/recepcionCurva';

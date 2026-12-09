@@ -219,6 +219,231 @@ export const STUDIO_PRESETS: StudioPreset[] = [
       Mostrar_Equipo_POS: false,
     },
   },
+
+  // Cocina Modular
+  {
+    id: 'cocina_lineal_240',
+    templateId: 'cocina_modular',
+    label: {
+      es: 'Cocina Lineal Compacta 2.4m',
+      en: 'Compact Straight Kitchen 2.4m',
+    },
+    description: {
+      es: 'Cocina recta de 2.4m con tarja simple, cajoneras laterales y alacena superior.',
+      en: '2.4m straight kitchen run with single sink, side drawers, and wall cabinets.',
+    },
+    params: {
+      modo: 'straight',
+      ancho_total_x: 2.4,
+      largo_total_y: 1.8,
+      profundidad_bajo: 0.62,
+      altura_cubierta: 0.9,
+      altura_alacena: 0.72,
+      tipo_tarja: 'simple',
+      Mostrar_Alacena_Superior: true,
+      Mostrar_Zocalo: true,
+      Mostrar_Salpicadero: true,
+    },
+  },
+  {
+    id: 'cocina_en_l_300',
+    templateId: 'cocina_modular',
+    label: {
+      es: 'Cocina en L 3.0 x 2.1m',
+      en: 'L-Shape Kitchen 3.0 x 2.1m',
+    },
+    description: {
+      es: 'Cocina esquinera en L con tarja doble, salpicadero de cuarzo y alacena completa.',
+      en: 'Corner L-shaped kitchen with double sink, quartz backsplash, and full wall cabinets.',
+    },
+    params: {
+      modo: 'L',
+      ancho_total_x: 3.0,
+      largo_total_y: 2.1,
+      profundidad_bajo: 0.65,
+      altura_cubierta: 0.9,
+      altura_alacena: 0.78,
+      tipo_tarja: 'doble',
+      Mostrar_Alacena_Superior: true,
+      Mostrar_Zocalo: true,
+      Mostrar_Salpicadero: true,
+    },
+  },
+  {
+    id: 'cocina_abierta_isla_280',
+    templateId: 'cocina_modular',
+    label: {
+      es: 'Barra Sin Alacena 2.8m',
+      en: 'Open Run No Wall Cabinets 2.8m',
+    },
+    description: {
+      es: 'Módulo bajo lineal de 2.8m con tarja doble sin alacena superior para muro con ventana.',
+      en: '2.8m straight base run with double sink and no upper cabinets for windowed walls.',
+    },
+    params: {
+      modo: 'straight',
+      ancho_total_x: 2.8,
+      largo_total_y: 1.8,
+      profundidad_bajo: 0.65,
+      altura_cubierta: 0.92,
+      altura_alacena: 0.72,
+      tipo_tarja: 'doble',
+      Mostrar_Alacena_Superior: false,
+      Mostrar_Zocalo: true,
+      Mostrar_Salpicadero: true,
+    },
+  },
+
+  // Clóset Vestidor
+  {
+    id: 'closet_vestidor_210',
+    templateId: 'closet_vestidor',
+    label: {
+      es: 'Vestidor Abierto 2.1m',
+      en: 'Open Walk-In Closet 2.1m',
+    },
+    description: {
+      es: 'Vestidor abierto de 3 cuerpos con tubos colgadores, repisas y cajonera inferior.',
+      en: '3-bay open walk-in closet with hanging rods, shelves, and lower drawer banks.',
+    },
+    params: {
+      ancho_total: 2.1,
+      alto_total: 2.2,
+      profundidad: 0.6,
+      espesor_tablero: 0.02,
+      num_cuerpos: 3,
+      repisas_por_cuerpo: 3,
+      num_cajones: 3,
+      Abrir_Cajonera: false,
+      Mostrar_Puertas: false,
+      Mostrar_Zocalo: true,
+      Mostrar_Panel_Trasero: true,
+    },
+  },
+  {
+    id: 'closet_ropero_puertas_240',
+    templateId: 'closet_vestidor',
+    label: {
+      es: 'Ropero Cerrado 2.4m',
+      en: 'Closed Wardrobe 2.4m',
+    },
+    description: {
+      es: 'Clóset de 4 cuerpos con puertas batientes frontales y tiradores metálicos.',
+      en: '4-bay enclosed wardrobe with hinged front doors and metal handles.',
+    },
+    params: {
+      ancho_total: 2.4,
+      alto_total: 2.4,
+      profundidad: 0.62,
+      espesor_tablero: 0.02,
+      num_cuerpos: 4,
+      repisas_por_cuerpo: 4,
+      num_cajones: 3,
+      Abrir_Cajonera: false,
+      Mostrar_Puertas: true,
+      Mostrar_Zocalo: true,
+      Mostrar_Panel_Trasero: true,
+    },
+  },
+  {
+    id: 'closet_compacto_150',
+    templateId: 'closet_vestidor',
+    label: {
+      es: 'Clóset Habitación 1.5m',
+      en: 'Bedroom Closet 1.5m',
+    },
+    description: {
+      es: 'Módulo compacto de 2 cuerpos con cajonera abierta para inspección.',
+      en: 'Compact 2-bay bedroom closet with lower drawers open for inspection.',
+    },
+    params: {
+      ancho_total: 1.5,
+      alto_total: 2.1,
+      profundidad: 0.58,
+      espesor_tablero: 0.02,
+      num_cuerpos: 2,
+      repisas_por_cuerpo: 3,
+      num_cajones: 3,
+      Abrir_Cajonera: true,
+      Mostrar_Puertas: false,
+      Mostrar_Zocalo: true,
+      Mostrar_Panel_Trasero: true,
+    },
+  },
+
+  // Recepción Curva
+  {
+    id: 'recepcion_lobby_120',
+    templateId: 'recepcion_curva',
+    label: {
+      es: 'Recepción Lobby 120°',
+      en: 'Lobby Reception 120°',
+    },
+    description: {
+      es: 'Mostrador curvo de 1.60m de radio con repisa de mármol y 2 pases de cables.',
+      en: '1.60m radius curved reception desk with marble visitor ledge and 2 cable grommets.',
+    },
+    params: {
+      radio_exterior: 1.6,
+      profundidad_mostrador: 0.75,
+      angulo_barrido_deg: 120,
+      altura_atencion: 1.12,
+      altura_trabajo: 0.76,
+      altura_zocalo: 0.1,
+      num_pases_cables: 2,
+      Mostrar_Repisa_Atencion: true,
+      Mostrar_Zocalo: true,
+      Mostrar_Pase_Cables: true,
+    },
+  },
+  {
+    id: 'recepcion_clinica_180',
+    templateId: 'recepcion_curva',
+    label: {
+      es: 'Recepción Semicircular 180°',
+      en: 'Semicircular Reception 180°',
+    },
+    description: {
+      es: 'Módulo envolvente de 180° y radio 2.0m para clínicas u hoteles.',
+      en: 'Wrap-around 180° reception desk with 2.0m outer radius for clinics or hotels.',
+    },
+    params: {
+      radio_exterior: 2.0,
+      profundidad_mostrador: 0.85,
+      angulo_barrido_deg: 180,
+      altura_atencion: 1.1,
+      altura_trabajo: 0.76,
+      altura_zocalo: 0.1,
+      num_pases_cables: 4,
+      Mostrar_Repisa_Atencion: true,
+      Mostrar_Zocalo: true,
+      Mostrar_Pase_Cables: true,
+    },
+  },
+  {
+    id: 'recepcion_pmr_baja_90',
+    templateId: 'recepcion_curva',
+    label: {
+      es: 'Mesa Curva Accesible 90°',
+      en: 'Accessible Curved Desk 90°',
+    },
+    description: {
+      es: 'Mostrador curvo compacto de 90° sin repisa alta para atención accesible.',
+      en: 'Compact 90° curved desk without raised ledge for wheelchair-accessible service.',
+    },
+    params: {
+      radio_exterior: 1.4,
+      profundidad_mostrador: 0.75,
+      angulo_barrido_deg: 90,
+      altura_atencion: 1.1,
+      altura_trabajo: 0.76,
+      altura_zocalo: 0.08,
+      num_pases_cables: 2,
+      Mostrar_Repisa_Atencion: false,
+      Mostrar_Zocalo: true,
+      Mostrar_Pase_Cables: true,
+    },
+  },
 ];
 
 export function getStudioPresetsForTemplate(templateId: string): StudioPreset[] {

@@ -6,6 +6,18 @@ export { filterActivePrimitives, filterActiveSymbolicLines } from './export/shar
 export { exportBomCsv } from './export/exportBomCsv';
 export { exportDrawingSvg } from './export/exportDrawingSvg';
 export { exportCadDxf } from './export/exportCadDxf';
+export {
+  collectSharedParameterEntries,
+  deterministicSharedParamGuid,
+  exportSharedParametersTxt,
+  SHARED_PARAMETERS_FILENAME,
+  toSharedParameterName,
+} from './export/exportSharedParametersTxt';
+export type {
+  ExportSharedParametersOptions,
+  SharedParamDataType,
+  SharedParameterEntry,
+} from './export/exportSharedParametersTxt';
 export * from './templates/catalog';
 export * from './templates/materialFinishes';
 export * from './templates/studioPresets';

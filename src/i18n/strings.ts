@@ -52,6 +52,28 @@ export type UiMessageKey =
   | 'inspector.typeNameInvalidChars'
   | 'inspector.descriptionLabel'
   | 'inspector.typeCommentsLabel'
+  | 'inspector.manufacturerLabel'
+  | 'inspector.modelCodeLabel'
+  | 'inspector.keynoteLabel'
+  | 'inspector.classificationCodeLabel'
+  | 'inspector.unitCostLabel'
+  | 'inspector.urlLabel'
+  | 'inspector.sharedParamsTitle'
+  | 'inspector.sharedParamsPathLabel'
+  | 'inspector.sharedParamsPathPlaceholder'
+  | 'inspector.sharedParamsHint'
+  | 'inspector.sharedParamsDownload'
+  | 'inspector.typeVariantsTitle'
+  | 'inspector.typeVariantsHint'
+  | 'inspector.typeVariantsEmpty'
+  | 'inspector.typeVariantsNamePlaceholder'
+  | 'inspector.typeVariantsAdd'
+  | 'inspector.typeVariantsApply'
+  | 'inspector.typeVariantsDelete'
+  | 'inspector.typeVariantsDuplicateError'
+  | 'inspector.typeVariantsInvalidChars'
+  | 'inspector.mepConnectorsTitle'
+  | 'inspector.mepConnectorsScope'
   | 'inspector.revitNotice'
   | 'inspector.infoParamsTitle'
   | 'inspector.yesNoParamsTitle'
@@ -70,6 +92,10 @@ export type UiMessageKey =
   | 'export.summaryTitle'
   | 'export.familyType'
   | 'export.originMode'
+  | 'export.typeVariantsCount'
+  | 'export.mepConnectorsCount'
+  | 'export.sharedParamsActive'
+  | 'export.formatSharedParams'
   | 'export.step1Title'
   | 'export.step1Body'
   | 'export.step2Title'
@@ -107,6 +133,12 @@ export type UiMessageKey =
   | 'viewport.lod.coarse'
   | 'viewport.scaleWall'
   | 'viewport.scaleHuman'
+  | 'viewport.toggleMep'
+  | 'viewport.mep.cold_water'
+  | 'viewport.mep.hot_water'
+  | 'viewport.mep.sanitary'
+  | 'viewport.mep.electrical'
+  | 'viewport.mep.data'
   | 'viewport.pieceHudTitle'
   | 'viewport.pieceMaterial'
   | 'viewport.pieceSizeMm'
@@ -170,6 +202,30 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
       'Evita caracteres reservados de Revit (\\ : { } [ ] | ; < > ? ` ~) en el Nombre de Tipo.',
     'inspector.descriptionLabel': 'Descripción (ALL_MODEL_DESCRIPTION)',
     'inspector.typeCommentsLabel': 'Comentarios de Tipo (ALL_MODEL_TYPE_COMMENTS)',
+    'inspector.manufacturerLabel': 'Fabricante (ALL_MODEL_MANUFACTURER)',
+    'inspector.modelCodeLabel': 'Modelo / SKU (ALL_MODEL_MODEL)',
+    'inspector.keynoteLabel': 'Nota clave (KEYNOTE_PARAM)',
+    'inspector.classificationCodeLabel': 'Clasificación OmniClass / Uniclass',
+    'inspector.unitCostLabel': 'Costo unitario (ALL_MODEL_COST)',
+    'inspector.urlLabel': 'URL ficha técnica (ALL_MODEL_URL)',
+    'inspector.sharedParamsTitle': 'Shared Parameters (Tablas / Schedules)',
+    'inspector.sharedParamsPathLabel': 'Ruta opcional del archivo .txt en tu PC',
+    'inspector.sharedParamsPathPlaceholder': 'C:\\BIM\\MuebleGen_SharedParameters.txt',
+    'inspector.sharedParamsHint':
+      'Si indicas la ruta local, el kernel enlaza Info_* y clasificación como Shared Parameters con GUIDs deterministas.',
+    'inspector.sharedParamsDownload': 'Descargar MuebleGen_SharedParameters.txt',
+    'inspector.typeVariantsTitle': 'Variantes Multi-Tipo (.rfa)',
+    'inspector.typeVariantsHint':
+      'Captura combinaciones de toggles Yes/No, acabados e identidad para generar múltiples FamilyType en una sola ejecución.',
+    'inspector.typeVariantsEmpty': 'Sin variantes guardadas (se generará solo el tipo principal).',
+    'inspector.typeVariantsNamePlaceholder': 'Ej. Nogal Oscuro / Con Puertas',
+    'inspector.typeVariantsAdd': 'Capturar tipo',
+    'inspector.typeVariantsApply': 'Aplicar',
+    'inspector.typeVariantsDelete': 'Quitar',
+    'inspector.typeVariantsDuplicateError': 'Ya existe un tipo con ese nombre.',
+    'inspector.typeVariantsInvalidChars': 'Nombre inválido: evita caracteres reservados de Revit.',
+    'inspector.mepConnectorsTitle': 'Conectores MEP activos',
+    'inspector.mepConnectorsScope': 'ConnectorElement (Tubería / Eléctrico / Datos) en Revit 2024–2027',
     'inspector.revitNotice':
       'La edición dimensional ocurre en la web; Revit 2024–2027 recibe geometría horneada con materiales editables (Mat_*), Reference Planes fuertes, cotas Info_* y controles Yes/No dinámicos.',
     'inspector.infoParamsTitle': 'Parámetros informativos (solo lectura en Tipo)',
@@ -190,6 +246,10 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'export.summaryTitle': 'Resumen de familia lista para Revit 2024–2027',
     'export.familyType': 'Tipo',
     'export.originMode': 'Origen',
+    'export.typeVariantsCount': 'Tipos (.rfa)',
+    'export.mepConnectorsCount': 'MEP',
+    'export.sharedParamsActive': 'Shared Params (.txt)',
+    'export.formatSharedParams': 'Shared Parameters BIM (GUIDs)',
     'export.step1Title': '1. Descarga o copia el .py',
     'export.step1Body': 'Guarda el archivo o cópialo al portapapeles.',
     'export.step2Title': '2. Abre una .rft métrica',
@@ -231,6 +291,12 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'viewport.lod.coarse': 'Coarse',
     'viewport.scaleWall': 'Muro',
     'viewport.scaleHuman': '1.75 m',
+    'viewport.toggleMep': 'MEP',
+    'viewport.mep.cold_water': 'Agua fría',
+    'viewport.mep.hot_water': 'Agua caliente',
+    'viewport.mep.sanitary': 'Desagüe',
+    'viewport.mep.electrical': 'Eléctrico',
+    'viewport.mep.data': 'Datos',
     'viewport.pieceHudTitle': 'Pieza seleccionada',
     'viewport.pieceMaterial': 'Material',
     'viewport.pieceSizeMm': 'Dimensiones',
@@ -293,6 +359,30 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
       'Avoid Revit reserved characters (\\ : { } [ ] | ; < > ? ` ~) in Type Name.',
     'inspector.descriptionLabel': 'Description (ALL_MODEL_DESCRIPTION)',
     'inspector.typeCommentsLabel': 'Type Comments (ALL_MODEL_TYPE_COMMENTS)',
+    'inspector.manufacturerLabel': 'Manufacturer (ALL_MODEL_MANUFACTURER)',
+    'inspector.modelCodeLabel': 'Model / SKU (ALL_MODEL_MODEL)',
+    'inspector.keynoteLabel': 'Keynote (KEYNOTE_PARAM)',
+    'inspector.classificationCodeLabel': 'Classification (OmniClass / Uniclass)',
+    'inspector.unitCostLabel': 'Unit Cost (ALL_MODEL_COST)',
+    'inspector.urlLabel': 'Spec Sheet URL (ALL_MODEL_URL)',
+    'inspector.sharedParamsTitle': 'Shared Parameters (Schedules)',
+    'inspector.sharedParamsPathLabel': 'Optional local .txt file path',
+    'inspector.sharedParamsPathPlaceholder': 'C:\\BIM\\MuebleGen_SharedParameters.txt',
+    'inspector.sharedParamsHint':
+      'When provided, the Revit kernel binds Info_* and classification as Shared Parameters using deterministic GUIDs.',
+    'inspector.sharedParamsDownload': 'Download MuebleGen_SharedParameters.txt',
+    'inspector.typeVariantsTitle': 'Multi-Type Variants (.rfa)',
+    'inspector.typeVariantsHint':
+      'Snapshot Yes/No toggles, material finishes, and BIM identity to generate multiple FamilyTypes in one run.',
+    'inspector.typeVariantsEmpty': 'No saved variants (only the primary type will be created).',
+    'inspector.typeVariantsNamePlaceholder': 'e.g. Dark Walnut / With Doors',
+    'inspector.typeVariantsAdd': 'Capture type',
+    'inspector.typeVariantsApply': 'Apply',
+    'inspector.typeVariantsDelete': 'Remove',
+    'inspector.typeVariantsDuplicateError': 'A type with that name already exists.',
+    'inspector.typeVariantsInvalidChars': 'Invalid name: avoid Revit reserved characters.',
+    'inspector.mepConnectorsTitle': 'Active MEP Connectors',
+    'inspector.mepConnectorsScope': 'ConnectorElement (Pipe / Electrical / Data) in Revit 2024–2027',
     'inspector.revitNotice':
       'Dimensional flexing happens in the web designer; Revit 2024–2027 receives baked geometry with editable material parameters (Mat_*), Strong Reference Planes, Info_* metadata, and live Yes/No switches.',
     'inspector.infoParamsTitle': 'Informative parameters (read-only in Type Properties)',
@@ -313,6 +403,10 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'export.summaryTitle': 'Revit 2024–2027 family summary',
     'export.familyType': 'Type',
     'export.originMode': 'Origin',
+    'export.typeVariantsCount': 'Types (.rfa)',
+    'export.mepConnectorsCount': 'MEP',
+    'export.sharedParamsActive': 'Shared Params (.txt)',
+    'export.formatSharedParams': 'BIM Shared Parameters (GUIDs)',
     'export.step1Title': '1. Download or copy .py',
     'export.step1Body': 'Save the script file or copy it to clipboard.',
     'export.step2Title': '2. Open metric .rft',
@@ -354,6 +448,12 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'viewport.lod.coarse': 'Coarse',
     'viewport.scaleWall': 'Wall',
     'viewport.scaleHuman': '1.75 m',
+    'viewport.toggleMep': 'MEP',
+    'viewport.mep.cold_water': 'Cold water',
+    'viewport.mep.hot_water': 'Hot water',
+    'viewport.mep.sanitary': 'Sanitary',
+    'viewport.mep.electrical': 'Electrical',
+    'viewport.mep.data': 'Data',
     'viewport.pieceHudTitle': 'Selected part',
     'viewport.pieceMaterial': 'Material',
     'viewport.pieceSizeMm': 'Dimensions',

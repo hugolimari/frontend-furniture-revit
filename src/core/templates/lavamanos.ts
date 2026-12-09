@@ -5,6 +5,7 @@ import {
   LodVisibility,
   Loop2D,
   MaterialSpec,
+  MepConnectorSpec,
   ModelIR,
   ParamValue,
   RevitCategoryId,
@@ -363,6 +364,7 @@ export const lavamanosTemplate: TemplateDefinition = {
     const placements = distributeBasins(modo, anchoX, largoY, prof, count);
     const primitives: SolidPrimitive[] = [];
     const symbolicLines: SymbolicLine2D[] = [];
+    const connectors: MepConnectorSpec[] = [];
 
     const outerDeck: Array<[number, number]> =
       modo === 'L'
@@ -555,6 +557,56 @@ export const lavamanosTemplate: TemplateDefinition = {
           subcategory: 'Griferia',
         });
       }
+
+      // MEP Connectors per basin: sanitary drain at bottom of siphon + cold/hot water supplies at wall
+      const supplyZ = quantizeMeters(Math.max(0.15, altura - 0.35));
+      connectors.push({
+        id: `mep_sanitary_${n}`,
+        kind: 'sanitary',
+        label: `Desagüe sanitario #${n}`,
+        position: [b.bx, b.by, quantizeMeters(Math.max(0.1, altura - 0.4))],
+        normal: [0, 0, -1],
+        diameterMeters: 0.04,
+      });
+      if (b.orientation === 'H') {
+        connectors.push(
+          {
+            id: `mep_cold_water_${n}`,
+            kind: 'cold_water',
+            label: `Agua fría #${n}`,
+            position: [quantizeMeters(b.gx + 0.06), 0.02, supplyZ],
+            normal: [0, -1, 0],
+            diameterMeters: 0.015,
+          },
+          {
+            id: `mep_hot_water_${n}`,
+            kind: 'hot_water',
+            label: `Agua caliente #${n}`,
+            position: [quantizeMeters(b.gx - 0.06), 0.02, supplyZ],
+            normal: [0, -1, 0],
+            diameterMeters: 0.015,
+          }
+        );
+      } else {
+        connectors.push(
+          {
+            id: `mep_cold_water_${n}`,
+            kind: 'cold_water',
+            label: `Agua fría #${n}`,
+            position: [quantizeMeters(anchoX - 0.02), quantizeMeters(b.gy + 0.06), supplyZ],
+            normal: [1, 0, 0],
+            diameterMeters: 0.015,
+          },
+          {
+            id: `mep_hot_water_${n}`,
+            kind: 'hot_water',
+            label: `Agua caliente #${n}`,
+            position: [quantizeMeters(anchoX - 0.02), quantizeMeters(b.gy - 0.06), supplyZ],
+            normal: [1, 0, 0],
+            diameterMeters: 0.015,
+          }
+        );
+      }
     });
 
     // Recessed lower cabinet & plinth (Yes/No)
@@ -678,6 +730,7 @@ export const lavamanosTemplate: TemplateDefinition = {
       frontSideLabel: this.viewportHint.frontSideLabel,
       primitives,
       symbolicLines,
+      connectors,
       materials,
       infoParams,
       visibilityParams: [

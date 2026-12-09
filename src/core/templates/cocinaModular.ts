@@ -5,6 +5,7 @@ import {
   LodVisibility,
   Loop2D,
   MaterialSpec,
+  MepConnectorSpec,
   ModelIR,
   ParamValue,
   RevitCategoryId,
@@ -1198,6 +1199,47 @@ export const cocinaModularTemplate: TemplateDefinition = {
       });
     }
 
+    const drainZ = quantizeMeters(Math.max(0.25, altura - 0.45));
+    const supplyZ = quantizeMeters(Math.max(0.3, altura - 0.35));
+    const elecX = quantizeMeters(
+      Math.min(xArmEnd - 0.12, Math.max(0.12, sinkCx + (tipoTarja === 'doble' ? 0.45 : 0.38)))
+    );
+    const connectors: MepConnectorSpec[] = [
+      {
+        id: 'mep_sanitary_tarja',
+        kind: 'sanitary',
+        label: 'Desagüe tarja cocina',
+        position: [sinkCx, 0.02, drainZ],
+        normal: [0, -1, 0],
+        diameterMeters: 0.05,
+      },
+      {
+        id: 'mep_cold_water_tarja',
+        kind: 'cold_water',
+        label: 'Agua fría tarja',
+        position: [quantizeMeters(sinkCx + 0.08), 0.02, supplyZ],
+        normal: [0, -1, 0],
+        diameterMeters: 0.015,
+      },
+      {
+        id: 'mep_hot_water_tarja',
+        kind: 'hot_water',
+        label: 'Agua caliente tarja',
+        position: [quantizeMeters(sinkCx - 0.08), 0.02, supplyZ],
+        normal: [0, -1, 0],
+        diameterMeters: 0.015,
+      },
+      {
+        id: 'mep_electrical_cocina',
+        kind: 'electrical',
+        label: 'Toma GFCI encimera',
+        position: [elecX, 0.02, quantizeMeters(altura + 0.2)],
+        normal: [0, -1, 0],
+        voltage: 120,
+        apparentLoadVA: 1800,
+      },
+    ];
+
     const materials = this.defaultMaterials.map((def) => materialsMap[def.id] ?? def);
     const infoParams = [
       { revitName: 'Info_Ancho_Total_X', meters: anchoX },
@@ -1216,6 +1258,7 @@ export const cocinaModularTemplate: TemplateDefinition = {
       frontSideLabel: this.viewportHint.frontSideLabel,
       primitives,
       symbolicLines,
+      connectors,
       materials,
       infoParams,
       visibilityParams: [

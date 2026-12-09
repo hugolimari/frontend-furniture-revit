@@ -50,7 +50,13 @@ export function utf8ToBase64(input: string): string {
   return out;
 }
 
-export function compileRevit2027(model: ModelIR, options?: { typeName?: string }): string {
+export interface CompileRevitOptions {
+  typeName?: string;
+  sharedParametersPath?: string;
+  bindSharedInfoParams?: boolean;
+}
+
+export function compileRevit2027(model: ModelIR, options?: CompileRevitOptions): string {
   const validated = validateModelIR(model);
   const rawTypeName = (options?.typeName ?? validated.typeName).trim();
   if (!rawTypeName || hasForbiddenRevitChars(rawTypeName)) {
@@ -69,11 +75,38 @@ export function compileRevit2027(model: ModelIR, options?: { typeName?: string }
       );
     }
   }
+  if (validated.typeVariants && validated.typeVariants.length > 0) {
+    const primaryLower = rawTypeName.toLowerCase();
+    for (const variant of validated.typeVariants) {
+      if (variant.typeName.trim().toLowerCase() === primaryLower) {
+        throw new GeometryValidationError(
+          variant.id,
+          'DUPLICATE_TYPE_NAME',
+          `Type variant "${variant.typeName}" collides with primary typeName "${rawTypeName}"`
+        );
+      }
+    }
+  }
+
+  const spPath = (options?.sharedParametersPath ?? validated.sharedParameters?.filePath ?? '').trim();
+  const sharedParameters =
+    spPath.length > 0
+      ? {
+          filePath: spPath,
+          bindInfoParams:
+            options?.bindSharedInfoParams ?? validated.sharedParameters?.bindInfoParams ?? true,
+        }
+      : undefined;
+
   const payload: ModelIR = {
     ...validated,
     typeName: rawTypeName,
     originMode: validated.originMode ?? 'corner',
+    ...(sharedParameters ? { sharedParameters } : {}),
   };
+  if (!sharedParameters) {
+    delete payload.sharedParameters;
+  }
 
   const jsonStr = JSON.stringify(payload);
   const b64 = utf8ToBase64(jsonStr);

@@ -148,4 +148,47 @@ describe('JSON preset export / import service', () => {
       });
     }
   });
+
+  it('round-trips Part 3 extended BIM metadata, typeVariantsByTemplate, and sharedParametersPath with v1 backwards compatibility', () => {
+    const state = createDefaultWorkspaceState();
+    state.activeTemplateId = 'estanteria';
+    state.sharedParametersPath = 'C:\\BIM\\MuebleGen_SharedParameters.txt';
+    state.identityOverrides = {
+      estanteria: {
+        typeName: 'Estante BIM Pro',
+        manufacturer: 'MuebleGen Lab',
+        modelCode: 'MG-2026',
+        keynote: '12 51 00',
+        classificationCode: '23.40.20.11',
+        unitCost: 650.25,
+        url: 'https://mueblegen.local/estante',
+      },
+    };
+    state.typeVariantsByTemplate = {
+      estanteria: [
+        {
+          id: 'tv_1',
+          typeName: 'Estante Nogal',
+          visibilityOverrides: { Mostrar_Puertas_Inferiores: true },
+          materialOverrides: {
+            estructura: { rgb: [82, 54, 38], shininess: 48, smoothness: 60 },
+          },
+          identity: { modelCode: 'MG-2026-N', unitCost: 790 },
+        },
+      ],
+    };
+
+    const exported = exportWorkspacePresetJson(state);
+    const reimported = parseImportedPresetJson(exported);
+    expect(reimported.ok).toBe(true);
+    if (reimported.ok) {
+      expect(reimported.preset.sharedParametersPath).toBe('C:\\BIM\\MuebleGen_SharedParameters.txt');
+      expect(reimported.preset.identityOverrides?.estanteria).toEqual(
+        state.identityOverrides.estanteria
+      );
+      expect(reimported.preset.typeVariantsByTemplate?.estanteria).toEqual(
+        state.typeVariantsByTemplate.estanteria
+      );
+    }
+  });
 });

@@ -5,6 +5,7 @@ from __future__ import division
 import base64
 import json
 import math
+import os
 import sys
 
 if sys.version_info[0] != 2:
@@ -16,6 +17,7 @@ from Autodesk.Revit.DB import (
     BuiltInParameter,
     Category,
     Color,
+    ConnectorElement,
     CurveArrArray,
     CurveArray,
     FamilyElementVisibility,
@@ -26,15 +28,28 @@ from Autodesk.Revit.DB import (
     GroupTypeId,
     Line,
     Material,
+    Options,
+    PlanarFace,
     Plane,
     ReferencePlane,
     SketchPlane,
+    Solid,
     SpecTypeId,
     Transaction,
+    UnitTypeId,
+    UnitUtils,
     View,
     ViewType,
     XYZ,
 )
+try:
+    from Autodesk.Revit.DB.Plumbing import PipeSystemType
+except Exception:
+    PipeSystemType = None
+try:
+    from Autodesk.Revit.DB.Electrical import ElectricalSystemType
+except Exception:
+    ElectricalSystemType = None
 from Autodesk.Revit.UI import (
     TaskDialog,
     TaskDialogCommonButtons,
@@ -307,6 +322,254 @@ def ensure_parameter(fm, name, group_id, spec_id, is_instance):
     return fm.AddParameter(name, group_id, spec_id, is_instance)
 
 
+def to_shared_param_name(name):
+    if name.startswith("MuebleGen_"):
+        return name
+    return "MuebleGen_%s" % name
+
+
+def load_shared_param_definitions(doc, sp_path):
+    defs = {}
+    if not sp_path or not os.path.isfile(sp_path):
+        return defs
+    app = doc.Application
+    prev_file = app.SharedParametersFilename
+    try:
+        app.SharedParametersFilename = sp_path
+        sp_file = app.OpenSharedParameterFile()
+        if sp_file is None:
+            return defs
+        for grp in sp_file.Groups:
+            for ext_def in grp.Definitions:
+                defs[ext_def.Name] = ext_def
+    except Exception:
+        return {}
+    finally:
+        try:
+            if prev_file is not None:
+                app.SharedParametersFilename = prev_file
+        except Exception:
+            pass
+    return defs
+
+
+def ensure_shared_or_family_parameter(fm, name, group_id, spec_id, is_instance, shared_defs):
+    if shared_defs:
+        sp_name = to_shared_param_name(name)
+        ext_def = shared_defs.get(sp_name)
+        if ext_def is not None:
+            for fp in fm.Parameters:
+                if fp.Definition.Name == sp_name:
+                    return fp, True
+            return fm.AddParameter(ext_def, group_id, is_instance), True
+    return ensure_parameter(fm, name, group_id, spec_id, is_instance), False
+
+
+def apply_type_identity(doc, fm, ident, cls_param):
+    if not ident:
+        return
+    text_bindings = (
+        (BuiltInParameter.ALL_MODEL_DESCRIPTION, "description"),
+        (BuiltInParameter.ALL_MODEL_TYPE_COMMENTS, "typeComments"),
+        (BuiltInParameter.ALL_MODEL_MANUFACTURER, "manufacturer"),
+        (BuiltInParameter.ALL_MODEL_MODEL, "modelCode"),
+        (BuiltInParameter.KEYNOTE_PARAM, "keynote"),
+        (BuiltInParameter.ALL_MODEL_URL, "url"),
+    )
+    for bip, key in text_bindings:
+        val = ident.get(key)
+        if val:
+            p = fm.get_Parameter(bip)
+            if p is not None and not p.IsReadOnly:
+                fm.Set(p, val)
+
+    unit_cost = ident.get("unitCost")
+    if unit_cost is not None:
+        p_cost = fm.get_Parameter(BuiltInParameter.ALL_MODEL_COST)
+        if p_cost is not None and not p_cost.IsReadOnly:
+            fm.Set(p_cost, float(unit_cost))
+
+    cls_code = ident.get("classificationCode")
+    if cls_code:
+        if cls_param is not None:
+            fm.Set(cls_param, cls_code)
+        try:
+            p_omni = doc.OwnerFamily.get_Parameter(BuiltInParameter.OMNICLASS_CODE)
+            if p_omni is not None and not p_omni.IsReadOnly:
+                p_omni.Set(cls_code)
+        except Exception:
+            pass
+
+
+def build_connector_host_pad(doc, subcat_cache, conn):
+    pos = conn["position"]
+    nrm = conn["normal"]
+    p_ft = XYZ(m_ft(float(pos[0])), m_ft(float(pos[1])), m_ft(float(pos[2])))
+    n_vec = XYZ(float(nrm[0]), float(nrm[1]), float(nrm[2])).Normalize()
+
+    ref_up = XYZ.BasisZ if abs(n_vec.Z) < 0.9 else XYZ.BasisX
+    u_vec = ref_up.CrossProduct(n_vec).Normalize()
+    v_vec = n_vec.CrossProduct(u_vec).Normalize()
+
+    diam_m = float(conn.get("diameterMeters") or 0.024)
+    half_w = m_ft(max(0.012, diam_m * 0.5))
+    thick_ft = m_ft(0.008)
+    origin_back = p_ft.Subtract(n_vec.Multiply(thick_ft))
+
+    plane = Plane.CreateByNormalAndOrigin(n_vec, origin_back)
+    sp = SketchPlane.Create(doc, plane)
+
+    c0 = origin_back.Subtract(u_vec.Multiply(half_w)).Subtract(v_vec.Multiply(half_w))
+    c1 = origin_back.Add(u_vec.Multiply(half_w)).Subtract(v_vec.Multiply(half_w))
+    c2 = origin_back.Add(u_vec.Multiply(half_w)).Add(v_vec.Multiply(half_w))
+    c3 = origin_back.Subtract(u_vec.Multiply(half_w)).Add(v_vec.Multiply(half_w))
+
+    ca = CurveArray()
+    ca.Append(Line.CreateBound(c0, c1))
+    ca.Append(Line.CreateBound(c1, c2))
+    ca.Append(Line.CreateBound(c2, c3))
+    ca.Append(Line.CreateBound(c3, c0))
+    caa = CurveArrArray()
+    caa.Append(ca)
+
+    ext = doc.FamilyCreate.NewExtrusion(True, caa, sp, thick_ft)
+    subcat = get_or_create_subcategory(doc, subcat_cache, "Conectores_MEP")
+    if subcat is not None:
+        ext.Subcategory = subcat
+    configure_lod(ext, {"coarse": False, "medium": False, "fine": True, "plan": False})
+    return ext, n_vec
+
+
+def find_planar_face_reference(elem, target_normal):
+    geom_opt = Options()
+    geom_opt.ComputeReferences = True
+    geom_opt.IncludeNonVisibleObjects = True
+    geom = elem.get_Geometry(geom_opt)
+    if geom is None:
+        return None
+    for obj in geom:
+        if isinstance(obj, Solid) and obj.Faces.Size > 0:
+            for face in obj.Faces:
+                if isinstance(face, PlanarFace):
+                    if face.FaceNormal.DotProduct(target_normal) > 0.99:
+                        return face.Reference
+    return None
+
+
+def create_mep_connectors(doc, subcat_cache, connectors):
+    if not connectors:
+        return 0
+
+    host_entries = []
+    for conn in connectors:
+        ext, n_vec = build_connector_host_pad(doc, subcat_cache, conn)
+        host_entries.append((conn, ext, n_vec))
+
+    doc.Regenerate()
+
+    created = 0
+    for conn, ext, n_vec in host_entries:
+        face_ref = find_planar_face_reference(ext, n_vec)
+        if face_ref is None:
+            continue
+
+        kind = conn["kind"]
+        ce = None
+        if kind in ("cold_water", "hot_water", "sanitary") and PipeSystemType is not None:
+            if kind == "cold_water":
+                ps_type = PipeSystemType.DomesticColdWater
+            elif kind == "hot_water":
+                ps_type = PipeSystemType.DomesticHotWater
+            else:
+                ps_type = PipeSystemType.Sanitary
+            ce = ConnectorElement.CreatePipeConnector(doc, ps_type, face_ref)
+            diam_m = float(conn.get("diameterMeters") or (0.04 if kind == "sanitary" else 0.015))
+            p_diam = ce.get_Parameter(BuiltInParameter.CONNECTOR_DIAMETER)
+            if p_diam is not None and not p_diam.IsReadOnly:
+                p_diam.Set(m_ft(diam_m))
+            else:
+                p_rad = ce.get_Parameter(BuiltInParameter.CONNECTOR_RADIUS)
+                if p_rad is not None and not p_rad.IsReadOnly:
+                    p_rad.Set(m_ft(diam_m) * 0.5)
+        elif kind in ("electrical", "data") and ElectricalSystemType is not None:
+            es_type = ElectricalSystemType.Data if kind == "data" else ElectricalSystemType.PowerBalanced
+            ce = ConnectorElement.CreateElectricalConnector(doc, es_type, face_ref)
+            if kind == "electrical":
+                voltage = conn.get("voltage")
+                if voltage is not None:
+                    p_volt = ce.get_Parameter(BuiltInParameter.RBS_ELEC_VOLTAGE)
+                    if p_volt is not None and not p_volt.IsReadOnly:
+                        p_volt.Set(UnitUtils.ConvertToInternalUnits(float(voltage), UnitTypeId.Volts))
+                load_va = conn.get("apparentLoadVA")
+                if load_va is not None:
+                    p_load = ce.get_Parameter(BuiltInParameter.RBS_ELEC_APPARENT_LOAD)
+                    if p_load is not None and not p_load.IsReadOnly:
+                        p_load.Set(UnitUtils.ConvertToInternalUnits(float(load_va), UnitTypeId.VoltAmperes))
+
+        if ce is not None:
+            desc = conn.get("label") or conn["id"]
+            p_desc = ce.get_Parameter(BuiltInParameter.RBS_CONNECTOR_DESCRIPTION)
+            if p_desc is not None and not p_desc.IsReadOnly:
+                p_desc.Set(desc)
+            created += 1
+
+    return created
+
+
+def apply_type_variants(doc, fm, payload, base_mat_specs, fam_mat_params, fam_vis_params, cls_param):
+    variants = payload.get("typeVariants") or []
+    if not variants:
+        return 0
+
+    primary_type = fm.CurrentType
+    base_ident = payload.get("identity") or {}
+    applied = 0
+
+    for tv in variants:
+        tv_name = tv["typeName"]
+        target_ft = None
+        for ft in fm.Types:
+            if ft.Name.lower() == tv_name.lower():
+                target_ft = ft
+                break
+        if target_ft is not None:
+            fm.CurrentType = target_ft
+        else:
+            fm.NewType(tv_name)
+
+        vis_overrides = tv.get("visibilityOverrides") or {}
+        for vis_id, vis_val in vis_overrides.items():
+            if vis_id in fam_vis_params:
+                fm.Set(fam_vis_params[vis_id], 1 if vis_val else 0)
+
+        mat_overrides = tv.get("materialOverrides") or {}
+        for mat_id, mat_ov in mat_overrides.items():
+            if mat_id not in fam_mat_params or mat_id not in base_mat_specs:
+                continue
+            base_spec = base_mat_specs[mat_id]
+            ov_spec = {
+                "id": mat_id,
+                "revitName": mat_ov.get("revitName") or ("%s - %s" % (base_spec["revitName"], tv_name)),
+                "rgb": mat_ov["rgb"],
+                "shininess": mat_ov.get("shininess", base_spec.get("shininess", 60)),
+                "smoothness": mat_ov.get("smoothness", base_spec.get("smoothness", 50)),
+            }
+            ov_mat_id = get_or_create_material(doc, ov_spec)
+            fm.Set(fam_mat_params[mat_id], ov_mat_id)
+
+        merged_ident = dict(base_ident)
+        tv_ident = tv.get("identity") or {}
+        for k, v in tv_ident.items():
+            if v is not None and v != "":
+                merged_ident[k] = v
+        apply_type_identity(doc, fm, merged_ident, cls_param)
+        applied += 1
+
+    if primary_type is not None:
+        fm.CurrentType = primary_type
+    return applied
+
+
 def find_view_for_cut_vec(doc, cut_vec):
     preferred_types = (
         ViewType.FloorPlan,
@@ -493,8 +756,15 @@ def main():
                 doc.OwnerFamily.FamilyCategory = cat
 
         mat_map = {}
+        base_mat_specs = {}
         for mspec in payload["materials"]:
             mat_map[mspec["id"]] = get_or_create_material(doc, mspec)
+            base_mat_specs[mspec["id"]] = mspec
+
+        sp_cfg = payload.get("sharedParameters") or {}
+        sp_path = sp_cfg.get("filePath") or ""
+        bind_sp_info = bool(sp_cfg.get("bindInfoParams", True))
+        shared_defs = load_shared_param_definitions(doc, sp_path) if (sp_path and bind_sp_info) else {}
 
         fm = doc.FamilyManager
         desired_type_name = payload.get("typeName") or "Default"
@@ -527,8 +797,18 @@ def main():
             fm.Set(p_mat_fam, mat_map[mspec["id"]])
             fam_mat_params[mspec["id"]] = p_mat_fam
 
+        shared_bound_count = 0
         for ip in payload.get("infoParams", []):
-            p_info = ensure_parameter(fm, ip["revitName"], GroupTypeId.IdentityData, SpecTypeId.Length, False)
+            p_info, used_sp = ensure_shared_or_family_parameter(
+                fm,
+                ip["revitName"],
+                GroupTypeId.IdentityData,
+                SpecTypeId.Length,
+                False,
+                shared_defs,
+            )
+            if used_sp:
+                shared_bound_count += 1
             mm_int = int(round(float(ip["meters"]) * 1000.0))
             fm.SetFormula(p_info, "%d mm" % mm_int)
 
@@ -545,6 +825,25 @@ def main():
             else:
                 fm.SetFormula(p_der, "not(%s)" % dp["sourceRevitName"])
             fam_vis_params[dp["id"]] = p_der
+
+        ident = payload.get("identity") or {}
+        has_any_cls = bool(ident.get("classificationCode"))
+        for tv in payload.get("typeVariants") or []:
+            if (tv.get("identity") or {}).get("classificationCode"):
+                has_any_cls = True
+                break
+        cls_param = None
+        if has_any_cls:
+            cls_param, used_cls_sp = ensure_shared_or_family_parameter(
+                fm,
+                "MuebleGen_ClassificationCode",
+                GroupTypeId.IdentityData,
+                SpecTypeId.String.Text,
+                False,
+                shared_defs,
+            )
+            if used_cls_sp:
+                shared_bound_count += 1
 
         sp_cache = {}
         subcat_cache = {}
@@ -623,27 +922,41 @@ def main():
         current_z_range = "envelope"
         ref_planes_count = sync_envelope_reference_planes(doc, payload)
 
-        ident = payload.get("identity", {})
-        p_desc = fm.get_Parameter(BuiltInParameter.ALL_MODEL_DESCRIPTION)
-        if p_desc is not None and ident.get("description"):
-            fm.Set(p_desc, ident["description"])
-        p_comm = fm.get_Parameter(BuiltInParameter.ALL_MODEL_TYPE_COMMENTS)
-        if p_comm is not None and ident.get("typeComments"):
-            fm.Set(p_comm, ident["typeComments"])
+        current_prim_id = "<mep_connectors>"
+        current_prim_kind = "mep_connector"
+        current_z_range = "mep"
+        mep_count = create_mep_connectors(doc, subcat_cache, payload.get("connectors") or [])
+
+        current_prim_id = "<identity>"
+        current_prim_kind = "identity"
+        current_z_range = "type"
+        apply_type_identity(doc, fm, ident, cls_param)
+
+        current_prim_id = "<type_variants>"
+        current_prim_kind = "type_variants"
+        current_z_range = "multi-type"
+        variants_count = apply_type_variants(
+            doc, fm, payload, base_mat_specs, fam_mat_params, fam_vis_params, cls_param
+        )
 
         t.Commit()
+        summary_parts = [
+            u"%d sólidos" % len(payload["primitives"]),
+            u"%d parámetros de material" % len(fam_mat_params),
+            u"%d planos de referencia fuertes" % ref_planes_count,
+        ]
         if len(sym_lines) > 0:
-            TaskDialog.Show(
-                "MuebleGen",
-                u"Familia generada con éxito (%d sólidos, %d líneas simbólicas 2D, %d parámetros de material, %d planos de referencia fuertes)."
-                % (len(payload["primitives"]), len(sym_lines), len(fam_mat_params), ref_planes_count),
-            )
-        else:
-            TaskDialog.Show(
-                "MuebleGen",
-                u"Familia generada con éxito (%d sólidos, %d parámetros de material, %d planos de referencia fuertes)."
-                % (len(payload["primitives"]), len(fam_mat_params), ref_planes_count),
-            )
+            summary_parts.append(u"%d líneas simbólicas 2D" % len(sym_lines))
+        if mep_count > 0:
+            summary_parts.append(u"%d conectores MEP" % mep_count)
+        if variants_count > 0:
+            summary_parts.append(u"%d tipos de familia" % (1 + variants_count))
+        if shared_bound_count > 0:
+            summary_parts.append(u"%d Shared Parameters" % shared_bound_count)
+        TaskDialog.Show(
+            "MuebleGen",
+            u"Familia generada con éxito (%s)." % u", ".join(summary_parts),
+        )
     except Exception as ex:
         t.RollBack()
         try:

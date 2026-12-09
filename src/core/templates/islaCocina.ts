@@ -4,6 +4,7 @@ import {
   evalVisibilityParam,
   LodVisibility,
   MaterialSpec,
+  MepConnectorSpec,
   ModelIR,
   ParamValue,
   RevitCategoryId,
@@ -623,6 +624,65 @@ export const islaCocinaTemplate: TemplateDefinition = {
       subcategory: 'Proyeccion_2D',
     });
 
+    const connectors: MepConnectorSpec[] = [];
+    if (equipo === 'tarja') {
+      connectors.push(
+        {
+          id: 'mep_sanitary_isla',
+          kind: 'sanitary',
+          label: 'Desagüe piso isla',
+          position: [cx, cyWork, 0.02],
+          normal: [0, 0, -1],
+          diameterMeters: 0.05,
+        },
+        {
+          id: 'mep_cold_water_isla',
+          kind: 'cold_water',
+          label: 'Agua fría isla',
+          position: [quantizeMeters(cx + 0.08), quantizeMeters(cyWork - 0.08), 0.02],
+          normal: [0, 0, -1],
+          diameterMeters: 0.015,
+        },
+        {
+          id: 'mep_hot_water_isla',
+          kind: 'hot_water',
+          label: 'Agua caliente isla',
+          position: [quantizeMeters(cx - 0.08), quantizeMeters(cyWork - 0.08), 0.02],
+          normal: [0, 0, -1],
+          diameterMeters: 0.015,
+        },
+        {
+          id: 'mep_electrical_isla',
+          kind: 'electrical',
+          label: 'Alimentación GFCI isla',
+          position: [quantizeMeters(cx + 0.24), cyWork, 0.02],
+          normal: [0, 0, -1],
+          voltage: 120,
+          apparentLoadVA: 1800,
+        }
+      );
+    } else if (equipo === 'parrilla') {
+      connectors.push({
+        id: 'mep_electrical_parrilla',
+        kind: 'electrical',
+        label: 'Alimentación parrilla inducción',
+        position: [cx, cyWork, 0.02],
+        normal: [0, 0, -1],
+        voltage: 220,
+        apparentLoadVA: 7200,
+      });
+    } else {
+      connectors.push({
+        id: 'mep_electrical_isla',
+        kind: 'electrical',
+        label: 'Alimentación auxiliar isla',
+        position: [cx, cyWork, 0.02],
+        normal: [0, 0, -1],
+        voltage: 120,
+        apparentLoadVA: 1800,
+      });
+    }
+
     const materials = this.defaultMaterials.map((def) => materialsMap[def.id] ?? def);
 
     const model: ModelIR = {
@@ -632,6 +692,7 @@ export const islaCocinaTemplate: TemplateDefinition = {
       frontSideLabel: this.viewportHint.frontSideLabel,
       primitives,
       symbolicLines,
+      connectors,
       materials,
       infoParams: [
         { revitName: 'Info_Largo_Total', meters: largo },

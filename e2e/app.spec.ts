@@ -307,4 +307,131 @@ test.describe('MuebleGen E2E', () => {
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  test('6. validates Part 3 Advanced BIM: extended metadata, Multi-Type variants, Shared Parameters .txt, and MEP connectors', async ({
+    page,
+  }) => {
+    const { pageErrors, consoleErrors } = trackRuntimeErrors(page);
+
+    await page.goto('/');
+    await expect(page.locator('canvas').first()).toBeVisible();
+
+    // Select lavamanos (has 9 default MEP connectors: 3 basins x sanitary/cold/hot)
+    const templateSelect = page.locator('#template-select');
+    await templateSelect.selectOption('lavamanos');
+    await expect(templateSelect).toHaveValue('lavamanos');
+
+    // Verify 3D Viewport MEP toggle button appears and toggles state cleanly
+    const mepToggle = page.getByTestId('toggle-mep-connectors');
+    await expect(mepToggle).toBeVisible();
+    await expect(mepToggle).toContainText('MEP (9)');
+    await expect(mepToggle).toHaveAttribute('aria-pressed', 'true');
+    await mepToggle.click();
+    await expect(mepToggle).toHaveAttribute('aria-pressed', 'false');
+    await mepToggle.click();
+    await expect(mepToggle).toHaveAttribute('aria-pressed', 'true');
+
+    // Switch to Revit / LOD tab and verify MEP connectors card + originMode translation
+    await page.getByRole('button', { name: 'Revit / LOD', exact: true }).click();
+    const mepCard = page.getByTestId('mep-connectors-card');
+    await expect(mepCard).toBeVisible();
+    await expect(mepCard).toContainText('Ø40mm');
+
+    await page.getByTestId('origin-mode-back-center').click();
+    await expect(page.getByTestId('origin-mode-back-center')).toHaveAttribute('aria-pressed', 'true');
+
+    // Fill extended BIM metadata fields
+    await page.locator('#bim-manufacturer').fill('Estudio BIM Pro');
+    await page.locator('#bim-model-code').fill('LAV-3B-PRO');
+    await page.locator('#bim-keynote').fill('22 42 16');
+    await page.locator('#bim-classification-code').fill('23.40.20.11');
+    await page.locator('#bim-unit-cost').fill('1850.5');
+    await page.locator('#bim-url').fill('https://mueblegen.local/lav-3b');
+
+    // Configure optional Shared Parameters local file path
+    await page.locator('#shared-params-path').fill('C:\\BIM\\MuebleGen_SharedParameters.txt');
+
+    // Capture a Multi-Type variant
+    await page.locator('#type-variant-name').fill('Lavamanos Grafito Pro');
+    await page.getByTestId('add-type-variant-btn').click();
+    await expect(page.getByTestId('type-variants-card')).toContainText('Lavamanos Grafito Pro');
+
+    // Open Export Modal and inspect summaries
+    await page.getByRole('button', { name: 'Exportar .py' }).click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId('export-summary-type-variants')).toContainText('2');
+    await expect(dialog.getByTestId('export-summary-mep')).toContainText('9');
+    await expect(dialog.getByTestId('export-summary-shared-params')).toBeVisible();
+
+    // Download .py and validate extended metadata, Multi-Type, Shared Parameters, and shifted MEP connectors
+    const pyDownload = await readDownloadText(
+      Promise.all([
+        page.waitForEvent('download'),
+        dialog.getByRole('button', { name: 'Descargar .py' }).click(),
+      ]).then(([dl]) => dl)
+    );
+    expect(pyDownload.filename).toBe('lavamanos_revit2027.py');
+    expect(pyDownload.content).toContain('ConnectorElement.CreatePipeConnector');
+    expect(pyDownload.content).toContain('ConnectorElement.CreateElectricalConnector');
+    expect(pyDownload.content).toContain('apply_type_variants');
+    expect(pyDownload.content).toContain('OpenSharedParameterFile()');
+    expect(pyDownload.content).toContain('BuiltInParameter.ALL_MODEL_MANUFACTURER');
+    expect(pyDownload.content).toContain('BuiltInParameter.ALL_MODEL_COST');
+
+    const payloadMatch = pyDownload.content.match(/PAYLOAD_B64 = \(([\s\S]*?)\)/);
+    expect(payloadMatch).not.toBeNull();
+    const b64Chunks = Array.from(payloadMatch![1].matchAll(/"([^"]+)"/g), (m) => m[1]);
+    const payload = JSON.parse(Buffer.from(b64Chunks.join(''), 'base64').toString('utf-8'));
+    expect(payload.originMode).toBe('back-center');
+    expect(payload.identity.manufacturer).toBe('Estudio BIM Pro');
+    expect(payload.identity.modelCode).toBe('LAV-3B-PRO');
+    expect(payload.identity.keynote).toBe('22 42 16');
+    expect(payload.identity.classificationCode).toBe('23.40.20.11');
+    expect(payload.identity.unitCost).toBe(1850.5);
+    expect(payload.identity.url).toBe('https://mueblegen.local/lav-3b');
+    expect(payload.sharedParameters).toEqual({
+      filePath: 'C:\\BIM\\MuebleGen_SharedParameters.txt',
+      bindInfoParams: true,
+    });
+    expect(payload.typeVariants).toHaveLength(1);
+    expect(payload.typeVariants[0].typeName).toBe('Lavamanos Grafito Pro');
+    expect(payload.connectors).toHaveLength(9);
+    // Back-center shifts X around 0 (minX = -0.7, maxX = +0.7 for default 1.4m lavamanos)
+    const sanitary1 = payload.connectors.find((c: { id: string }) => c.id === 'mep_sanitary_1');
+    const siphon1 = payload.primitives.find((p: { id: string }) => p.id === 'sifon_1');
+    expect(sanitary1.position[0]).toBeCloseTo(siphon1.cx, 3);
+    expect(sanitary1.position[1]).toBeCloseTo(siphon1.cy, 3);
+    expect(sanitary1.position[2]).toBeCloseTo(siphon1.zIni, 3);
+
+    // Download MuebleGen_SharedParameters.txt twice and verify exact byte determinism
+    const spDownload1 = await readDownloadText(
+      Promise.all([
+        page.waitForEvent('download'),
+        dialog.getByTestId('export-shared-params-btn').click(),
+      ]).then(([dl]) => dl)
+    );
+    const spDownload2 = await readDownloadText(
+      Promise.all([
+        page.waitForEvent('download'),
+        dialog.getByTestId('export-shared-params-btn').click(),
+      ]).then(([dl]) => dl)
+    );
+    expect(spDownload1.filename).toBe('MuebleGen_SharedParameters.txt');
+    expect(spDownload1.content).toBe(spDownload2.content);
+    expect(spDownload1.content).toContain('*META\tVERSION\tMINVERSION');
+    expect(spDownload1.content).toContain('MuebleGen_ClassificationCode\tTEXT');
+    expect(spDownload1.content).toContain('MuebleGen_Info_Ancho_Total_X\tLENGTH');
+
+    // Close modal and verify MEP connector HUD count updates across estacion_trabajo and isla_cocina
+    await dialog.getByRole('button', { name: 'Cerrar' }).click();
+    await templateSelect.selectOption('estacion_trabajo');
+    await expect(page.getByTestId('toggle-mep-connectors')).toContainText('MEP (4)');
+
+    await templateSelect.selectOption('isla_cocina');
+    await expect(page.getByTestId('toggle-mep-connectors')).toContainText('MEP (1)');
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
 });

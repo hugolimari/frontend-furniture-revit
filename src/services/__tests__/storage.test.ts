@@ -188,4 +188,78 @@ describe('workspace localStorage persistence', () => {
       },
     });
   });
+
+  it('sanitizes Part 3 extended identityOverrides, typeVariantsByTemplate, and sharedParametersPath while staying v1 compatible', () => {
+    const sanitized = sanitizeWorkspacePreset({
+      schemaVersion: 1,
+      language: 'es',
+      unitMode: 'm',
+      activeTemplateId: 'estanteria',
+      sharedParametersPath: '  C:\\BIM\\MuebleGen_SharedParameters.txt  ',
+      categoryOverrides: {},
+      identityOverrides: {
+        estanteria: {
+          manufacturer: '  Taller Norte ',
+          modelCode: 'TN-01',
+          keynote: '12 50 00',
+          classificationCode: 'Pr_40_30_78',
+          unitCost: 420.456,
+          url: 'https://example.org/tn-01',
+        },
+        lavamanos: {
+          unitCost: -99,
+        },
+      },
+      typeVariantsByTemplate: {
+        estanteria: [
+          {
+            id: 'v1',
+            typeName: '  Nogal Con Puertas ',
+            visibilityOverrides: { Mostrar_Puertas_Inferiores: true, UnknownParam: true },
+            materialOverrides: {
+              estructura: { rgb: [82, 54, 38], shininess: 200, smoothness: -5 },
+              ghost: { rgb: [0, 0, 0] },
+            },
+            identity: { modelCode: 'TN-01-N', unitCost: 510 },
+          },
+          {
+            id: 'v_dup',
+            typeName: 'nogal con puertas',
+          },
+          {
+            id: 'v_bad',
+            typeName: 'Bad:Chars{1}',
+          },
+        ],
+      },
+      paramsByTemplate: {},
+      materialsByTemplate: {},
+    });
+
+    expect(sanitized).not.toBeNull();
+    expect(sanitized!.sharedParametersPath).toBe('C:\\BIM\\MuebleGen_SharedParameters.txt');
+    expect(sanitized!.identityOverrides).toEqual({
+      estanteria: {
+        manufacturer: 'Taller Norte',
+        modelCode: 'TN-01',
+        keynote: '12 50 00',
+        classificationCode: 'Pr_40_30_78',
+        unitCost: 420.46,
+        url: 'https://example.org/tn-01',
+      },
+    });
+    expect(sanitized!.typeVariantsByTemplate).toEqual({
+      estanteria: [
+        {
+          id: 'v1',
+          typeName: 'Nogal Con Puertas',
+          visibilityOverrides: { Mostrar_Puertas_Inferiores: true },
+          materialOverrides: {
+            estructura: { rgb: [82, 54, 38], shininess: 128, smoothness: 0 },
+          },
+          identity: { modelCode: 'TN-01-N', unitCost: 510 },
+        },
+      ],
+    });
+  });
 });

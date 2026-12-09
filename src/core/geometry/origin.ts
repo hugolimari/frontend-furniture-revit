@@ -1,6 +1,7 @@
 import {
   Bounds3D,
   Loop2D,
+  MepConnectorSpec,
   ModelIR,
   OriginMode,
   SolidPrimitive,
@@ -146,9 +147,17 @@ function translateSymbolicLine(s: SymbolicLine2D, dx: number, dy: number): Symbo
   };
 }
 
+function translateMepConnector(c: MepConnectorSpec, dx: number, dy: number): MepConnectorSpec {
+  return {
+    ...c,
+    position: [c.position[0] + dx, c.position[1] + dy, c.position[2]],
+  };
+}
+
 /**
  * Returns a new validated ModelIR shifted deterministically in XY so the requested
  * insertion point (`originMode`) coincides with `(0, 0, 0)`.
+ * Also translates MEP connectors (`connectors`) along with geometry and symbolic lines.
  * Guaranteed idempotent: calling it twice with the same `originMode` produces identical coordinates.
  */
 export function applyOriginMode(
@@ -172,11 +181,19 @@ export function applyOriginMode(
         ? model.symbolicLines
         : model.symbolicLines.map((s) => translateSymbolicLine(s, dx, dy));
 
+  const translatedConnectors =
+    model.connectors === undefined
+      ? undefined
+      : dx === 0 && dy === 0
+        ? model.connectors
+        : model.connectors.map((c) => translateMepConnector(c, dx, dy));
+
   return validateModelIR({
     ...model,
     originMode,
     frontSideLabel: effectiveFront,
     primitives: translatedPrimitives,
     ...(translatedSymbolic !== undefined ? { symbolicLines: translatedSymbolic } : {}),
+    ...(translatedConnectors !== undefined ? { connectors: translatedConnectors } : {}),
   });
 }

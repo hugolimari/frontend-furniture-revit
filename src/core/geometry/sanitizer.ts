@@ -2,6 +2,8 @@ import {
   Bounds3D,
   buildMaterialParamName,
   Loop2D,
+  MepConnectorKind,
+  MepConnectorSpec,
   MIN_CURVE_METERS,
   ModelIR,
   OriginMode,
@@ -9,6 +11,8 @@ import {
   REVIT_NAME_REGEX,
   SolidPrimitive,
   SymbolicLine2D,
+  TypeVariantMaterialOverride,
+  TypeVariantSpec,
 } from '../types';
 
 export class GeometryValidationError extends Error {
@@ -530,12 +534,258 @@ export function computeBounds(
 
 const VALID_ORIGIN_MODES = new Set<OriginMode>(['corner', 'back-center', 'center']);
 
+const VALID_MEP_KINDS = new Set<MepConnectorKind>([
+  'cold_water',
+  'hot_water',
+  'sanitary',
+  'electrical',
+  'data',
+]);
+
+const PIPE_MEP_KINDS = new Set<MepConnectorKind>(['cold_water', 'hot_water', 'sanitary']);
+
+function normalizeMepConnector(
+  conn: MepConnectorSpec,
+  visIds: Set<string>,
+  seenIds: Set<string>
+): MepConnectorSpec {
+  const id = conn.id.trim();
+  if (!id) {
+    throw new GeometryValidationError('connector', 'INVALID_CONNECTOR_ID', 'MEP connector id cannot be empty');
+  }
+  if (seenIds.has(id)) {
+    throw new GeometryValidationError(id, 'DUPLICATE_CONNECTOR_ID', `Duplicate MEP connector id "${id}"`);
+  }
+  seenIds.add(id);
+
+  if (!VALID_MEP_KINDS.has(conn.kind)) {
+    throw new GeometryValidationError(id, 'INVALID_CONNECTOR_KIND', `Invalid MEP connector kind "${String(conn.kind)}"`);
+  }
+
+  if (conn.visibilityParamId && !visIds.has(conn.visibilityParamId)) {
+    throw new GeometryValidationError(
+      id,
+      'UNKNOWN_VISIBILITY_PARAM',
+      `MEP connector "${id}" references unknown visibilityParamId "${conn.visibilityParamId}"`
+    );
+  }
+
+  const position: [number, number, number] = [
+    quantizeMeters(conn.position[0], id),
+    quantizeMeters(conn.position[1], id),
+    quantizeMeters(conn.position[2], id),
+  ];
+
+  const [nx, ny, nz] = conn.normal;
+  if (!Number.isFinite(nx) || !Number.isFinite(ny) || !Number.isFinite(nz)) {
+    throw new GeometryValidationError(id, 'NON_FINITE', `Non-finite normal on MEP connector "${id}"`);
+  }
+  const nLen = Math.hypot(nx, ny, nz);
+  if (nLen < 1e-6) {
+    throw new GeometryValidationError(id, 'ZERO_NORMAL', `Zero-length normal on MEP connector "${id}"`);
+  }
+  const normal: [number, number, number] = [
+    quantizeMeters(nx / nLen, id),
+    quantizeMeters(ny / nLen, id),
+    quantizeMeters(nz / nLen, id),
+  ];
+
+  let diameterMeters: number | undefined;
+  if (conn.diameterMeters !== undefined) {
+    diameterMeters = quantizeMeters(conn.diameterMeters, id);
+    if (diameterMeters < MIN_CURVE_METERS) {
+      throw new GeometryValidationError(
+        id,
+        'SHORT_DIAMETER',
+        `MEP connector "${id}" diameter ${diameterMeters}m is below ${MIN_CURVE_METERS}m`
+      );
+    }
+  } else if (PIPE_MEP_KINDS.has(conn.kind)) {
+    diameterMeters = conn.kind === 'sanitary' ? 0.04 : 0.015;
+  }
+
+  let voltage: number | undefined;
+  if (conn.voltage !== undefined) {
+    if (!Number.isFinite(conn.voltage) || conn.voltage <= 0) {
+      throw new GeometryValidationError(id, 'INVALID_VOLTAGE', `Invalid voltage on MEP connector "${id}"`);
+    }
+    voltage = Math.round(conn.voltage * 100) / 100;
+  }
+
+  let apparentLoadVA: number | undefined;
+  if (conn.apparentLoadVA !== undefined) {
+    if (!Number.isFinite(conn.apparentLoadVA) || conn.apparentLoadVA < 0) {
+      throw new GeometryValidationError(id, 'INVALID_LOAD', `Invalid apparentLoadVA on MEP connector "${id}"`);
+    }
+    apparentLoadVA = Math.round(conn.apparentLoadVA * 100) / 100;
+  }
+
+  const label = conn.label?.trim();
+  return {
+    id,
+    kind: conn.kind,
+    ...(label ? { label } : {}),
+    position,
+    normal,
+    ...(diameterMeters !== undefined ? { diameterMeters } : {}),
+    ...(voltage !== undefined ? { voltage } : {}),
+    ...(apparentLoadVA !== undefined ? { apparentLoadVA } : {}),
+    ...(conn.visibilityParamId ? { visibilityParamId: conn.visibilityParamId } : {}),
+  };
+}
+
+function normalizeTypeVariant(
+  variant: TypeVariantSpec,
+  matIds: Set<string>,
+  baseVisIds: Set<string>,
+  seenIds: Set<string>,
+  seenNamesLower: Set<string>
+): TypeVariantSpec {
+  const id = variant.id.trim();
+  if (!id) {
+    throw new GeometryValidationError('typeVariants', 'INVALID_VARIANT_ID', 'Type variant id cannot be empty');
+  }
+  if (seenIds.has(id)) {
+    throw new GeometryValidationError(id, 'DUPLICATE_VARIANT_ID', `Duplicate type variant id "${id}"`);
+  }
+  seenIds.add(id);
+
+  const typeName = variant.typeName.trim();
+  if (!typeName || FORBIDDEN_REVIT_NAME_CHARS.test(typeName)) {
+    throw new GeometryValidationError(
+      id,
+      'INVALID_TYPE_NAME',
+      `Invalid Revit type variant name "${variant.typeName}"`
+    );
+  }
+  const lower = typeName.toLowerCase();
+  if (seenNamesLower.has(lower)) {
+    throw new GeometryValidationError(
+      id,
+      'DUPLICATE_TYPE_NAME',
+      `Duplicate Revit type variant name "${typeName}"`
+    );
+  }
+  seenNamesLower.add(lower);
+
+  let visibilityOverrides: Record<string, boolean> | undefined;
+  if (variant.visibilityOverrides) {
+    const cleanedVis: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(variant.visibilityOverrides)) {
+      if (!baseVisIds.has(k)) {
+        throw new GeometryValidationError(
+          id,
+          'UNKNOWN_VISIBILITY_PARAM',
+          `Type variant "${typeName}" references unknown visibility param "${k}"`
+        );
+      }
+      cleanedVis[k] = Boolean(v);
+    }
+    if (Object.keys(cleanedVis).length > 0) {
+      visibilityOverrides = cleanedVis;
+    }
+  }
+
+  let materialOverrides: Record<string, TypeVariantMaterialOverride> | undefined;
+  if (variant.materialOverrides) {
+    const cleanedMats: Record<string, TypeVariantMaterialOverride> = {};
+    for (const [matId, matOv] of Object.entries(variant.materialOverrides)) {
+      if (!matIds.has(matId)) {
+        throw new GeometryValidationError(
+          id,
+          'UNKNOWN_MATERIAL',
+          `Type variant "${typeName}" references unknown material "${matId}"`
+        );
+      }
+      if (
+        !Array.isArray(matOv.rgb) ||
+        matOv.rgb.length !== 3 ||
+        !matOv.rgb.every((c) => typeof c === 'number' && Number.isFinite(c) && c >= 0 && c <= 255)
+      ) {
+        throw new GeometryValidationError(
+          id,
+          'INVALID_MATERIAL_RGB',
+          `Invalid RGB tuple on variant "${typeName}" material "${matId}"`
+        );
+      }
+      const revitName = matOv.revitName?.trim();
+      if (revitName && FORBIDDEN_REVIT_NAME_CHARS.test(revitName)) {
+        throw new GeometryValidationError(
+          id,
+          'INVALID_MATERIAL_NAME',
+          `Invalid Revit material name "${revitName}" on variant "${typeName}"`
+        );
+      }
+      const shininess =
+        typeof matOv.shininess === 'number' && Number.isFinite(matOv.shininess)
+          ? Math.max(0, Math.min(128, Math.round(matOv.shininess)))
+          : undefined;
+      const smoothness =
+        typeof matOv.smoothness === 'number' && Number.isFinite(matOv.smoothness)
+          ? Math.max(0, Math.min(100, Math.round(matOv.smoothness)))
+          : undefined;
+      cleanedMats[matId] = {
+        ...(revitName ? { revitName } : {}),
+        rgb: [Math.round(matOv.rgb[0]), Math.round(matOv.rgb[1]), Math.round(matOv.rgb[2])],
+        ...(shininess !== undefined ? { shininess } : {}),
+        ...(smoothness !== undefined ? { smoothness } : {}),
+      };
+    }
+    if (Object.keys(cleanedMats).length > 0) {
+      materialOverrides = cleanedMats;
+    }
+  }
+
+  let identity: TypeVariantSpec['identity'];
+  if (variant.identity) {
+    const rec = variant.identity;
+    if (rec.unitCost !== undefined && (!Number.isFinite(rec.unitCost) || rec.unitCost < 0)) {
+      throw new GeometryValidationError(
+        id,
+        'INVALID_UNIT_COST',
+        `Invalid unitCost on variant "${typeName}"`
+      );
+    }
+    const cleanedIdent: NonNullable<TypeVariantSpec['identity']> = {};
+    if (rec.description?.trim()) cleanedIdent.description = rec.description.trim();
+    if (rec.typeComments?.trim()) cleanedIdent.typeComments = rec.typeComments.trim();
+    if (rec.manufacturer?.trim()) cleanedIdent.manufacturer = rec.manufacturer.trim();
+    if (rec.modelCode?.trim()) cleanedIdent.modelCode = rec.modelCode.trim();
+    if (rec.keynote?.trim()) cleanedIdent.keynote = rec.keynote.trim();
+    if (rec.classificationCode?.trim()) cleanedIdent.classificationCode = rec.classificationCode.trim();
+    if (rec.url?.trim()) cleanedIdent.url = rec.url.trim();
+    if (rec.unitCost !== undefined) cleanedIdent.unitCost = Math.round(rec.unitCost * 100) / 100;
+    if (Object.keys(cleanedIdent).length > 0) {
+      identity = cleanedIdent;
+    }
+  }
+
+  return {
+    id,
+    typeName,
+    ...(visibilityOverrides ? { visibilityOverrides } : {}),
+    ...(materialOverrides ? { materialOverrides } : {}),
+    ...(identity ? { identity } : {}),
+  };
+}
+
 export function validateModelIR(model: ModelIR): ModelIR {
   if (model.originMode !== undefined && !VALID_ORIGIN_MODES.has(model.originMode)) {
     throw new GeometryValidationError(
       'originMode',
       'INVALID_ORIGIN_MODE',
       `Invalid originMode "${String(model.originMode)}"`
+    );
+  }
+
+  if (
+    model.identity.unitCost !== undefined &&
+    (!Number.isFinite(model.identity.unitCost) || model.identity.unitCost < 0)
+  ) {
+    throw new GeometryValidationError(
+      'identity',
+      'INVALID_UNIT_COST',
+      `Invalid identity.unitCost "${String(model.identity.unitCost)}"`
     );
   }
 
@@ -632,6 +882,29 @@ export function validateModelIR(model: ModelIR): ModelIR {
     return normalizeSymbolicLine(rawSym);
   });
 
+  const seenConnectorIds = new Set<string>();
+  const normalizedConnectors = model.connectors?.map((rawConn) =>
+    normalizeMepConnector(rawConn, visIds, seenConnectorIds)
+  );
+
+  const baseVisIds = new Set<string>(model.visibilityParams.map((v) => v.id));
+  const seenVariantIds = new Set<string>();
+  const seenVariantNamesLower = new Set<string>();
+  const normalizedTypeVariants = model.typeVariants?.map((rawVar) =>
+    normalizeTypeVariant(rawVar, matIds, baseVisIds, seenVariantIds, seenVariantNamesLower)
+  );
+
+  const normalizedSharedParams = model.sharedParameters
+    ? {
+        ...(model.sharedParameters.filePath?.trim()
+          ? { filePath: model.sharedParameters.filePath.trim() }
+          : {}),
+        ...(model.sharedParameters.bindInfoParams !== undefined
+          ? { bindInfoParams: Boolean(model.sharedParameters.bindInfoParams) }
+          : {}),
+      }
+    : undefined;
+
   const visMap = new Map<string, boolean>();
   for (const vp of model.visibilityParams) visMap.set(vp.id, vp.defaultValue);
   for (const dp of model.derivedParams) visMap.set(dp.id, dp.resolvedValue);
@@ -646,6 +919,9 @@ export function validateModelIR(model: ModelIR): ModelIR {
     materials: normalizedMaterials,
     primitives: normalizedPrimitives,
     ...(normalizedSymbolicLines !== undefined ? { symbolicLines: normalizedSymbolicLines } : {}),
+    ...(normalizedConnectors !== undefined ? { connectors: normalizedConnectors } : {}),
+    ...(normalizedTypeVariants !== undefined ? { typeVariants: normalizedTypeVariants } : {}),
+    ...(normalizedSharedParams !== undefined ? { sharedParameters: normalizedSharedParams } : {}),
     fullBounds,
     activeBounds,
   };

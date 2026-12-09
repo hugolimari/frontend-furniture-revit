@@ -16,6 +16,8 @@ import {
   ParamValue,
   RevitCategoryId,
   StudioPreset,
+  TypeVariantMaterialOverride,
+  TypeVariantSpec,
   WorkspacePresetV1,
 } from './core';
 import { translate } from './i18n/strings';
@@ -145,17 +147,29 @@ export default function App() {
 
   const activeIdentityOverride = workspace.identityOverrides?.[activeTemplate.id];
   const activeOriginMode: OriginMode = workspace.originMode ?? 'corner';
+  const activeTypeVariants = workspace.typeVariantsByTemplate?.[activeTemplate.id] ?? [];
+  const sharedParametersPath = workspace.sharedParametersPath ?? '';
 
   const model = useMemo(() => {
     const withIdentity = applyIdentityOverride(fallbackModel, activeIdentityOverride);
+    const trimmedSpPath = sharedParametersPath.trim();
+    const withAdvancedBim = {
+      ...withIdentity,
+      ...(activeTypeVariants.length > 0 ? { typeVariants: activeTypeVariants } : {}),
+      ...(trimmedSpPath
+        ? { sharedParameters: { filePath: trimmedSpPath, bindInfoParams: true } }
+        : {}),
+    };
     return applyOriginMode(
-      withIdentity,
+      withAdvancedBim,
       activeOriginMode,
       activeTemplate.viewportHint.frontSideLabel
     );
   }, [
     fallbackModel,
     activeIdentityOverride,
+    activeTypeVariants,
+    sharedParametersPath,
     activeOriginMode,
     activeTemplate.viewportHint.frontSideLabel,
   ]);
@@ -274,13 +288,20 @@ export default function App() {
     setFitTrigger((v) => v + 1);
   };
 
-  const handleChangeIdentity = (field: keyof IdentityOverride, value: string | undefined) => {
+  const handleChangeIdentity = (
+    field: keyof IdentityOverride,
+    value: string | number | undefined
+  ) => {
     setWorkspace((prev) => {
       const nextOverrides = { ...(prev.identityOverrides ?? {}) };
-      const current = { ...(nextOverrides[activeTemplate.id] ?? {}) };
+      const current: IdentityOverride = { ...(nextOverrides[activeTemplate.id] ?? {}) };
       if (value === undefined) {
         delete current[field];
-      } else {
+      } else if (field === 'unitCost') {
+        if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+          current.unitCost = Math.round(value * 100) / 100;
+        }
+      } else if (typeof value === 'string') {
         current[field] = value;
       }
       if (Object.keys(current).length === 0) {
@@ -303,6 +324,129 @@ export default function App() {
       return {
         ...prev,
         identityOverrides: nextOverrides,
+      };
+    });
+  };
+
+  const handleChangeSharedParametersPath = (path: string) => {
+    setWorkspace((prev) => {
+      const next = { ...prev };
+      if (path.trim().length > 0) {
+        next.sharedParametersPath = path;
+      } else {
+        delete next.sharedParametersPath;
+      }
+      return next;
+    });
+  };
+
+  const handleAddTypeVariant = (typeName: string) => {
+    const visibilityOverrides: Record<string, boolean> = {};
+    for (const vp of model.visibilityParams) {
+      visibilityOverrides[vp.id] = Boolean(resolved[vp.id]);
+    }
+    const materialOverrides: Record<string, TypeVariantMaterialOverride> = {};
+    for (const def of activeTemplate.defaultMaterials) {
+      const mat = materialsMap[def.id] ?? def;
+      materialOverrides[def.id] = {
+        rgb: [...mat.rgb] as [number, number, number],
+        shininess: mat.shininess,
+        smoothness: mat.smoothness,
+      };
+    }
+    const variantIdentity: TypeVariantSpec['identity'] = {
+      description: model.identity.description,
+      typeComments: model.identity.typeComments,
+      ...(model.identity.manufacturer ? { manufacturer: model.identity.manufacturer } : {}),
+      ...(model.identity.modelCode ? { modelCode: model.identity.modelCode } : {}),
+      ...(model.identity.keynote ? { keynote: model.identity.keynote } : {}),
+      ...(model.identity.classificationCode
+        ? { classificationCode: model.identity.classificationCode }
+        : {}),
+      ...(model.identity.unitCost !== undefined ? { unitCost: model.identity.unitCost } : {}),
+      ...(model.identity.url ? { url: model.identity.url } : {}),
+    };
+
+    const newVariant: TypeVariantSpec = {
+      id: `tv_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      typeName: typeName.trim(),
+      ...(Object.keys(visibilityOverrides).length > 0 ? { visibilityOverrides } : {}),
+      ...(Object.keys(materialOverrides).length > 0 ? { materialOverrides } : {}),
+      identity: variantIdentity,
+    };
+
+    setWorkspace((prev) => ({
+      ...prev,
+      typeVariantsByTemplate: {
+        ...(prev.typeVariantsByTemplate ?? {}),
+        [activeTemplate.id]: [...(prev.typeVariantsByTemplate?.[activeTemplate.id] ?? []), newVariant],
+      },
+    }));
+  };
+
+  const handleApplyTypeVariant = (variant: TypeVariantSpec) => {
+    setWorkspace((prev) => {
+      const nextParams = {
+        ...(prev.paramsByTemplate[activeTemplate.id] ?? buildDefaultParams(activeTemplate)),
+        ...(variant.visibilityOverrides ?? {}),
+      };
+      const nextMats = {
+        ...(prev.materialsByTemplate[activeTemplate.id] ?? buildDefaultMaterialsMap(activeTemplate)),
+      };
+      const nextFinishes = {
+        ...(prev.materialFinishesByTemplate?.[activeTemplate.id] ?? {}),
+      };
+      if (variant.materialOverrides) {
+        for (const [matId, mov] of Object.entries(variant.materialOverrides)) {
+          nextMats[matId] = [...mov.rgb] as [number, number, number];
+          if (mov.shininess !== undefined || mov.smoothness !== undefined) {
+            nextFinishes[matId] = {
+              ...(nextFinishes[matId] ?? {}),
+              ...(mov.shininess !== undefined ? { shininess: mov.shininess } : {}),
+              ...(mov.smoothness !== undefined ? { smoothness: mov.smoothness } : {}),
+            };
+          }
+        }
+      }
+      const nextIdentityOverrides = { ...(prev.identityOverrides ?? {}) };
+      if (variant.identity) {
+        nextIdentityOverrides[activeTemplate.id] = {
+          ...(nextIdentityOverrides[activeTemplate.id] ?? {}),
+          ...variant.identity,
+        };
+      }
+      return {
+        ...prev,
+        paramsByTemplate: {
+          ...prev.paramsByTemplate,
+          [activeTemplate.id]: nextParams,
+        },
+        materialsByTemplate: {
+          ...prev.materialsByTemplate,
+          [activeTemplate.id]: nextMats,
+        },
+        materialFinishesByTemplate: {
+          ...(prev.materialFinishesByTemplate ?? {}),
+          [activeTemplate.id]: nextFinishes,
+        },
+        identityOverrides: nextIdentityOverrides,
+      };
+    });
+  };
+
+  const handleDeleteTypeVariant = (variantId: string) => {
+    setWorkspace((prev) => {
+      const currentList = prev.typeVariantsByTemplate?.[activeTemplate.id] ?? [];
+      const filtered = currentList.filter((v) => v.id !== variantId);
+      const nextVariants = { ...(prev.typeVariantsByTemplate ?? {}) };
+      if (filtered.length === 0) {
+        delete nextVariants[activeTemplate.id];
+      } else {
+        nextVariants[activeTemplate.id] = filtered;
+      }
+      return {
+        ...prev,
+        typeVariantsByTemplate: nextVariants,
       };
     });
   };
@@ -340,6 +484,8 @@ export default function App() {
       delete nextIdentityOverrides[activeTemplate.id];
       const nextFinishes = { ...(prev.materialFinishesByTemplate ?? {}) };
       delete nextFinishes[activeTemplate.id];
+      const nextTypeVariants = { ...(prev.typeVariantsByTemplate ?? {}) };
+      delete nextTypeVariants[activeTemplate.id];
       return {
         ...prev,
         categoryOverrides: {
@@ -356,6 +502,7 @@ export default function App() {
           [activeTemplate.id]: buildDefaultMaterialsMap(activeTemplate),
         },
         materialFinishesByTemplate: nextFinishes,
+        typeVariantsByTemplate: nextTypeVariants,
       };
     });
     setFitTrigger((v) => v + 1);
@@ -507,6 +654,8 @@ export default function App() {
               typeComments: fallbackModel.identity.typeComments,
             }}
             identityOverride={activeIdentityOverride}
+            sharedParametersPath={sharedParametersPath}
+            typeVariants={activeTypeVariants}
             language={workspace.language}
             unitMode={workspace.unitMode}
             onChangeParam={handleChangeParam}
@@ -519,6 +668,10 @@ export default function App() {
             onChangeOriginMode={handleChangeOriginMode}
             onChangeIdentity={handleChangeIdentity}
             onResetIdentity={handleResetIdentity}
+            onChangeSharedParametersPath={handleChangeSharedParametersPath}
+            onAddTypeVariant={handleAddTypeVariant}
+            onApplyTypeVariant={handleApplyTypeVariant}
+            onDeleteTypeVariant={handleDeleteTypeVariant}
           />
         )}
       </div>

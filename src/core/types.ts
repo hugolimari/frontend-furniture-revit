@@ -203,6 +203,56 @@ export interface ClampNotice {
   vars: Record<string, string | number>;
 }
 
+export interface ModelIdentity {
+  description: string;
+  typeComments: string;
+  manufacturer?: string;
+  modelCode?: string;
+  keynote?: string;
+  classificationCode?: string;
+  unitCost?: number;
+  url?: string;
+}
+
+export type MepConnectorKind =
+  | 'cold_water'
+  | 'hot_water'
+  | 'sanitary'
+  | 'electrical'
+  | 'data';
+
+export interface MepConnectorSpec {
+  id: string;
+  kind: MepConnectorKind;
+  label?: string;
+  position: [number, number, number];
+  normal: [number, number, number];
+  diameterMeters?: number;
+  voltage?: number;
+  apparentLoadVA?: number;
+  visibilityParamId?: string;
+}
+
+export interface TypeVariantMaterialOverride {
+  revitName?: string;
+  rgb: [number, number, number];
+  shininess?: number;
+  smoothness?: number;
+}
+
+export interface TypeVariantSpec {
+  id: string;
+  typeName: string;
+  visibilityOverrides?: Record<string, boolean>;
+  materialOverrides?: Record<string, TypeVariantMaterialOverride>;
+  identity?: Omit<IdentityOverride, 'typeName'>;
+}
+
+export interface SharedParametersConfig {
+  filePath?: string;
+  bindInfoParams?: boolean;
+}
+
 export interface ModelIR {
   templateId: string;
   typeName: string;
@@ -211,6 +261,7 @@ export interface ModelIR {
   frontSideLabel?: '+Y' | '-Y' | '+X' | '-X';
   primitives: SolidPrimitive[];
   symbolicLines?: SymbolicLine2D[];
+  connectors?: MepConnectorSpec[];
   materials: MaterialSpec[];
   infoParams: Array<{ revitName: string; meters: number }>;
   visibilityParams: Array<{ id: string; revitName: string; defaultValue: boolean }>;
@@ -222,7 +273,9 @@ export interface ModelIR {
     sourceRevitNames?: string[];
     resolvedValue: boolean;
   }>;
-  identity: { description: string; typeComments: string };
+  identity: ModelIdentity;
+  typeVariants?: TypeVariantSpec[];
+  sharedParameters?: SharedParametersConfig;
   fullBounds: Bounds3D;
   activeBounds: Bounds3D;
 }
@@ -255,6 +308,12 @@ export interface IdentityOverride {
   typeName?: string;
   description?: string;
   typeComments?: string;
+  manufacturer?: string;
+  modelCode?: string;
+  keynote?: string;
+  classificationCode?: string;
+  unitCost?: number;
+  url?: string;
 }
 
 export interface StudioPreset {
@@ -278,6 +337,8 @@ export interface WorkspacePresetV1 {
   paramsByTemplate: Record<string, Record<string, ParamValue>>;
   materialsByTemplate: Record<string, Record<string, [number, number, number]>>;
   materialFinishesByTemplate?: Partial<Record<string, Record<string, MaterialFinishOverride>>>;
+  typeVariantsByTemplate?: Partial<Record<string, TypeVariantSpec[]>>;
+  sharedParametersPath?: string;
 }
 
 /**
@@ -296,7 +357,8 @@ export function buildMaterialParamName(materialId: string): string {
 }
 
 /**
- * Applies optional BIM type identity overrides to a compiled ModelIR without mutating the source.
+ * Applies optional BIM type identity overrides (including manufacturer, modelCode,
+ * keynote, classificationCode, unitCost, and url) to a compiled ModelIR without mutating the source.
  */
 export function applyIdentityOverride(
   model: ModelIR,
@@ -308,16 +370,48 @@ export function applyIdentityOverride(
   const typeName = override.typeName?.trim();
   const description = override.description?.trim();
   const typeComments = override.typeComments?.trim();
-  if (!typeName && !description && !typeComments) {
+  const manufacturer = override.manufacturer?.trim();
+  const modelCode = override.modelCode?.trim();
+  const keynote = override.keynote?.trim();
+  const classificationCode = override.classificationCode?.trim();
+  const url = override.url?.trim();
+  const unitCost =
+    typeof override.unitCost === 'number' &&
+    Number.isFinite(override.unitCost) &&
+    override.unitCost >= 0
+      ? Math.round(override.unitCost * 100) / 100
+      : undefined;
+
+  if (
+    !typeName &&
+    !description &&
+    !typeComments &&
+    !manufacturer &&
+    !modelCode &&
+    !keynote &&
+    !classificationCode &&
+    !url &&
+    unitCost === undefined
+  ) {
     return model;
   }
+
+  const nextIdentity: ModelIdentity = {
+    ...model.identity,
+    description: description || model.identity.description,
+    typeComments: typeComments || model.identity.typeComments,
+    ...(manufacturer ? { manufacturer } : {}),
+    ...(modelCode ? { modelCode } : {}),
+    ...(keynote ? { keynote } : {}),
+    ...(classificationCode ? { classificationCode } : {}),
+    ...(unitCost !== undefined ? { unitCost } : {}),
+    ...(url ? { url } : {}),
+  };
+
   return {
     ...model,
     typeName: typeName || model.typeName,
-    identity: {
-      description: description || model.identity.description,
-      typeComments: typeComments || model.identity.typeComments,
-    },
+    identity: nextIdentity,
   };
 }
 

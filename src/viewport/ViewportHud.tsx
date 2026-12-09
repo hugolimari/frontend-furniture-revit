@@ -1,4 +1,4 @@
-import { Eye, Layers, Ruler, User, X } from 'lucide-react';
+import { Eye, Layers, Plug, Ruler, User, X } from 'lucide-react';
 import { Bounds3D, Language, MaterialSpec, SolidPrimitive, UnitMode } from '../core';
 import { translate } from '../i18n/strings';
 import {
@@ -20,6 +20,9 @@ interface ViewportHudProps {
   onToggleWall: () => void;
   showHuman: boolean;
   onToggleHuman: () => void;
+  showMep?: boolean;
+  mepCount?: number;
+  onToggleMep?: () => void;
   selectedPrimitive: SolidPrimitive | null;
   selectedMaterial: MaterialSpec | null;
   onClearSelection: () => void;
@@ -44,6 +47,9 @@ export function ViewportHud({
   onToggleWall,
   showHuman,
   onToggleHuman,
+  showMep = true,
+  mepCount = 0,
+  onToggleMep,
   selectedPrimitive,
   selectedMaterial,
   onClearSelection,
@@ -215,6 +221,24 @@ export function ViewportHud({
               <User className="h-3 w-3" />
               <span>{translate(language, 'viewport.scaleHuman')}</span>
             </button>
+            {mepCount > 0 && onToggleMep && (
+              <button
+                type="button"
+                data-testid="toggle-mep-connectors"
+                aria-pressed={showMep}
+                onClick={onToggleMep}
+                className={`flex items-center gap-1 border px-2 py-0.5 font-mono-cad text-[11px] transition-colors ${
+                  showMep
+                    ? 'border-[#2563EB] bg-[#2563EB]/20 text-[#93C5FD]'
+                    : 'border-[#2A2F38] bg-[#0E1013] text-[#9CA3AF] hover:text-[#E5E7EB]'
+                }`}
+              >
+                <Plug className="h-3 w-3" />
+                <span>
+                  {translate(language, 'viewport.toggleMep')} ({mepCount})
+                </span>
+              </button>
+            )}
           </div>
         </div>
 

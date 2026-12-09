@@ -6,6 +6,8 @@ import {
   evalVisibilityParam,
   Language,
   MaterialSpec,
+  MepConnectorKind,
+  MepConnectorSpec,
   ModelIR,
   ParamValue,
   UnitMode,
@@ -357,6 +359,72 @@ function HumanScaleSilhouette({
   );
 }
 
+const MEP_KIND_COLOR: Record<MepConnectorKind, string> = {
+  cold_water: '#38BDF8',
+  hot_water: '#EF4444',
+  sanitary: '#22C55E',
+  electrical: '#F59E0B',
+  data: '#A855F7',
+};
+
+function MepConnectorMarker({ connector }: { connector: MepConnectorSpec }) {
+  const color = MEP_KIND_COLOR[connector.kind];
+  const radius = Math.max(0.016, Math.min(0.03, (connector.diameterMeters ?? 0.024) * 0.6));
+
+  const quaternion = useMemo(() => {
+    const dir = new THREE.Vector3(
+      connector.normal[0],
+      connector.normal[1],
+      connector.normal[2]
+    );
+    if (dir.lengthSq() < 1e-8) {
+      dir.set(0, 0, -1);
+    } else {
+      dir.normalize();
+    }
+    const q = new THREE.Quaternion();
+    q.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    return q;
+  }, [connector.normal]);
+
+  return (
+    <group position={connector.position} quaternion={quaternion}>
+      {/* Base connection collar */}
+      <mesh raycast={NOOP_RAYCAST}>
+        <sphereGeometry args={[radius, 16, 12]} />
+        <meshStandardMaterial
+          color={color}
+          emissive={color}
+          emissiveIntensity={0.35}
+          roughness={0.35}
+          metalness={0.2}
+        />
+      </mesh>
+      {/* Outward flow/orientation shaft */}
+      <mesh position={[0, 0.045, 0]} raycast={NOOP_RAYCAST}>
+        <cylinderGeometry args={[0.0055, 0.0055, 0.075, 12]} />
+        <meshBasicMaterial color={color} />
+      </mesh>
+      {/* Outward arrowhead cone */}
+      <mesh position={[0, 0.095, 0]} raycast={NOOP_RAYCAST}>
+        <coneGeometry args={[0.015, 0.032, 12]} />
+        <meshBasicMaterial color={color} />
+      </mesh>
+    </group>
+  );
+}
+
+function MepConnectorMarkers({ connectors }: { connectors: MepConnectorSpec[] }) {
+  if (connectors.length === 0) return null;
+  return (
+    <group name="mep-connectors-group">
+      {connectors.map((c) => (
+        <MepConnectorMarker key={c.id} connector={c} />
+      ))}
+    </group>
+  );
+}
+
 function OriginTriad() {
   return (
     <group position={[0, 0, 0.003]}>
@@ -391,6 +459,7 @@ export function FurnitureScene({
   const [lodMode, setLodMode] = useState<LodSimulationMode>('all');
   const [showWall, setShowWall] = useState(false);
   const [showHuman, setShowHuman] = useState(false);
+  const [showMep, setShowMep] = useState(true);
   const [selectedPrimitiveId, setSelectedPrimitiveId] = useState<string | null>(null);
   const [hoveredPrimitiveId, setHoveredPrimitiveId] = useState<string | null>(null);
 
@@ -433,6 +502,13 @@ export function FurnitureScene({
     });
     return { entries, hiddenByLodCount };
   }, [model.primitives, model.derivedParams, resolvedParams, lodMode]);
+
+  const activeConnectors = useMemo(() => {
+    if (!model.connectors || model.connectors.length === 0) return [];
+    return model.connectors.filter((c) =>
+      evalVisibilityParam(c.visibilityParamId, resolvedParams, model.derivedParams)
+    );
+  }, [model.connectors, model.derivedParams, resolvedParams]);
 
   const selectedPrimitive = useMemo(() => {
     if (!selectedPrimitiveId) return null;
@@ -531,6 +607,9 @@ export function FurnitureScene({
             {showHuman && (
               <HumanScaleSilhouette bounds={model.fullBounds} frontSideLabel={frontSideLabel} />
             )}
+            {showMep && activeConnectors.length > 0 && (
+              <MepConnectorMarkers connectors={activeConnectors} />
+            )}
             {primitiveVisibility.entries.map(({ primitive, visible }) => {
               const mat = materialMap[primitive.materialId] ?? model.materials[0];
               return (
@@ -571,6 +650,9 @@ export function FurnitureScene({
           onToggleWall={() => setShowWall((prev) => !prev)}
           showHuman={showHuman}
           onToggleHuman={() => setShowHuman((prev) => !prev)}
+          showMep={showMep}
+          mepCount={activeConnectors.length}
+          onToggleMep={() => setShowMep((prev) => !prev)}
           selectedPrimitive={selectedPrimitive}
           selectedMaterial={selectedMaterial}
           onClearSelection={() => setSelectedPrimitiveId(null)}

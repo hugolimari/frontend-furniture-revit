@@ -5,6 +5,7 @@ import {
   Copy,
   Download,
   FileSpreadsheet,
+  FileText,
   Layers,
   PenTool,
   Printer,
@@ -15,8 +16,10 @@ import {
   exportBomCsv,
   exportCadDxf,
   exportDrawingSvg,
+  exportSharedParametersTxt,
   Language,
   ModelIR,
+  SHARED_PARAMETERS_FILENAME,
 } from '../core';
 import { RFT_GUIDE } from '../i18n/rftGuide';
 import { translate } from '../i18n/strings';
@@ -113,13 +116,19 @@ export function ExportModal({ isOpen, onClose, model, language }: ExportModalPro
   };
 
   const handleOptionalExport = async (
-    format: 'glb' | 'dxf' | 'svg' | 'csv' | 'stl' | 'obj'
+    format: 'glb' | 'dxf' | 'svg' | 'csv' | 'stl' | 'obj' | 'shared_params'
   ) => {
     setBusyFormat(format);
     setOtherError(null);
     const base = `${model.templateId}_mueblegen`;
     try {
-      if (format === 'glb') {
+      if (format === 'shared_params') {
+        downloadTextFile(
+          SHARED_PARAMETERS_FILENAME,
+          'text/plain;charset=utf-8',
+          exportSharedParametersTxt(model, { includeAllCatalogParams: true })
+        );
+      } else if (format === 'glb') {
         const { exportModelGlb } = await import('../services/meshExporters');
         const buf = await exportModelGlb(model);
         downloadBinaryFile(`${base}.glb`, 'model/gltf-binary', buf);
@@ -212,6 +221,30 @@ export function ExportModal({ isOpen, onClose, model, language }: ExportModalPro
                     <span>
                       {translate(language, 'export.primitivesCount')}: {model.primitives.length}
                     </span>
+                    {model.typeVariants && model.typeVariants.length > 0 && (
+                      <span data-testid="export-summary-type-variants">
+                        {translate(language, 'export.typeVariantsCount')}:{' '}
+                        <strong className="font-medium text-[#E5E7EB]">
+                          {1 + model.typeVariants.length}
+                        </strong>
+                      </span>
+                    )}
+                    {model.connectors && model.connectors.length > 0 && (
+                      <span data-testid="export-summary-mep">
+                        {translate(language, 'export.mepConnectorsCount')}:{' '}
+                        <strong className="font-medium text-[#E5E7EB]">
+                          {model.connectors.length}
+                        </strong>
+                      </span>
+                    )}
+                    {model.sharedParameters?.filePath && (
+                      <span
+                        data-testid="export-summary-shared-params"
+                        className="text-[#93C5FD]"
+                      >
+                        {translate(language, 'export.sharedParamsActive')}
+                      </span>
+                    )}
                     <span>
                       {translate(language, 'export.bytes')}: {(byteLength / 1024).toFixed(1)} KB
                     </span>
@@ -310,11 +343,18 @@ export function ExportModal({ isOpen, onClose, model, language }: ExportModalPro
                 { id: 'csv', ext: '.CSV', key: 'export.formatCsv', Icon: FileSpreadsheet },
                 { id: 'stl', ext: '.STL', key: 'export.formatStl', Icon: Printer },
                 { id: 'obj', ext: '.OBJ', key: 'export.formatObj', Icon: Box },
+                {
+                  id: 'shared_params',
+                  ext: '.TXT',
+                  key: 'export.formatSharedParams',
+                  Icon: FileText,
+                },
               ] as const
             ).map(({ id, ext, key, Icon }) => (
               <button
                 key={id}
                 type="button"
+                data-testid={id === 'shared_params' ? 'export-shared-params-btn' : undefined}
                 disabled={busyFormat !== null}
                 onClick={() => void handleOptionalExport(id)}
                 className="flex items-start gap-2 border border-[#2A2F38] bg-[#141619] px-2.5 py-2 text-left transition-colors hover:border-[#2563EB] disabled:opacity-50"

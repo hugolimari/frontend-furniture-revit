@@ -1,25 +1,30 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Info, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Download, Info, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import {
   ARCHITECTURAL_FINISHES,
   ArchitecturalFinishPreset,
   buildMaterialParamName,
   ClampNotice,
+  exportSharedParametersTxt,
   hasForbiddenRevitChars,
   IdentityOverride,
   Language,
   MaterialFinishOverride,
   MaterialSpec,
+  MepConnectorKind,
   ModelIR,
   OriginMode,
   ParamDescriptor,
   ParamValue,
   RevitCategoryId,
+  SHARED_PARAMETERS_FILENAME,
   StudioPreset,
   TemplateDefinition,
+  TypeVariantSpec,
   UnitMode,
 } from '../core';
 import { translate } from '../i18n/strings';
+import { downloadTextFile } from '../services/exporter';
 import { DraggableNumberInput } from './DraggableNumberInput';
 
 type InspectorTab = 'parameters' | 'materials' | 'revit';
@@ -36,6 +41,8 @@ interface InspectorPanelProps {
   studioPresets: StudioPreset[];
   autoIdentity: { typeName: string; description: string; typeComments: string };
   identityOverride?: IdentityOverride;
+  sharedParametersPath?: string;
+  typeVariants?: TypeVariantSpec[];
   language: Language;
   unitMode: UnitMode;
   onChangeParam: (paramId: string, value: ParamValue) => void;
@@ -46,9 +53,21 @@ interface InspectorPanelProps {
   onResetMaterials: () => void;
   onChangeCategory: (category: RevitCategoryId) => void;
   onChangeOriginMode?: (mode: OriginMode) => void;
-  onChangeIdentity: (field: keyof IdentityOverride, value: string | undefined) => void;
+  onChangeIdentity: (field: keyof IdentityOverride, value: string | number | undefined) => void;
   onResetIdentity: () => void;
+  onChangeSharedParametersPath?: (path: string) => void;
+  onAddTypeVariant?: (typeName: string) => void;
+  onApplyTypeVariant?: (variant: TypeVariantSpec) => void;
+  onDeleteTypeVariant?: (variantId: string) => void;
 }
+
+const MEP_DOT_COLOR: Record<MepConnectorKind, string> = {
+  cold_water: '#38BDF8',
+  hot_water: '#EF4444',
+  sanitary: '#22C55E',
+  electrical: '#F59E0B',
+  data: '#A855F7',
+};
 
 const ORIGIN_MODES: OriginMode[] = ['corner', 'back-center', 'center'];
 
@@ -108,6 +127,8 @@ export function InspectorPanel({
   studioPresets,
   autoIdentity,
   identityOverride,
+  sharedParametersPath = '',
+  typeVariants = [],
   language,
   unitMode,
   onChangeParam,
@@ -120,14 +141,54 @@ export function InspectorPanel({
   onChangeOriginMode,
   onChangeIdentity,
   onResetIdentity,
+  onChangeSharedParametersPath,
+  onAddTypeVariant,
+  onApplyTypeVariant,
+  onDeleteTypeVariant,
 }: InspectorPanelProps) {
   const [activeTab, setActiveTab] = useState<InspectorTab>('parameters');
+  const [variantDraftName, setVariantDraftName] = useState('');
+  const [variantErrorKey, setVariantErrorKey] = useState<string | null>(null);
+
   const hasIdentityOverride = Boolean(
     identityOverride &&
       (identityOverride.typeName?.trim() ||
         identityOverride.description?.trim() ||
-        identityOverride.typeComments?.trim())
+        identityOverride.typeComments?.trim() ||
+        identityOverride.manufacturer?.trim() ||
+        identityOverride.modelCode?.trim() ||
+        identityOverride.keynote?.trim() ||
+        identityOverride.classificationCode?.trim() ||
+        identityOverride.url?.trim() ||
+        identityOverride.unitCost !== undefined)
   );
+
+  const handleCaptureVariant = () => {
+    const trimmed = variantDraftName.trim();
+    const fallbackName = `${model.typeName} - V${typeVariants.length + 1}`;
+    const candidateName = trimmed || fallbackName;
+    if (hasForbiddenRevitChars(candidateName)) {
+      setVariantErrorKey('inspector.typeVariantsInvalidChars');
+      return;
+    }
+    const lower = candidateName.toLowerCase();
+    const primaryLower = model.typeName.trim().toLowerCase();
+    if (
+      lower === primaryLower ||
+      typeVariants.some((v) => v.typeName.trim().toLowerCase() === lower)
+    ) {
+      setVariantErrorKey('inspector.typeVariantsDuplicateError');
+      return;
+    }
+    setVariantErrorKey(null);
+    onAddTypeVariant?.(candidateName);
+    setVariantDraftName('');
+  };
+
+  const handleDownloadSharedParams = () => {
+    const content = exportSharedParametersTxt(model, { includeAllCatalogParams: true });
+    downloadTextFile(SHARED_PARAMETERS_FILENAME, 'text/plain;charset=utf-8', content);
+  };
 
   const groupedParams = useMemo(() => {
     const groups = new Map<string, ParamDescriptor[]>();
@@ -649,7 +710,330 @@ export function InspectorPanel({
                   className="mt-1 w-full resize-y border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
                 />
               </div>
+
+              <div className="grid grid-cols-2 gap-2 border-t border-[#2A2F38] pt-2">
+                <div>
+                  <label
+                    htmlFor="bim-manufacturer"
+                    className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                  >
+                    {translate(language, 'inspector.manufacturerLabel')}
+                  </label>
+                  <input
+                    id="bim-manufacturer"
+                    type="text"
+                    value={identityOverride?.manufacturer ?? ''}
+                    placeholder="MuebleGen Studio"
+                    onChange={(e) =>
+                      onChangeIdentity('manufacturer', e.target.value || undefined)
+                    }
+                    className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="bim-model-code"
+                    className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                  >
+                    {translate(language, 'inspector.modelCodeLabel')}
+                  </label>
+                  <input
+                    id="bim-model-code"
+                    type="text"
+                    value={identityOverride?.modelCode ?? ''}
+                    placeholder="MG-1600"
+                    onChange={(e) => onChangeIdentity('modelCode', e.target.value || undefined)}
+                    className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label
+                    htmlFor="bim-keynote"
+                    className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                  >
+                    {translate(language, 'inspector.keynoteLabel')}
+                  </label>
+                  <input
+                    id="bim-keynote"
+                    type="text"
+                    value={identityOverride?.keynote ?? ''}
+                    placeholder="12 50 00"
+                    onChange={(e) => onChangeIdentity('keynote', e.target.value || undefined)}
+                    className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="bim-classification-code"
+                    className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                  >
+                    {translate(language, 'inspector.classificationCodeLabel')}
+                  </label>
+                  <input
+                    id="bim-classification-code"
+                    type="text"
+                    value={identityOverride?.classificationCode ?? ''}
+                    placeholder="23.40.20.11"
+                    onChange={(e) =>
+                      onChangeIdentity('classificationCode', e.target.value || undefined)
+                    }
+                    className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label
+                    htmlFor="bim-unit-cost"
+                    className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                  >
+                    {translate(language, 'inspector.unitCostLabel')}
+                  </label>
+                  <input
+                    id="bim-unit-cost"
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={identityOverride?.unitCost ?? ''}
+                    placeholder="0.00"
+                    onChange={(e) => {
+                      const raw = e.target.value.trim();
+                      if (raw === '') {
+                        onChangeIdentity('unitCost', undefined);
+                        return;
+                      }
+                      const num = Number(raw);
+                      if (Number.isFinite(num) && num >= 0) {
+                        onChangeIdentity('unitCost', Math.round(num * 100) / 100);
+                      }
+                    }}
+                    className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="bim-url"
+                    className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                  >
+                    {translate(language, 'inspector.urlLabel')}
+                  </label>
+                  <input
+                    id="bim-url"
+                    type="url"
+                    value={identityOverride?.url ?? ''}
+                    placeholder="https://..."
+                    onChange={(e) => onChangeIdentity('url', e.target.value || undefined)}
+                    className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
+                  />
+                </div>
+              </div>
             </div>
+
+            <div
+              data-testid="type-variants-card"
+              className="space-y-2 border border-[#2A2F38] bg-[#0E1013]/50 p-2.5"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-[#2A2F38] pb-1">
+                <h3 className="font-mono-cad text-[11px] font-semibold text-[#9CA3AF]">
+                  {translate(language, 'inspector.typeVariantsTitle')}
+                </h3>
+                <span className="font-mono-cad text-[10px] text-[#93C5FD]">
+                  1 + {typeVariants.length}
+                </span>
+              </div>
+              <p className="text-[10px] leading-relaxed text-[#6B7280]">
+                {translate(language, 'inspector.typeVariantsHint')}
+              </p>
+
+              <div className="flex gap-1.5">
+                <input
+                  id="type-variant-name"
+                  type="text"
+                  value={variantDraftName}
+                  placeholder={translate(language, 'inspector.typeVariantsNamePlaceholder')}
+                  onChange={(e) => {
+                    setVariantDraftName(e.target.value);
+                    if (variantErrorKey) setVariantErrorKey(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleCaptureVariant();
+                    }
+                  }}
+                  className="min-w-0 flex-1 border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  data-testid="add-type-variant-btn"
+                  onClick={handleCaptureVariant}
+                  className="flex shrink-0 items-center gap-1 border border-[#2563EB] bg-[#2563EB]/20 px-2 py-1 font-mono-cad text-[10px] text-[#DBEAFE] hover:bg-[#2563EB]/35"
+                >
+                  <Plus className="h-3 w-3" />
+                  {translate(language, 'inspector.typeVariantsAdd')}
+                </button>
+              </div>
+
+              {variantErrorKey && (
+                <p
+                  role="alert"
+                  data-testid="type-variant-error"
+                  className="text-[10px] text-[#FCD34D]"
+                >
+                  {translate(language, variantErrorKey)}
+                </p>
+              )}
+
+              {typeVariants.length === 0 ? (
+                <p className="text-[10px] text-[#6B7280]">
+                  {translate(language, 'inspector.typeVariantsEmpty')}
+                </p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {typeVariants.map((variant) => (
+                    <li
+                      key={variant.id}
+                      data-testid={`type-variant-item-${variant.id}`}
+                      className="flex items-center justify-between gap-2 border border-[#2A2F38] bg-[#141619] px-2 py-1.5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-mono-cad text-[11px] font-medium text-[#E5E7EB]">
+                          {variant.typeName}
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                          {variant.materialOverrides &&
+                            Object.entries(variant.materialOverrides).map(([mid, mov]) => (
+                              <span
+                                key={mid}
+                                title={mid}
+                                className="inline-block h-2.5 w-2.5 rounded-full border border-white/25"
+                                style={{ backgroundColor: rgbToHex(mov.rgb) }}
+                              />
+                            ))}
+                          {variant.identity?.unitCost !== undefined && (
+                            <span className="font-mono-cad text-[9px] text-[#93C5FD]">
+                              ${variant.identity.unitCost}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          data-testid={`apply-type-variant-${variant.id}`}
+                          onClick={() => onApplyTypeVariant?.(variant)}
+                          className="border border-[#2A2F38] bg-[#0E1013] px-1.5 py-0.5 font-mono-cad text-[10px] text-[#D1D5DB] hover:border-[#2563EB]"
+                        >
+                          {translate(language, 'inspector.typeVariantsApply')}
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`delete-type-variant-${variant.id}`}
+                          aria-label={translate(language, 'inspector.typeVariantsDelete')}
+                          onClick={() => onDeleteTypeVariant?.(variant.id)}
+                          className="border border-[#2A2F38] bg-[#0E1013] p-1 text-[#9CA3AF] hover:border-[#EF4444] hover:text-[#FCA5A5]"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div
+              data-testid="shared-params-card"
+              className="space-y-2 border border-[#2A2F38] bg-[#0E1013]/50 p-2.5"
+            >
+              <h3 className="font-mono-cad text-[11px] font-semibold text-[#9CA3AF]">
+                {translate(language, 'inspector.sharedParamsTitle')}
+              </h3>
+              <div>
+                <label
+                  htmlFor="shared-params-path"
+                  className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                >
+                  {translate(language, 'inspector.sharedParamsPathLabel')}
+                </label>
+                <input
+                  id="shared-params-path"
+                  type="text"
+                  value={sharedParametersPath}
+                  placeholder={translate(language, 'inspector.sharedParamsPathPlaceholder')}
+                  onChange={(e) => onChangeSharedParametersPath?.(e.target.value)}
+                  className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-[11px] text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
+                />
+              </div>
+              <p className="text-[10px] leading-relaxed text-[#6B7280]">
+                {translate(language, 'inspector.sharedParamsHint')}
+              </p>
+              <button
+                type="button"
+                data-testid="download-shared-params-btn"
+                onClick={handleDownloadSharedParams}
+                className="flex w-full items-center justify-center gap-1.5 border border-[#2A2F38] bg-[#141619] px-2.5 py-1.5 font-mono-cad text-[10px] text-[#D1D5DB] hover:border-[#2563EB]"
+              >
+                <Download className="h-3 w-3 text-[#60A5FA]" />
+                {translate(language, 'inspector.sharedParamsDownload')}
+              </button>
+            </div>
+
+            {model.connectors && model.connectors.length > 0 && (
+              <div
+                data-testid="mep-connectors-card"
+                className="border border-[#2A2F38] bg-[#0E1013]/50 p-2.5"
+              >
+                <div className="mb-1.5 flex items-center justify-between">
+                  <h3 className="font-mono-cad text-[11px] font-semibold text-[#9CA3AF]">
+                    {translate(language, 'inspector.mepConnectorsTitle')}
+                  </h3>
+                  <span className="font-mono-cad text-[10px] text-[#93C5FD]">
+                    {model.connectors.length}
+                  </span>
+                </div>
+                <ul className="space-y-1 font-mono-cad text-[10px]">
+                  {model.connectors.map((c) => {
+                    const fmtCoord = (v: number) =>
+                      unitMode === 'mm' ? `${Math.round(v * 1000)}` : v.toFixed(2);
+                    const specTag = c.diameterMeters
+                      ? `Ø${Math.round(c.diameterMeters * 1000)}mm`
+                      : c.voltage
+                        ? `${c.voltage}V`
+                        : 'RJ45';
+                    return (
+                      <li
+                        key={c.id}
+                        data-testid={`mep-connector-row-${c.id}`}
+                        className="flex items-center justify-between gap-2 text-[#D1D5DB]"
+                      >
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span
+                            className="inline-block h-2 w-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: MEP_DOT_COLOR[c.kind] }}
+                          />
+                          <span className="truncate">
+                            {translate(language, `viewport.mep.${c.kind}`)}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-[#9CA3AF]">
+                          ({fmtCoord(c.position[0])}, {fmtCoord(c.position[1])},{' '}
+                          {fmtCoord(c.position[2])}) ·{' '}
+                          <strong className="font-normal text-[#93C5FD]">{specTag}</strong>
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="mt-2 font-mono-cad text-[10px] text-[#6B7280]">
+                  {translate(language, 'inspector.mepConnectorsScope')}
+                </p>
+              </div>
+            )}
 
             <div
               data-testid="revit-material-params-card"

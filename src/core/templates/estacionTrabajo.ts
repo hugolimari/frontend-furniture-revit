@@ -4,6 +4,7 @@ import {
   evalVisibilityParam,
   LodVisibility,
   MaterialSpec,
+  MepConnectorSpec,
   ModelIR,
   ParamValue,
   RevitCategoryId,
@@ -279,6 +280,7 @@ export const estacionTrabajoTemplate: TemplateDefinition = {
 
     const primitives: SolidPrimitive[] = [];
     const symbolicLines: SymbolicLine2D[] = [];
+    const connectors: MepConnectorSpec[] = [];
 
     // 1. Portal steel legs at bay boundaries (x = i * anchoPuesto)
     const legW = 0.04;
@@ -575,6 +577,28 @@ export const estacionTrabajoTemplate: TemplateDefinition = {
           }
         );
       }
+
+      // MEP Electrical + Data connectors on the horizontal cable tray for each station
+      const stationCx = quantizeMeters((sx1 + sx2) * 0.5);
+      const trayCz = quantizeMeters(topZIni - 0.08);
+      connectors.push(
+        {
+          id: `mep_electrical_puesto_${s + 1}`,
+          kind: 'electrical',
+          label: `Energía puesto #${s + 1}`,
+          position: [quantizeMeters(stationCx - 0.06), trayCy, trayCz],
+          normal: [0, 0, -1],
+          voltage: 120,
+          apparentLoadVA: modo === 'doble' ? 1200 : 600,
+        },
+        {
+          id: `mep_data_puesto_${s + 1}`,
+          kind: 'data',
+          label: `Datos RJ45 puesto #${s + 1}`,
+          position: [quantizeMeters(stationCx + 0.06), trayCy, trayCz],
+          normal: [0, 0, -1],
+        }
+      );
     }
 
     // 3. Acoustic screen divider (Mostrar_Mampara)
@@ -632,6 +656,7 @@ export const estacionTrabajoTemplate: TemplateDefinition = {
       frontSideLabel: this.viewportHint.frontSideLabel,
       primitives,
       symbolicLines,
+      connectors,
       materials,
       infoParams: [
         { revitName: 'Info_Ancho_Puesto', meters: anchoPuesto },

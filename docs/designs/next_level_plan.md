@@ -35,7 +35,7 @@
 | :--- | :--- | :--- | :---: | :--- | :--- |
 | **Parte 1** | Fase 1: Base & BIM Pro | Higiene del repo, `README.md`, `.gitattributes`, CI GitHub Actions y suite E2E Playwright | M | Ninguna | `[x] Completada` |
 | **Parte 2** | Fase 1: Base & BIM Pro | Revit 2024–2027 Pro: Parámetros de Material editables, Reference Planes fuertes y Punto de Inserción | M | Ninguna | `[x] Completada` |
-| **Parte 3** | Fase 1: Base & BIM Pro | BIM Avanzado: Shared Parameters, Clasificación/Costo, Multi-Tipo y Conectores MEP | L | Parte 2 | `[ ] Pendiente` |
+| **Parte 3** | Fase 1: Base & BIM Pro | BIM Avanzado: Shared Parameters, Clasificación/Costo, Multi-Tipo y Conectores MEP | L | Parte 2 | `[x] Completada` |
 | **Parte 4** | Fase 1: Base & BIM Pro | Puente Directo Web ↔ Revit ("Enviar a Revit en 1 clic" vía JSON `ModelIR` seguro) | L | Parte 2 | `[ ] Pendiente` |
 | **Parte 5** | Fase 2: Carpintería & Producto | Optimizador de Corte 2D (Nesting), Tapacantos, Herrajes y Presupuestador | L | Ninguna | `[ ] Pendiente` |
 | **Parte 6** | Fase 2: Carpintería & Producto | Ficha Técnica PDF Multipágina y Links Compartibles por URL sin backend | M | Parte 5 (opcional para incluir planchas) | `[ ] Pendiente` |

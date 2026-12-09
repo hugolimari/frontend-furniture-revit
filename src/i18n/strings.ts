@@ -18,6 +18,84 @@ export type UiMessageKey =
   | 'topbar.actionsMenu'
   | 'topbar.toggleInspector'
   | 'topbar.bridgeStatus'
+  | 'topbar.cuttingCosts'
+  | 'cutting.title'
+  | 'cutting.subtitle'
+  | 'cutting.close'
+  | 'cutting.tab.layout'
+  | 'cutting.tab.materials'
+  | 'cutting.tab.budget'
+  | 'cutting.kpi.sheets'
+  | 'cutting.kpi.pieces'
+  | 'cutting.kpi.yield'
+  | 'cutting.kpi.waste'
+  | 'cutting.kpi.edgeBand'
+  | 'cutting.kpi.totalCost'
+  | 'cutting.exportCsv'
+  | 'cutting.exportSvgAll'
+  | 'cutting.exportSvgSheet'
+  | 'cutting.resetDefaults'
+  | 'cutting.sheetFormat'
+  | 'cutting.editCatalog'
+  | 'cutting.addCustomSheet'
+  | 'cutting.customSheetName'
+  | 'cutting.customSheetLength'
+  | 'cutting.customSheetWidth'
+  | 'cutting.addSheetBtn'
+  | 'cutting.removeSheetBtn'
+  | 'cutting.kerfLabel'
+  | 'cutting.trimLabel'
+  | 'cutting.algorithmLabel'
+  | 'cutting.algorithm.maxrects'
+  | 'cutting.algorithm.guillotine'
+  | 'cutting.groupsTitle'
+  | 'cutting.noPanels'
+  | 'cutting.grainLocked'
+  | 'cutting.grainFree'
+  | 'cutting.sheetCounter'
+  | 'cutting.prevSheet'
+  | 'cutting.nextSheet'
+  | 'cutting.unplacedWarning'
+  | 'cutting.pieceInspectorEmpty'
+  | 'cutting.pieceCoords'
+  | 'cutting.pieceDims'
+  | 'cutting.pieceRotation'
+  | 'cutting.rotatedYes'
+  | 'cutting.rotatedNo'
+  | 'cutting.pieceEdges'
+  | 'cutting.edgeLegend'
+  | 'cutting.edgeBandingTitle'
+  | 'cutting.edgeWastePct'
+  | 'cutting.edgeThin045'
+  | 'cutting.edgeThick20'
+  | 'cutting.edgeNet'
+  | 'cutting.edgeGross'
+  | 'cutting.edgeNone'
+  | 'cutting.hardwareTitle'
+  | 'cutting.hardwareEmpty'
+  | 'cutting.hardwareDoorsDrawers'
+  | 'cutting.budgetTitle'
+  | 'cutting.currencyLabel'
+  | 'cutting.overheadPctLabel'
+  | 'cutting.defaultSheetPrice'
+  | 'cutting.unitPricesTitle'
+  | 'cutting.pricePerSheet'
+  | 'cutting.pricePerMeter'
+  | 'cutting.pricePerUnit'
+  | 'cutting.boardsSubtotal'
+  | 'cutting.edgeSubtotal'
+  | 'cutting.hardwareSubtotal'
+  | 'cutting.overheadAmount'
+  | 'cutting.grandTotal'
+  | 'cutting.applyToBimCost'
+  | 'cutting.appliedToBimCost'
+  | 'cutting.colMaterial'
+  | 'cutting.colItem'
+  | 'cutting.colQty'
+  | 'cutting.colUnit'
+  | 'cutting.colUnitPrice'
+  | 'cutting.colSubtotal'
+  | 'cutting.colBasis'
   | 'bridge.title'
   | 'bridge.subtitle'
   | 'bridge.status.offline'
@@ -201,6 +279,88 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'topbar.actionsMenu': 'Archivo',
     'topbar.toggleInspector': 'Mostrar u ocultar panel lateral',
     'topbar.bridgeStatus': 'Puente Revit',
+    'topbar.cuttingCosts': 'Corte y Costos',
+    'cutting.title': 'Corte y Costos — Nesting 2D, Tapacantos y Presupuestador',
+    'cutting.subtitle':
+      'Optimización determinista de planchas comerciales por material/espesor, metros de tapacanto, herrajes y cotización offline.',
+    'cutting.close': 'Cerrar',
+    'cutting.tab.layout': 'Plano de Corte 2D',
+    'cutting.tab.materials': 'Tapacantos y Herrajes',
+    'cutting.tab.budget': 'Presupuestador',
+    'cutting.kpi.sheets': 'Planchas',
+    'cutting.kpi.pieces': 'Piezas panel',
+    'cutting.kpi.yield': 'Aprovechamiento',
+    'cutting.kpi.waste': 'Desperdicio',
+    'cutting.kpi.edgeBand': 'Tapacanto total',
+    'cutting.kpi.totalCost': 'Presupuesto est.',
+    'cutting.exportCsv': 'Exportar .CSV',
+    'cutting.exportSvgAll': 'Plano .SVG (todas)',
+    'cutting.exportSvgSheet': 'Plancha .SVG',
+    'cutting.resetDefaults': 'Restablecer defaults',
+    'cutting.sheetFormat': 'Plancha comercial',
+    'cutting.editCatalog': 'Catálogo de planchas',
+    'cutting.addCustomSheet': 'Agregar formato personalizado',
+    'cutting.customSheetName': 'Nombre',
+    'cutting.customSheetLength': 'Largo X (mm)',
+    'cutting.customSheetWidth': 'Ancho Y (mm)',
+    'cutting.addSheetBtn': 'Agregar',
+    'cutting.removeSheetBtn': 'Quitar',
+    'cutting.kerfLabel': 'Disco / Kerf (mm)',
+    'cutting.trimLabel': 'Refilado / Trim (mm)',
+    'cutting.algorithmLabel': 'Algoritmo',
+    'cutting.algorithm.maxrects': 'MaxRects (BSSF)',
+    'cutting.algorithm.guillotine': 'Guillotina (Sierra)',
+    'cutting.groupsTitle': 'Grupos por material y espesor',
+    'cutting.noPanels': 'El mueble actual no contiene piezas activas con rol panel.',
+    'cutting.grainLocked': 'Veta bloqueada',
+    'cutting.grainFree': 'Rotación libre',
+    'cutting.sheetCounter': 'Plancha {current} de {total}',
+    'cutting.prevSheet': 'Plancha anterior',
+    'cutting.nextSheet': 'Plancha siguiente',
+    'cutting.unplacedWarning':
+      '{count} pieza(s) exceden el área útil de la plancha seleccionada ({usable}). Cambia a una plancha más grande o reduce el refilado.',
+    'cutting.pieceInspectorEmpty':
+      'Haz clic en una pieza del plano SVG para inspeccionar sus coordenadas exactas y cantos.',
+    'cutting.pieceCoords': 'Coordenadas (X, Y)',
+    'cutting.pieceDims': 'Corte (L × A)',
+    'cutting.pieceRotation': 'Orientación',
+    'cutting.rotatedYes': 'Rotada 90°',
+    'cutting.rotatedNo': 'Normal 0°',
+    'cutting.pieceEdges': 'Tapacantos (L1/L2/A1/A2)',
+    'cutting.edgeLegend':
+      'Naranja sólido = 2 mm ABS · Azul punteado = 0.45 mm PVC · Marco azul = área útil tras refilado',
+    'cutting.edgeBandingTitle': 'Cálculo de Tapacantos (Edge Banding)',
+    'cutting.edgeWastePct': 'Merma (%)',
+    'cutting.edgeThin045': 'Canto fino 0.45 mm',
+    'cutting.edgeThick20': 'Canto grueso 2 mm',
+    'cutting.edgeNet': 'Neto (m)',
+    'cutting.edgeGross': 'Con merma (m)',
+    'cutting.edgeNone': 'Sin tapacantos calculados para las piezas activas.',
+    'cutting.hardwareTitle': 'Conteo automático de Herrajes',
+    'cutting.hardwareEmpty': 'No se detectaron herrajes activos en la configuración actual.',
+    'cutting.hardwareDoorsDrawers': 'Puertas activas: {doors} · Cajones activos: {drawers}',
+    'cutting.budgetTitle': 'Presupuestador rápido (guardado en localStorage)',
+    'cutting.currencyLabel': 'Moneda',
+    'cutting.overheadPctLabel': 'Mano de obra / margen (%)',
+    'cutting.defaultSheetPrice': 'Precio base plancha',
+    'cutting.unitPricesTitle': 'Precios unitarios editables',
+    'cutting.pricePerSheet': 'Precio / plancha',
+    'cutting.pricePerMeter': 'Precio / metro lineal',
+    'cutting.pricePerUnit': 'Precio unitario',
+    'cutting.boardsSubtotal': 'Subtotal tableros',
+    'cutting.edgeSubtotal': 'Subtotal tapacantos',
+    'cutting.hardwareSubtotal': 'Subtotal herrajes',
+    'cutting.overheadAmount': 'Mano de obra / margen',
+    'cutting.grandTotal': 'Total estimado',
+    'cutting.applyToBimCost': 'Copiar a Costo BIM (Revit)',
+    'cutting.appliedToBimCost': 'Aplicado a Costo BIM',
+    'cutting.colMaterial': 'Material',
+    'cutting.colItem': 'Concepto',
+    'cutting.colQty': 'Cant.',
+    'cutting.colUnit': 'Und.',
+    'cutting.colUnitPrice': 'Precio unit.',
+    'cutting.colSubtotal': 'Subtotal',
+    'cutting.colBasis': 'Base de cálculo',
     'bridge.title': 'Puente Directo Revit (1 clic · JSON seguro)',
     'bridge.subtitle':
       'Envía el ModelIR validado directo a 127.0.0.1 sin copiar/pegar .py (cero ejecución remota de Python).',
@@ -402,6 +562,88 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'topbar.actionsMenu': 'File',
     'topbar.toggleInspector': 'Show or hide inspector panel',
     'topbar.bridgeStatus': 'Revit Bridge',
+    'topbar.cuttingCosts': 'Cutting & Costs',
+    'cutting.title': 'Cutting & Costs — 2D Nesting, Edge Banding & Estimator',
+    'cutting.subtitle':
+      'Deterministic commercial sheet nesting grouped by material/thickness, edge banding meters, hardware counts, and offline costing.',
+    'cutting.close': 'Close',
+    'cutting.tab.layout': '2D Cutting Plan',
+    'cutting.tab.materials': 'Edge Banding & Hardware',
+    'cutting.tab.budget': 'Cost Estimator',
+    'cutting.kpi.sheets': 'Sheets',
+    'cutting.kpi.pieces': 'Panel pieces',
+    'cutting.kpi.yield': 'Utilization',
+    'cutting.kpi.waste': 'Waste',
+    'cutting.kpi.edgeBand': 'Total banding',
+    'cutting.kpi.totalCost': 'Est. budget',
+    'cutting.exportCsv': 'Export .CSV',
+    'cutting.exportSvgAll': 'Plan .SVG (all)',
+    'cutting.exportSvgSheet': 'Sheet .SVG',
+    'cutting.resetDefaults': 'Reset defaults',
+    'cutting.sheetFormat': 'Commercial sheet',
+    'cutting.editCatalog': 'Sheet catalog',
+    'cutting.addCustomSheet': 'Add custom sheet size',
+    'cutting.customSheetName': 'Name',
+    'cutting.customSheetLength': 'Length X (mm)',
+    'cutting.customSheetWidth': 'Width Y (mm)',
+    'cutting.addSheetBtn': 'Add',
+    'cutting.removeSheetBtn': 'Remove',
+    'cutting.kerfLabel': 'Saw Kerf (mm)',
+    'cutting.trimLabel': 'Perimeter Trim (mm)',
+    'cutting.algorithmLabel': 'Algorithm',
+    'cutting.algorithm.maxrects': 'MaxRects (BSSF)',
+    'cutting.algorithm.guillotine': 'Guillotine (Panel Saw)',
+    'cutting.groupsTitle': 'Groups by material & thickness',
+    'cutting.noPanels': 'The active furniture model has no active panel-role pieces.',
+    'cutting.grainLocked': 'Grain locked',
+    'cutting.grainFree': 'Free rotation',
+    'cutting.sheetCounter': 'Sheet {current} of {total}',
+    'cutting.prevSheet': 'Previous sheet',
+    'cutting.nextSheet': 'Next sheet',
+    'cutting.unplacedWarning':
+      '{count} piece(s) exceed the usable area of the selected sheet ({usable}). Switch to a larger board or reduce trim.',
+    'cutting.pieceInspectorEmpty':
+      'Click any piece in the SVG layout to inspect exact coordinates and edge banding.',
+    'cutting.pieceCoords': 'Coordinates (X, Y)',
+    'cutting.pieceDims': 'Cut size (L × W)',
+    'cutting.pieceRotation': 'Orientation',
+    'cutting.rotatedYes': 'Rotated 90°',
+    'cutting.rotatedNo': 'Normal 0°',
+    'cutting.pieceEdges': 'Edge banding (L1/L2/W1/W2)',
+    'cutting.edgeLegend':
+      'Solid amber = 2 mm ABS · Dashed cyan = 0.45 mm PVC · Dashed blue frame = usable area after trim',
+    'cutting.edgeBandingTitle': 'Edge Banding Calculation',
+    'cutting.edgeWastePct': 'Waste (%)',
+    'cutting.edgeThin045': 'Thin edge 0.45 mm',
+    'cutting.edgeThick20': 'Thick edge 2 mm',
+    'cutting.edgeNet': 'Net (m)',
+    'cutting.edgeGross': 'With waste (m)',
+    'cutting.edgeNone': 'No edge banding calculated for active pieces.',
+    'cutting.hardwareTitle': 'Automatic Hardware Count',
+    'cutting.hardwareEmpty': 'No active hardware detected in the current configuration.',
+    'cutting.hardwareDoorsDrawers': 'Active doors: {doors} · Active drawers: {drawers}',
+    'cutting.budgetTitle': 'Quick Cost Estimator (persisted in localStorage)',
+    'cutting.currencyLabel': 'Currency',
+    'cutting.overheadPctLabel': 'Labor / overhead (%)',
+    'cutting.defaultSheetPrice': 'Default sheet price',
+    'cutting.unitPricesTitle': 'Editable unit prices',
+    'cutting.pricePerSheet': 'Price / sheet',
+    'cutting.pricePerMeter': 'Price / linear m',
+    'cutting.pricePerUnit': 'Unit price',
+    'cutting.boardsSubtotal': 'Boards subtotal',
+    'cutting.edgeSubtotal': 'Edge banding subtotal',
+    'cutting.hardwareSubtotal': 'Hardware subtotal',
+    'cutting.overheadAmount': 'Labor / overhead',
+    'cutting.grandTotal': 'Estimated total',
+    'cutting.applyToBimCost': 'Copy to BIM Cost (Revit)',
+    'cutting.appliedToBimCost': 'Applied to BIM Cost',
+    'cutting.colMaterial': 'Material',
+    'cutting.colItem': 'Item',
+    'cutting.colQty': 'Qty',
+    'cutting.colUnit': 'Unit',
+    'cutting.colUnitPrice': 'Unit price',
+    'cutting.colSubtotal': 'Subtotal',
+    'cutting.colBasis': 'Calculation basis',
     'bridge.title': 'Direct Revit Bridge (1-click · Safe JSON)',
     'bridge.subtitle':
       'Send validated ModelIR directly to 127.0.0.1 without copying .py scripts (zero remote Python execution).',

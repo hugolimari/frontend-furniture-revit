@@ -37,7 +37,7 @@
 | **Parte 2** | Fase 1: Base & BIM Pro | Revit 2024–2027 Pro: Parámetros de Material editables, Reference Planes fuertes y Punto de Inserción | M | Ninguna | `[x] Completada` |
 | **Parte 3** | Fase 1: Base & BIM Pro | BIM Avanzado: Shared Parameters, Clasificación/Costo, Multi-Tipo y Conectores MEP | L | Parte 2 | `[x] Completada` |
 | **Parte 4** | Fase 1: Base & BIM Pro | Puente Directo Web ↔ Revit ("Enviar a Revit en 1 clic" vía JSON `ModelIR` seguro) | L | Parte 2 | `[x] Completada` |
-| **Parte 5** | Fase 2: Carpintería & Producto | Optimizador de Corte 2D (Nesting), Tapacantos, Herrajes y Presupuestador | L | Ninguna | `[ ] Pendiente` |
+| **Parte 5** | Fase 2: Carpintería & Producto | Optimizador de Corte 2D (Nesting), Tapacantos, Herrajes y Presupuestador | L | Ninguna | `[x] Completada` |
 | **Parte 6** | Fase 2: Carpintería & Producto | Ficha Técnica PDF Multipágina y Links Compartibles por URL sin backend | M | Parte 5 (opcional para incluir planchas) | `[ ] Pendiente` |
 | **Parte 7** | Fase 2: Carpintería & Producto | Catálogo Visual con miniaturas, Visor 3D Presentación (PBR procedural) y Export `.ifc` + `.usdz` | L | Ninguna | `[ ] Pendiente` |
 | **Parte 8** | Fase 3: Motor & Espacios | Motor 3D más allá del 2.5D: Rotaciones 3D, `sweep`, `revolve`, `blend` y `void` | XL | Parte 2 | `[ ] Pendiente` |

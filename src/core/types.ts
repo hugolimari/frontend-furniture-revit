@@ -24,6 +24,15 @@ export interface LodVisibility {
 
 export type PartRole = 'panel' | 'trim' | 'hardware' | 'fixture';
 
+export type EdgeBandThickness = '0.45mm' | '2mm';
+
+export interface EdgeBandSpec {
+  length1: EdgeBandThickness | null;
+  length2: EdgeBandThickness | null;
+  width1: EdgeBandThickness | null;
+  width2: EdgeBandThickness | null;
+}
+
 export type Loop2D =
   | { type: 'points'; points: Array<[number, number]> }
   | { type: 'circle'; cx: number; cy: number; radius: number }
@@ -51,6 +60,7 @@ export type SolidPrimitive =
       visibilityParamId?: string;
       partRole?: PartRole;
       subcategory?: string;
+      edgeBanding?: Partial<EdgeBandSpec>;
     }
   | {
       kind: 'cylinder';
@@ -71,6 +81,7 @@ export type SolidPrimitive =
       visibilityParamId?: string;
       partRole?: PartRole;
       subcategory?: string;
+      edgeBanding?: Partial<EdgeBandSpec>;
     }
   | {
       kind: 'polygon';
@@ -84,6 +95,7 @@ export type SolidPrimitive =
       visibilityParamId?: string;
       partRole?: PartRole;
       subcategory?: string;
+      edgeBanding?: Partial<EdgeBandSpec>;
     }
   | {
       kind: 'stadium';
@@ -101,6 +113,7 @@ export type SolidPrimitive =
       visibilityParamId?: string;
       partRole?: PartRole;
       subcategory?: string;
+      edgeBanding?: Partial<EdgeBandSpec>;
     }
   | {
       kind: 'arc_band';
@@ -118,6 +131,7 @@ export type SolidPrimitive =
       visibilityParamId?: string;
       partRole?: PartRole;
       subcategory?: string;
+      edgeBanding?: Partial<EdgeBandSpec>;
     };
 
 export type SymbolicLine2D =

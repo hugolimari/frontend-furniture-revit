@@ -33,11 +33,18 @@ import {
   sendModelToRevit,
 } from './services/revitBridge';
 import {
+  createDefaultCuttingStudioState,
+  loadCuttingStudioState,
+  saveCuttingStudioState,
+  StoredCuttingStudioState,
+} from './services/nestingStorage';
+import {
   buildDefaultMaterialsMap,
   buildDefaultParams,
   loadWorkspaceState,
   saveWorkspaceState,
 } from './services/storage';
+import { CuttingCostModal } from './ui/CuttingCostModal';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { ExportModal } from './ui/ExportModal';
 import { InspectorPanel } from './ui/InspectorPanel';
@@ -53,6 +60,10 @@ export default function App() {
   const [fitTrigger, setFitTrigger] = useState(0);
   const [isInspectorOpen, setIsInspectorOpen] = useState(true);
   const [isExportOpen, setIsExportOpen] = useState(false);
+  const [isCuttingOpen, setIsCuttingOpen] = useState(false);
+  const [cuttingState, setCuttingState] = useState<StoredCuttingStudioState>(() =>
+    loadCuttingStudioState()
+  );
   const [openBridgeSettingsOnExport, setOpenBridgeSettingsOnExport] = useState(false);
   const [bridgeConfig, setBridgeConfig] = useState<RevitBridgeConfig>(() => loadBridgeConfig());
   const [bridgeStatus, setBridgeStatus] = useState<BridgeConnectionStatus>('offline');
@@ -72,6 +83,10 @@ export default function App() {
   useEffect(() => {
     saveBridgeConfig(bridgeConfig);
   }, [bridgeConfig]);
+
+  useEffect(() => {
+    saveCuttingStudioState(cuttingState);
+  }, [cuttingState]);
 
   const handleCheckBridge = useCallback(async (overrideConfig?: RevitBridgeConfig) => {
     const cfg = overrideConfig ?? latestBridgeConfigRef.current;
@@ -112,7 +127,7 @@ export default function App() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const action = resolveViewportShortcut(e, viewMode, isExportOpen);
+      const action = resolveViewportShortcut(e, viewMode, isExportOpen || isCuttingOpen);
       if (!action) return;
       e.preventDefault();
       if (action.type === 'view') {
@@ -123,7 +138,7 @@ export default function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [viewMode, isExportOpen]);
+  }, [viewMode, isExportOpen, isCuttingOpen]);
 
   const activeTemplate = useMemo(
     () => getTemplateById(workspace.activeTemplateId) ?? templates[0],
@@ -637,6 +652,7 @@ export default function App() {
           setOpenBridgeSettingsOnExport(bridgeStatus !== 'connected');
           setIsExportOpen(true);
         }}
+        onOpenCutting={() => setIsCuttingOpen(true)}
         onOpenExport={() => {
           setOpenBridgeSettingsOnExport(false);
           setIsExportOpen(true);
@@ -750,6 +766,18 @@ export default function App() {
           />
         )}
       </div>
+
+      <CuttingCostModal
+        isOpen={isCuttingOpen}
+        onClose={() => setIsCuttingOpen(false)}
+        model={model}
+        resolvedParams={resolved}
+        language={workspace.language}
+        studioState={cuttingState}
+        onChangeStudioState={setCuttingState}
+        onResetStudioState={() => setCuttingState(createDefaultCuttingStudioState())}
+        onApplyUnitCostToBim={(totalCost) => handleChangeIdentity('unitCost', totalCost)}
+      />
 
       <ExportModal
         isOpen={isExportOpen}

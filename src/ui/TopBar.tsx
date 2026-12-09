@@ -9,6 +9,7 @@ import {
   PlugZap,
   RotateCcw,
   Save,
+  Scissors,
   Upload,
 } from 'lucide-react';
 import { Language, TemplateDefinition, UnitMode } from '../core';
@@ -33,6 +34,7 @@ interface TopBarProps {
   onImportJsonFile: (file: File) => void;
   onExportJson: () => void;
   onOpenExport: () => void;
+  onOpenCutting?: () => void;
   bridgeStatus?: BridgeConnectionStatus;
   bridgeRevitVersion?: string;
   onOpenBridge?: () => void;
@@ -62,6 +64,7 @@ export function TopBar({
   onImportJsonFile,
   onExportJson,
   onOpenExport,
+  onOpenCutting,
   bridgeStatus = 'offline',
   bridgeRevitVersion,
   onOpenBridge,
@@ -363,6 +366,19 @@ export function TopBar({
               : 'Bridge'}
           </span>
         </button>
+
+        {onOpenCutting && (
+          <button
+            type="button"
+            data-testid="topbar-cutting-btn"
+            onClick={onOpenCutting}
+            title={translate(language, 'topbar.cuttingCosts')}
+            className="flex items-center gap-1.5 border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-[11px] text-[#E5E7EB] transition-colors hover:border-[#2563EB] sm:px-2.5"
+          >
+            <Scissors className="h-3.5 w-3.5 text-[#60A5FA]" />
+            <span className="hidden sm:inline">{translate(language, 'topbar.cuttingCosts')}</span>
+          </button>
+        )}
 
         <button
           type="button"

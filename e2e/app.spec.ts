@@ -628,4 +628,113 @@ test.describe('MuebleGen E2E', () => {
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  test('9. Part 5 Cutting & Costs Optimizer: 2D Nesting SVG, grain lock, edge banding, hardware, persisted prices, and .CSV/.SVG exports', async ({
+    page,
+  }) => {
+    const { pageErrors, consoleErrors } = trackRuntimeErrors(page);
+
+    await page.goto('/');
+    await expect(page.locator('canvas').first()).toBeVisible();
+
+    // Switch to closet_vestidor and enable front doors so panels, doors, drawers, hinges, pulls & rods are all active
+    const templateSelect = page.locator('#template-select');
+    await templateSelect.selectOption('closet_vestidor');
+    await expect(templateSelect).toHaveValue('closet_vestidor');
+
+    const doorsCheckbox = page
+      .locator('label', { hasText: 'Mostrar puertas frontales' })
+      .locator('input[type="checkbox"]');
+    await doorsCheckbox.check();
+    await expect(doorsCheckbox).toBeChecked();
+
+    // Open Cutting & Costs modal from TopBar
+    await page.getByTestId('topbar-cutting-btn').click();
+    const modal = page.getByTestId('cutting-cost-modal');
+    await expect(modal).toBeVisible();
+
+    // Verify KPI strip & interactive SVG sheet viewer
+    await expect(modal.getByTestId('kpi-total-sheets')).not.toHaveText('0');
+    const svgViewer = modal.getByTestId('cutting-svg-viewer');
+    await expect(svgViewer).toBeVisible();
+
+    // Click a placed piece in the SVG to inspect exact coordinates & edge banding
+    const firstPiece = svgViewer.locator('[data-testid^="svg-piece-"]').first();
+    await firstPiece.click();
+    await expect(modal.getByTestId('cutting-piece-inspector')).toContainText('mm');
+
+    // Switch commercial sheet to 2750x1830, algorithm to guillotine, and toggle grain lock
+    await modal.locator('#cutting-sheet-select').selectOption('sheet_2750x1830');
+    await modal.locator('#cutting-algorithm-select').selectOption('guillotine');
+    const grainToggle = modal.getByTestId('grain-toggle-casco');
+    const beforeGrain = await grainToggle.getAttribute('aria-pressed');
+    await grainToggle.click();
+    await expect(grainToggle).toHaveAttribute(
+      'aria-pressed',
+      beforeGrain === 'true' ? 'false' : 'true'
+    );
+
+    // Inspect Edge Banding & Hardware tab
+    await modal.getByTestId('cutting-tab-materials').click();
+    await expect(modal.getByTestId('edge-045-gross')).toContainText('m');
+    await expect(modal.getByTestId('edge-20-gross')).toContainText('m');
+    await expect(modal.getByTestId('hw-row-pulls')).toBeVisible();
+    await expect(modal.getByTestId('hw-row-hinges')).toBeVisible();
+    await expect(modal.getByTestId('hw-row-drawer_slides')).toBeVisible();
+    await expect(modal.getByTestId('hw-row-hanging_rods')).toBeVisible();
+
+    // Inspect Cost Estimator tab, edit currency & unit price, verify live total & localStorage persistence
+    await modal.getByTestId('cutting-tab-budget').click();
+    await modal.locator('#budget-currency').selectOption('MXN');
+    await modal.locator('#budget-default-sheet-price').fill('1250');
+    await modal.locator('#budget-overhead-pct').fill('15');
+    await expect(modal.getByTestId('budget-grand-total')).toContainText('MXN');
+
+    // Export .CSV and .SVG cutting plans and inspect downloaded files
+    const csvDownload = await readDownloadText(
+      Promise.all([
+        page.waitForEvent('download'),
+        modal.getByTestId('cutting-export-csv-btn').click(),
+      ]).then(([dl]) => dl)
+    );
+    expect(csvDownload.filename).toBe('closet_vestidor_corte_costos.csv');
+    expect(csvDownload.content).toContain('CUT_PIECE');
+    expect(csvDownload.content).toContain('GRAND_TOTAL');
+    expect(csvDownload.content).toContain('MXN');
+
+    const svgDownload = await readDownloadText(
+      Promise.all([
+        page.waitForEvent('download'),
+        modal.getByTestId('cutting-export-svg-all-btn').click(),
+      ]).then(([dl]) => dl)
+    );
+    expect(svgDownload.filename).toBe('closet_vestidor_plano_corte.svg');
+    expect(svgDownload.content).toContain('<svg ');
+    expect(svgDownload.content).toContain('data-algorithm="guillotine"');
+    expect(svgDownload.content).toContain('</svg>');
+
+    // Reload page and confirm edited unit prices & settings persisted in localStorage
+    await page.waitForTimeout(350);
+    await page.reload();
+    await expect(page.locator('canvas').first()).toBeVisible();
+    await page.getByTestId('topbar-cutting-btn').click();
+    await expect(modal).toBeVisible();
+    await expect(modal.locator('#cutting-sheet-select')).toHaveValue('sheet_2750x1830');
+    await expect(modal.locator('#cutting-algorithm-select')).toHaveValue('guillotine');
+    await modal.getByTestId('cutting-tab-budget').click();
+    await expect(modal.locator('#budget-currency')).toHaveValue('MXN');
+    await expect(modal.locator('#budget-default-sheet-price')).toHaveValue('1250');
+    await expect(modal.locator('#budget-overhead-pct')).toHaveValue('15');
+
+    // Switch UI language to EN and verify bilingual labels in modal
+    await modal.getByRole('button', { name: 'Cerrar' }).click();
+    await page.getByRole('button', { name: 'en', exact: true }).click();
+    await expect(page.getByTestId('topbar-cutting-btn')).toContainText('Cutting & Costs');
+    await page.getByTestId('topbar-cutting-btn').click();
+    await expect(modal).toContainText('2D Cutting Plan');
+    await expect(modal).toContainText('Cost Estimator');
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
 });

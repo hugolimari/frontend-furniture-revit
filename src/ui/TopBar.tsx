@@ -1,5 +1,15 @@
-import { useRef } from 'react';
-import { Code2, Maximize2, RotateCcw, Save, Upload } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ChevronDown,
+  Code2,
+  FolderOpen,
+  Maximize2,
+  PanelRightClose,
+  PanelRightOpen,
+  RotateCcw,
+  Save,
+  Upload,
+} from 'lucide-react';
 import { Language, TemplateDefinition, UnitMode } from '../core';
 import { translate } from '../i18n/strings';
 import { CameraViewMode } from '../viewport/ViewportControls';
@@ -15,6 +25,8 @@ interface TopBarProps {
   onChangeUnitMode: (mode: UnitMode) => void;
   language: Language;
   onChangeLanguage: (lang: Language) => void;
+  isInspectorOpen: boolean;
+  onToggleInspector: () => void;
   onResetTemplate: () => void;
   onImportJsonFile: (file: File) => void;
   onExportJson: () => void;
@@ -39,28 +51,57 @@ export function TopBar({
   onChangeUnitMode,
   language,
   onChangeLanguage,
+  isInspectorOpen,
+  onToggleInspector,
   onResetTemplate,
   onImportJsonFile,
   onExportJson,
   onOpenExport,
 }: TopBarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const actionsMenuRef = useRef<HTMLDivElement>(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
+
+  useEffect(() => {
+    if (!actionsOpen) return;
+    const handlePointerDown = (e: globalThis.PointerEvent) => {
+      if (actionsMenuRef.current && !actionsMenuRef.current.contains(e.target as Node)) {
+        setActionsOpen(false);
+      }
+    };
+    const handleKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setActionsOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [actionsOpen]);
+
   return (
-    <header className="flex h-[44px] shrink-0 items-center justify-between gap-3 border-b border-[#2A2F38] bg-[#141619] px-3">
-      <div className="flex items-center gap-3">
-        <span className="font-mono-cad text-xs font-semibold tracking-wider text-[#E5E7EB]">
-          {translate(language, 'app.title')}
+    <header className="flex min-h-[44px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#2A2F38] bg-[#141619] px-3 py-1 lg:h-[44px] lg:flex-nowrap lg:py-0">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+        <span className="font-mono-cad shrink-0 text-xs font-semibold tracking-wider text-[#E5E7EB]">
+          MUEBLEGEN
+          <span className="hidden xl:inline"> // REVIT 2027</span>
         </span>
 
-        <div className="flex items-center gap-1.5 border-l border-[#2A2F38] pl-3">
-          <label htmlFor="template-select" className="text-[11px] text-[#9CA3AF]">
+        <div className="flex min-w-0 items-center gap-1.5 border-l border-[#2A2F38] pl-2 sm:pl-3">
+          <label
+            htmlFor="template-select"
+            className="hidden text-[11px] text-[#9CA3AF] md:inline"
+          >
             {translate(language, 'topbar.template')}
           </label>
           <select
             id="template-select"
             value={activeTemplateId}
             onChange={(e) => onSelectTemplate(e.target.value)}
-            className="border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
+            className="max-w-[170px] truncate border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none sm:max-w-[220px]"
           >
             {templates.map((tpl) => (
               <option key={tpl.id} value={tpl.id}>
@@ -77,7 +118,7 @@ export function TopBar({
             key={v.id}
             type="button"
             onClick={() => onSelectViewMode(v.id)}
-            className={`border px-2.5 py-1 font-mono-cad text-[11px] transition-colors ${
+            className={`border px-2 py-1 font-mono-cad text-[11px] transition-colors sm:px-2.5 ${
               viewMode === v.id
                 ? 'border-[#2563EB] bg-[#2563EB] text-white'
                 : 'border-[#2A2F38] bg-[#0E1013] text-[#9CA3AF] hover:text-[#E5E7EB]'
@@ -89,14 +130,16 @@ export function TopBar({
         <button
           type="button"
           onClick={onFitView}
-          className="ml-1 flex items-center gap-1 border border-[#2A2F38] bg-[#0E1013] px-2.5 py-1 font-mono-cad text-[11px] text-[#9CA3AF] hover:text-[#E5E7EB]"
+          title={translate(language, 'topbar.view.fit')}
+          aria-label={translate(language, 'topbar.view.fit')}
+          className="ml-0.5 flex items-center gap-1 border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-[11px] text-[#9CA3AF] hover:text-[#E5E7EB] sm:ml-1 sm:px-2.5"
         >
           <Maximize2 className="h-3 w-3" />
-          {translate(language, 'topbar.view.fit')}
+          <span className="hidden lg:inline">{translate(language, 'topbar.view.fit')}</span>
         </button>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5 sm:gap-2">
         <div className="flex border border-[#2A2F38] bg-[#0E1013]">
           {(['m', 'mm'] as UnitMode[]).map((u) => (
             <button
@@ -143,37 +186,118 @@ export function TopBar({
           }}
         />
 
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          className="flex items-center gap-1 border border-[#2A2F38] bg-[#0E1013] px-2.5 py-1 text-[11px] text-[#9CA3AF] hover:text-[#E5E7EB]"
-        >
-          <Upload className="h-3 w-3" />
-          {translate(language, 'topbar.importJson')}
-        </button>
+        {/* Inline workspace actions on wide screens */}
+        <div className="hidden items-center gap-1.5 xl:flex">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="flex items-center gap-1 border border-[#2A2F38] bg-[#0E1013] px-2.5 py-1 text-[11px] text-[#9CA3AF] hover:text-[#E5E7EB]"
+          >
+            <Upload className="h-3 w-3" />
+            {translate(language, 'topbar.importJson')}
+          </button>
+
+          <button
+            type="button"
+            onClick={onExportJson}
+            className="flex items-center gap-1 border border-[#2A2F38] bg-[#0E1013] px-2.5 py-1 text-[11px] text-[#9CA3AF] hover:text-[#E5E7EB]"
+          >
+            <Save className="h-3 w-3" />
+            {translate(language, 'topbar.exportJson')}
+          </button>
+
+          <button
+            type="button"
+            onClick={onResetTemplate}
+            className="flex items-center gap-1 border border-[#2A2F38] bg-[#0E1013] px-2.5 py-1 text-[11px] text-[#9CA3AF] hover:text-[#E5E7EB]"
+          >
+            <RotateCcw className="h-3 w-3" />
+            {translate(language, 'topbar.reset')}
+          </button>
+        </div>
+
+        {/* Compact dropdown menu on split/medium screens */}
+        <div ref={actionsMenuRef} className="relative xl:hidden">
+          <button
+            type="button"
+            aria-expanded={actionsOpen}
+            aria-haspopup="menu"
+            onClick={() => setActionsOpen((prev) => !prev)}
+            className="flex items-center gap-1 border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-[11px] text-[#9CA3AF] hover:text-[#E5E7EB]"
+          >
+            <FolderOpen className="h-3 w-3" />
+            <span className="hidden sm:inline">{translate(language, 'topbar.actionsMenu')}</span>
+            <ChevronDown className="h-3 w-3" />
+          </button>
+
+          {actionsOpen && (
+            <div
+              role="menu"
+              className="absolute right-0 top-full z-30 mt-1 w-44 border border-[#2A2F38] bg-[#141619] py-1 shadow-lg"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setActionsOpen(false);
+                  fileInputRef.current?.click();
+                }}
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-[#E5E7EB] hover:bg-[#0E1013]"
+              >
+                <Upload className="h-3.5 w-3.5 text-[#9CA3AF]" />
+                {translate(language, 'topbar.importJson')}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setActionsOpen(false);
+                  onExportJson();
+                }}
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-[#E5E7EB] hover:bg-[#0E1013]"
+              >
+                <Save className="h-3.5 w-3.5 text-[#9CA3AF]" />
+                {translate(language, 'topbar.exportJson')}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setActionsOpen(false);
+                  onResetTemplate();
+                }}
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-[#E5E7EB] hover:bg-[#0E1013]"
+              >
+                <RotateCcw className="h-3.5 w-3.5 text-[#9CA3AF]" />
+                {translate(language, 'topbar.reset')}
+              </button>
+            </div>
+          )}
+        </div>
 
         <button
           type="button"
-          onClick={onExportJson}
-          className="flex items-center gap-1 border border-[#2A2F38] bg-[#0E1013] px-2.5 py-1 text-[11px] text-[#9CA3AF] hover:text-[#E5E7EB]"
+          onClick={onToggleInspector}
+          aria-pressed={isInspectorOpen}
+          aria-label={translate(language, 'topbar.toggleInspector')}
+          title={translate(language, 'topbar.toggleInspector')}
+          className={`flex items-center border px-2 py-1 text-[11px] transition-colors ${
+            isInspectorOpen
+              ? 'border-[#2A2F38] bg-[#0E1013] text-[#E5E7EB] hover:border-[#2563EB]'
+              : 'border-[#2563EB] bg-[#2563EB]/15 text-[#93C5FD]'
+          }`}
         >
-          <Save className="h-3 w-3" />
-          {translate(language, 'topbar.exportJson')}
-        </button>
-
-        <button
-          type="button"
-          onClick={onResetTemplate}
-          className="flex items-center gap-1 border border-[#2A2F38] bg-[#0E1013] px-2.5 py-1 text-[11px] text-[#9CA3AF] hover:text-[#E5E7EB]"
-        >
-          <RotateCcw className="h-3 w-3" />
-          {translate(language, 'topbar.reset')}
+          {isInspectorOpen ? (
+            <PanelRightClose className="h-3.5 w-3.5" />
+          ) : (
+            <PanelRightOpen className="h-3.5 w-3.5" />
+          )}
         </button>
 
         <button
           type="button"
           onClick={onOpenExport}
-          className="flex items-center gap-1.5 border border-[#2563EB] bg-[#2563EB] px-3 py-1 font-mono-cad text-[11px] font-medium text-white hover:bg-[#1D4ED8]"
+          className="flex items-center gap-1.5 border border-[#2563EB] bg-[#2563EB] px-2.5 py-1 font-mono-cad text-[11px] font-medium text-white hover:bg-[#1D4ED8] sm:px-3"
         >
           <Code2 className="h-3.5 w-3.5" />
           {translate(language, 'topbar.export')}

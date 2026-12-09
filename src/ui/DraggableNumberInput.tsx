@@ -1,6 +1,7 @@
 import { KeyboardEvent, PointerEvent, useEffect, useRef, useState } from 'react';
 import { GripHorizontal } from 'lucide-react';
-import { UnitMode } from '../core';
+import { Language, UnitMode } from '../core';
+import { translate } from '../i18n/strings';
 
 interface DraggableNumberInputProps {
   id: string;
@@ -12,6 +13,7 @@ interface DraggableNumberInputProps {
   step: number;
   isCount?: boolean;
   unitMode: UnitMode;
+  language?: Language;
   onChange: (nextMetersOrCount: number) => void;
 }
 
@@ -31,6 +33,7 @@ export function DraggableNumberInput({
   step,
   isCount = false,
   unitMode,
+  language = 'es',
   onChange,
 }: DraggableNumberInputProps) {
   const [text, setText] = useState(() => formatDisplay(value, isCount, unitMode));
@@ -45,6 +48,7 @@ export function DraggableNumberInput({
 
   const unitSuffix = isCount ? '' : unitMode;
   const isClamped = appliedValue !== undefined && Math.abs(appliedValue - value) > 1e-6;
+  const isCustomOverride = !isClamped && (value < min - 1e-6 || value > max + 1e-6);
 
   const commitText = (rawStr: string) => {
     const normalized = rawStr.trim().replace(',', '.');
@@ -157,6 +161,15 @@ export function DraggableNumberInput({
           <span className="font-mono-cad border border-[#2563EB] bg-[#2563EB]/15 px-1.5 py-0.5 text-[10px] text-[#93C5FD]">
             {formatDisplay(appliedValue, isCount, unitMode)}
             {unitSuffix}
+          </span>
+        )}
+        {isCustomOverride && (
+          <span
+            data-testid="custom-override-badge"
+            title={translate(language, 'inspector.customRangeTitle')}
+            className="font-mono-cad border border-[#F59E0B]/50 bg-[#F59E0B]/10 px-1.5 py-0.5 text-[10px] text-[#FCD34D]"
+          >
+            {translate(language, 'inspector.customRange')}
           </span>
         )}
       </div>

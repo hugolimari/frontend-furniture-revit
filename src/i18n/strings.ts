@@ -12,6 +12,8 @@ export type UiMessageKey =
   | 'topbar.importJson'
   | 'topbar.exportJson'
   | 'topbar.export'
+  | 'topbar.actionsMenu'
+  | 'topbar.toggleInspector'
   | 'presets.invalidJson'
   | 'presets.invalidSchema'
   | 'presets.importedNotice'
@@ -21,6 +23,8 @@ export type UiMessageKey =
   | 'tabs.revit'
   | 'inspector.manualHintTitle'
   | 'inspector.manualHintBody'
+  | 'inspector.customRange'
+  | 'inspector.customRangeTitle'
   | 'inspector.clampTitle'
   | 'inspector.requestedVsApplied'
   | 'inspector.materialsReset'
@@ -40,6 +44,16 @@ export type UiMessageKey =
   | 'export.download'
   | 'export.close'
   | 'export.guideToggle'
+  | 'export.summaryTitle'
+  | 'export.familyType'
+  | 'export.step1Title'
+  | 'export.step1Body'
+  | 'export.step2Title'
+  | 'export.step2Body'
+  | 'export.step3Title'
+  | 'export.step3Body'
+  | 'export.codeToggle'
+  | 'export.generatingFormat'
   | 'export.errorTitle'
   | 'export.bytes'
   | 'export.primitivesCount'
@@ -75,6 +89,8 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'topbar.importJson': 'Importar JSON',
     'topbar.exportJson': 'Guardar JSON',
     'topbar.export': 'Exportar .py',
+    'topbar.actionsMenu': 'Archivo',
+    'topbar.toggleInspector': 'Mostrar u ocultar panel lateral',
     'presets.invalidJson': 'El archivo seleccionado no contiene JSON válido.',
     'presets.invalidSchema': 'El archivo JSON no corresponde a un preset válido (schemaVersion: 1).',
     'presets.importedNotice': 'Preset cargado correctamente.',
@@ -85,6 +101,9 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'inspector.manualHintTitle': 'Medidas estándar y edición manual',
     'inspector.manualHintBody':
       'Las barras deslizan entre medidas estándar recomendadas. Si deseas otra medida, escribe el número directamente; solo se limitará si rompe una holgura física o lógica.',
+    'inspector.customRange': 'Manual',
+    'inspector.customRangeTitle':
+      'Valor manual fuera del rango estándar de la barra (sin recorte).',
     'inspector.clampTitle': 'Ajuste geométrico automático',
     'inspector.requestedVsApplied': 'Solicitado: {requested} -> Aplicado: {applied}',
     'inspector.materialsReset': 'Restablecer materiales',
@@ -105,7 +124,17 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'export.copyFailed': 'Error al copiar; selecciona el texto manualmente',
     'export.download': 'Descargar .py',
     'export.close': 'Cerrar',
-    'export.guideToggle': 'Guía de plantillas .rft y ejecución en pyRevit',
+    'export.guideToggle': 'Guía detallada de plantillas .rft y ejecución en pyRevit',
+    'export.summaryTitle': 'Resumen de familia lista para Revit 2027',
+    'export.familyType': 'Tipo',
+    'export.step1Title': '1. Descarga o copia el .py',
+    'export.step1Body': 'Guarda el archivo o cópialo al portapapeles.',
+    'export.step2Title': '2. Abre una .rft métrica',
+    'export.step2Body': 'Usa una plantilla métrica no hospedada en Revit 2027.',
+    'export.step3Title': '3. Ejecuta en pyRevit',
+    'export.step3Body': 'Corre el script con motor IronPython 2.7 (#! python2).',
+    'export.codeToggle': 'Ver código fuente Python (.py)',
+    'export.generatingFormat': 'Generando archivo...',
     'export.errorTitle': 'Error de validación geométrica',
     'export.bytes': 'Tamaño',
     'export.primitivesCount': 'Sólidos',
@@ -144,6 +173,8 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'topbar.importJson': 'Import JSON',
     'topbar.exportJson': 'Save JSON',
     'topbar.export': 'Export .py',
+    'topbar.actionsMenu': 'File',
+    'topbar.toggleInspector': 'Show or hide inspector panel',
     'presets.invalidJson': 'The selected file does not contain valid JSON.',
     'presets.invalidSchema': 'The JSON file is not a valid preset (expected schemaVersion: 1).',
     'presets.importedNotice': 'Preset loaded successfully.',
@@ -154,6 +185,9 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'inspector.manualHintTitle': 'Standard sliders & manual input',
     'inspector.manualHintBody':
       'Sliders span standard recommended sizes. For custom dimensions, type the number directly into any field; values are only constrained by physical or logical clearances.',
+    'inspector.customRange': 'Custom',
+    'inspector.customRangeTitle':
+      'Manual dimension outside the standard slider range (not clamped).',
     'inspector.clampTitle': 'Automatic geometry clamp',
     'inspector.requestedVsApplied': 'Requested: {requested} -> Applied: {applied}',
     'inspector.materialsReset': 'Reset materials',
@@ -174,7 +208,17 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'export.copyFailed': 'Copy failed; select text manually',
     'export.download': 'Download .py',
     'export.close': 'Close',
-    'export.guideToggle': '.rft templates and pyRevit execution guide',
+    'export.guideToggle': 'Detailed .rft templates & pyRevit execution guide',
+    'export.summaryTitle': 'Revit 2027 family summary',
+    'export.familyType': 'Type',
+    'export.step1Title': '1. Download or copy .py',
+    'export.step1Body': 'Save the script file or copy it to clipboard.',
+    'export.step2Title': '2. Open metric .rft',
+    'export.step2Body': 'Use an unhosted metric family template in Revit 2027.',
+    'export.step3Title': '3. Run via pyRevit',
+    'export.step3Body': 'Execute with the IronPython 2.7 engine (#! python2).',
+    'export.codeToggle': 'View Python source code (.py)',
+    'export.generatingFormat': 'Generating file...',
     'export.errorTitle': 'Geometry validation error',
     'export.bytes': 'Size',
     'export.primitivesCount': 'Solids',

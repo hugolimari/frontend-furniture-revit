@@ -28,6 +28,7 @@ export default function App() {
   const [workspace, setWorkspace] = useState<WorkspacePresetV1>(() => loadWorkspaceState());
   const [viewMode, setViewMode] = useState<CameraViewMode>('iso');
   const [fitTrigger, setFitTrigger] = useState(0);
+  const [isInspectorOpen, setIsInspectorOpen] = useState(true);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [presetBanner, setPresetBanner] = useState<{
     kind: 'ok' | 'error';
@@ -195,14 +196,16 @@ export default function App() {
         onChangeUnitMode={(unitMode) => setWorkspace((prev) => ({ ...prev, unitMode }))}
         language={workspace.language}
         onChangeLanguage={(language) => setWorkspace((prev) => ({ ...prev, language }))}
+        isInspectorOpen={isInspectorOpen}
+        onToggleInspector={() => setIsInspectorOpen((prev) => !prev)}
         onResetTemplate={handleResetTemplate}
         onImportJsonFile={handleImportJsonFile}
         onExportJson={handleExportJson}
         onOpenExport={() => setIsExportOpen(true)}
       />
 
-      <div className="flex flex-1 overflow-hidden">
-        <main className="relative flex-1 overflow-hidden">
+      <div className="relative flex flex-1 overflow-hidden">
+        <main className="relative min-w-0 flex-1 overflow-hidden">
           {presetBanner && (
             <div
               role="status"
@@ -241,21 +244,23 @@ export default function App() {
           </ErrorBoundary>
         </main>
 
-        <InspectorPanel
-          template={activeTemplate}
-          rawParams={rawParams}
-          resolvedParams={resolved}
-          notices={notices}
-          model={model}
-          materialsMap={materialsMap}
-          category={activeCategory}
-          language={workspace.language}
-          unitMode={workspace.unitMode}
-          onChangeParam={handleChangeParam}
-          onChangeMaterialRgb={handleChangeMaterialRgb}
-          onResetMaterials={handleResetMaterials}
-          onChangeCategory={handleChangeCategory}
-        />
+        {isInspectorOpen && (
+          <InspectorPanel
+            template={activeTemplate}
+            rawParams={rawParams}
+            resolvedParams={resolved}
+            notices={notices}
+            model={model}
+            materialsMap={materialsMap}
+            category={activeCategory}
+            language={workspace.language}
+            unitMode={workspace.unitMode}
+            onChangeParam={handleChangeParam}
+            onChangeMaterialRgb={handleChangeMaterialRgb}
+            onResetMaterials={handleResetMaterials}
+            onChangeCategory={handleChangeCategory}
+          />
+        )}
       </div>
 
       <ExportModal

@@ -92,7 +92,7 @@ export function InspectorPanel({
   }, [template.params, resolvedParams, language]);
 
   return (
-    <aside className="flex w-[340px] shrink-0 flex-col border-l border-[#2A2F38] bg-[#141619]">
+    <aside className="absolute bottom-0 right-0 top-0 z-20 flex w-[min(340px,90vw)] shrink-0 flex-col border-l border-[#2A2F38] bg-[#141619] sm:static sm:z-auto sm:w-[320px] lg:w-[340px]">
       <div className="grid grid-cols-3 border-b border-[#2A2F38]">
         {(
           [
@@ -175,6 +175,7 @@ export function InspectorPanel({
                           step={desc.step ?? 0.05}
                           isCount={isCount}
                           unitMode={unitMode}
+                          language={language}
                           onChange={(next) => onChangeParam(desc.id, next)}
                         />
                       );

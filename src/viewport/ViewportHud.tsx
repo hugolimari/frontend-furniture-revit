@@ -1,0 +1,227 @@
+import { Eye, Layers, Ruler, User, X } from 'lucide-react';
+import { Bounds3D, Language, MaterialSpec, SolidPrimitive, UnitMode } from '../core';
+import { translate } from '../i18n/strings';
+import {
+  computeBoundsDimensions,
+  formatBoundsDimension,
+  getPrimitiveDimensionsMm,
+  LodSimulationMode,
+} from './viewportHelpers';
+
+interface ViewportHudProps {
+  activeBounds: Bounds3D;
+  unitMode: UnitMode;
+  language: Language;
+  showBounds: boolean;
+  onToggleBounds: () => void;
+  lodMode: LodSimulationMode;
+  onChangeLodMode: (mode: LodSimulationMode) => void;
+  showWall: boolean;
+  onToggleWall: () => void;
+  showHuman: boolean;
+  onToggleHuman: () => void;
+  selectedPrimitive: SolidPrimitive | null;
+  selectedMaterial: MaterialSpec | null;
+  onClearSelection: () => void;
+  hiddenByLodCount: number;
+}
+
+const LOD_MODES: Array<{ id: LodSimulationMode; key: string }> = [
+  { id: 'all', key: 'viewport.lod.all' },
+  { id: 'plan', key: 'viewport.lod.plan' },
+  { id: 'coarse', key: 'viewport.lod.coarse' },
+];
+
+export function ViewportHud({
+  activeBounds,
+  unitMode,
+  language,
+  showBounds,
+  onToggleBounds,
+  lodMode,
+  onChangeLodMode,
+  showWall,
+  onToggleWall,
+  showHuman,
+  onToggleHuman,
+  selectedPrimitive,
+  selectedMaterial,
+  onClearSelection,
+  hiddenByLodCount,
+}: ViewportHudProps) {
+  const { dx, dy, dz } = computeBoundsDimensions(activeBounds);
+  const selectedDims = selectedPrimitive
+    ? getPrimitiveDimensionsMm(selectedPrimitive)
+    : null;
+
+  return (
+    <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-3">
+      {/* Top row: Live Bounds HUD (left) & Selected Piece HUD (right) */}
+      <div className="flex items-start justify-between gap-2">
+        {showBounds ? (
+          <div
+            data-testid="live-bounds-hud"
+            className="pointer-events-auto flex flex-wrap items-center gap-x-3 gap-y-1 border border-[#2A2F38] bg-[#141619]/90 px-2.5 py-1.5 backdrop-blur-sm"
+          >
+            <span className="text-[10px] font-medium uppercase tracking-wider text-[#9CA3AF]">
+              {translate(language, 'viewport.boundsTitle')}
+            </span>
+            <div className="font-mono-cad flex items-center gap-2.5 text-[11px] text-[#E5E7EB]">
+              <span className="flex items-center gap-1" data-testid="bounds-dim-x">
+                <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#EF4444]" />
+                <span className="text-[#9CA3AF]">X</span>
+                <span>{formatBoundsDimension(dx, unitMode)}</span>
+              </span>
+              <span className="flex items-center gap-1" data-testid="bounds-dim-y">
+                <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#22C55E]" />
+                <span className="text-[#9CA3AF]">Y</span>
+                <span>{formatBoundsDimension(dy, unitMode)}</span>
+              </span>
+              <span className="flex items-center gap-1" data-testid="bounds-dim-z">
+                <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#3B82F6]" />
+                <span className="text-[#9CA3AF]">Z</span>
+                <span>{formatBoundsDimension(dz, unitMode)}</span>
+              </span>
+            </div>
+          </div>
+        ) : (
+          <div />
+        )}
+
+        {selectedPrimitive && selectedDims && (
+          <div
+            data-testid="selected-piece-hud"
+            className="pointer-events-auto min-w-[210px] max-w-[270px] border border-[#2563EB]/60 bg-[#141619]/95 px-3 py-2 text-xs shadow-lg backdrop-blur-sm"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-[#2A2F38] pb-1">
+              <span className="text-[10px] font-medium uppercase tracking-wider text-[#93C5FD]">
+                {translate(language, 'viewport.pieceHudTitle')}
+              </span>
+              <button
+                type="button"
+                aria-label={translate(language, 'viewport.pieceClose')}
+                onClick={onClearSelection}
+                className="text-[#9CA3AF] hover:text-[#E5E7EB]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <dl className="mt-1.5 space-y-1 text-[11px]">
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-[#9CA3AF]">ID</dt>
+                <dd className="font-mono-cad truncate text-[#E5E7EB]">
+                  {selectedPrimitive.id}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-[#9CA3AF]">
+                  {translate(language, 'viewport.pieceMaterial')}
+                </dt>
+                <dd className="font-mono-cad truncate text-[#E5E7EB]">
+                  {selectedPrimitive.materialId}
+                  {selectedMaterial ? ` (${selectedMaterial.label[language]})` : ''}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-[#9CA3AF]">
+                  {translate(language, 'viewport.pieceSizeMm')}
+                </dt>
+                <dd className="font-mono-cad text-[#93C5FD]">
+                  {selectedDims.dxMm} × {selectedDims.dyMm} × {selectedDims.dzMm} mm
+                </dd>
+              </div>
+            </dl>
+          </div>
+        )}
+      </div>
+
+      {/* Bottom row: Discrete architectural tools (left) & shortcuts hint (right) */}
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 border border-[#2A2F38] bg-[#141619]/90 px-2 py-1.5 backdrop-blur-sm">
+          <button
+            type="button"
+            data-testid="toggle-bounds-btn"
+            aria-pressed={showBounds}
+            onClick={onToggleBounds}
+            className={`flex items-center gap-1 border px-2 py-0.5 font-mono-cad text-[11px] transition-colors ${
+              showBounds
+                ? 'border-[#2563EB] bg-[#2563EB]/20 text-[#93C5FD]'
+                : 'border-[#2A2F38] bg-[#0E1013] text-[#9CA3AF] hover:text-[#E5E7EB]'
+            }`}
+          >
+            <Ruler className="h-3 w-3" />
+            <span>{translate(language, 'viewport.toggleBounds')}</span>
+          </button>
+
+          <div className="flex items-center border-l border-[#2A2F38] pl-1.5">
+            <span className="mr-1.5 flex items-center gap-1 text-[10px] uppercase tracking-wider text-[#9CA3AF]">
+              <Layers className="h-3 w-3" />
+              {translate(language, 'viewport.lodLabel')}
+            </span>
+            <div className="flex border border-[#2A2F38] bg-[#0E1013]">
+              {LOD_MODES.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  data-testid={`lod-mode-${m.id}`}
+                  aria-pressed={lodMode === m.id}
+                  onClick={() => onChangeLodMode(m.id)}
+                  className={`px-2 py-0.5 font-mono-cad text-[11px] transition-colors ${
+                    lodMode === m.id
+                      ? 'bg-[#2563EB] text-white'
+                      : 'text-[#9CA3AF] hover:text-[#E5E7EB]'
+                  }`}
+                >
+                  {translate(language, m.key)}
+                </button>
+              ))}
+            </div>
+            {lodMode !== 'all' && (
+              <span
+                data-testid="lod-hidden-count"
+                className="font-mono-cad ml-1.5 text-[10px] text-[#9CA3AF]"
+              >
+                -{hiddenByLodCount}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1 border-l border-[#2A2F38] pl-1.5">
+            <button
+              type="button"
+              data-testid="toggle-scale-wall"
+              aria-pressed={showWall}
+              onClick={onToggleWall}
+              className={`flex items-center gap-1 border px-2 py-0.5 font-mono-cad text-[11px] transition-colors ${
+                showWall
+                  ? 'border-[#2563EB] bg-[#2563EB]/20 text-[#93C5FD]'
+                  : 'border-[#2A2F38] bg-[#0E1013] text-[#9CA3AF] hover:text-[#E5E7EB]'
+              }`}
+            >
+              <Eye className="h-3 w-3" />
+              <span>{translate(language, 'viewport.scaleWall')}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="toggle-scale-human"
+              aria-pressed={showHuman}
+              onClick={onToggleHuman}
+              className={`flex items-center gap-1 border px-2 py-0.5 font-mono-cad text-[11px] transition-colors ${
+                showHuman
+                  ? 'border-[#2563EB] bg-[#2563EB]/20 text-[#93C5FD]'
+                  : 'border-[#2A2F38] bg-[#0E1013] text-[#9CA3AF] hover:text-[#E5E7EB]'
+              }`}
+            >
+              <User className="h-3 w-3" />
+              <span>{translate(language, 'viewport.scaleHuman')}</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="hidden border border-[#2A2F38] bg-[#141619]/75 px-2 py-1 font-mono-cad text-[10px] text-[#9CA3AF] sm:block">
+          {translate(language, 'viewport.shortcutsHint')}
+        </div>
+      </div>
+    </div>
+  );
+}

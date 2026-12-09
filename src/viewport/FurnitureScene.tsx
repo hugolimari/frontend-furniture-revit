@@ -1,9 +1,26 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
-import { Language, MaterialSpec, ModelIR, ParamValue, evalVisibilityParam } from '../core';
+import {
+  Bounds3D,
+  evalVisibilityParam,
+  Language,
+  MaterialSpec,
+  ModelIR,
+  ParamValue,
+  UnitMode,
+} from '../core';
 import { PrimitiveMesh } from './PrimitiveMesh';
 import { CameraViewMode, ViewportControls } from './ViewportControls';
+import {
+  computeBoundsDimensions,
+  computeHumanSilhouetteTransform,
+  computeWallReferenceTransform,
+  formatBoundsDimension,
+  isPrimitiveVisibleInLod,
+  LodSimulationMode,
+} from './viewportHelpers';
+import { ViewportHud } from './ViewportHud';
 import { WebGLErrorBoundary } from './WebGLErrorBoundary';
 
 interface FurnitureSceneProps {
@@ -14,19 +31,26 @@ interface FurnitureSceneProps {
   viewMode: CameraViewMode;
   fitTrigger: number;
   language: Language;
+  unitMode?: UnitMode;
 }
 
-function createFloorLabelTexture(text: string): THREE.CanvasTexture {
+const NOOP_RAYCAST: THREE.Object3D['raycast'] = () => {};
+
+function createFloorLabelTexture(
+  text: string,
+  textColor = '#9CA3AF',
+  borderColor = '#2A2F38'
+): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 96;
   const ctx = canvas.getContext('2d');
   if (ctx) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.strokeStyle = '#2A2F38';
+    ctx.strokeStyle = borderColor;
     ctx.lineWidth = 2;
     ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
-    ctx.fillStyle = '#9CA3AF';
+    ctx.fillStyle = textColor;
     ctx.font = '600 32px "JetBrains Mono", ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -83,13 +107,251 @@ function FloorOrientationMarkers({
 
   return (
     <group>
-      <mesh position={frontPos} rotation={[0, 0, rotZ]}>
+      <mesh position={frontPos} rotation={[0, 0, rotZ]} raycast={NOOP_RAYCAST}>
         <planeGeometry args={[0.72, 0.135]} />
         <meshBasicMaterial map={frontTex} transparent opacity={0.85} depthWrite={false} />
       </mesh>
-      <mesh position={backPos} rotation={[0, 0, rotZ]}>
+      <mesh position={backPos} rotation={[0, 0, rotZ]} raycast={NOOP_RAYCAST}>
         <planeGeometry args={[0.72, 0.135]} />
         <meshBasicMaterial map={backTex} transparent opacity={0.6} depthWrite={false} />
+      </mesh>
+    </group>
+  );
+}
+
+function ActiveBoundsOverlay3D({
+  bounds,
+  unitMode,
+}: {
+  bounds: Bounds3D;
+  unitMode: UnitMode;
+}) {
+  const [minX, maxX, minY, maxY, minZ, maxZ] = bounds;
+  const { dx, dy, dz } = computeBoundsDimensions(bounds);
+
+  const labelX = `X ${formatBoundsDimension(dx, unitMode)}`;
+  const labelY = `Y ${formatBoundsDimension(dy, unitMode)}`;
+  const labelZ = `Z ${formatBoundsDimension(dz, unitMode)}`;
+
+  const texX = useMemo(
+    () => createFloorLabelTexture(labelX, '#FCA5A5', '#EF4444'),
+    [labelX]
+  );
+  const texY = useMemo(
+    () => createFloorLabelTexture(labelY, '#86EFAC', '#22C55E'),
+    [labelY]
+  );
+  const texZ = useMemo(
+    () => createFloorLabelTexture(labelZ, '#93C5FD', '#3B82F6'),
+    [labelZ]
+  );
+
+  useEffect(() => {
+    return () => {
+      texX.dispose();
+      texY.dispose();
+      texZ.dispose();
+    };
+  }, [texX, texY, texZ]);
+
+  if (dx <= 0 || dy <= 0 || dz <= 0) {
+    return null;
+  }
+
+  const cx = (minX + maxX) * 0.5;
+  const cy = (minY + maxY) * 0.5;
+  const cz = (minZ + maxZ) * 0.5;
+  const lineY = minY - 0.1;
+  const lineX = maxX + 0.1;
+
+  return (
+    <group>
+      {/* X dimension line */}
+      <mesh position={[cx, lineY, 0.004]} raycast={NOOP_RAYCAST}>
+        <boxGeometry args={[dx, 0.006, 0.004]} />
+        <meshBasicMaterial color="#EF4444" />
+      </mesh>
+      <mesh position={[minX, lineY, 0.004]} raycast={NOOP_RAYCAST}>
+        <boxGeometry args={[0.006, 0.06, 0.004]} />
+        <meshBasicMaterial color="#EF4444" />
+      </mesh>
+      <mesh position={[maxX, lineY, 0.004]} raycast={NOOP_RAYCAST}>
+        <boxGeometry args={[0.006, 0.06, 0.004]} />
+        <meshBasicMaterial color="#EF4444" />
+      </mesh>
+      <mesh position={[cx, lineY - 0.08, 0.006]} raycast={NOOP_RAYCAST}>
+        <planeGeometry args={[0.42, 0.08]} />
+        <meshBasicMaterial map={texX} transparent opacity={0.92} depthWrite={false} />
+      </mesh>
+
+      {/* Y dimension line */}
+      <mesh position={[lineX, cy, 0.004]} raycast={NOOP_RAYCAST}>
+        <boxGeometry args={[0.006, dy, 0.004]} />
+        <meshBasicMaterial color="#22C55E" />
+      </mesh>
+      <mesh position={[lineX, minY, 0.004]} raycast={NOOP_RAYCAST}>
+        <boxGeometry args={[0.06, 0.006, 0.004]} />
+        <meshBasicMaterial color="#22C55E" />
+      </mesh>
+      <mesh position={[lineX, maxY, 0.004]} raycast={NOOP_RAYCAST}>
+        <boxGeometry args={[0.06, 0.006, 0.004]} />
+        <meshBasicMaterial color="#22C55E" />
+      </mesh>
+      <mesh
+        position={[lineX + 0.08, cy, 0.006]}
+        rotation={[0, 0, Math.PI / 2]}
+        raycast={NOOP_RAYCAST}
+      >
+        <planeGeometry args={[0.42, 0.08]} />
+        <meshBasicMaterial map={texY} transparent opacity={0.92} depthWrite={false} />
+      </mesh>
+
+      {/* Z dimension line */}
+      <mesh position={[lineX, lineY, cz]} raycast={NOOP_RAYCAST}>
+        <boxGeometry args={[0.006, 0.006, dz]} />
+        <meshBasicMaterial color="#3B82F6" />
+      </mesh>
+      <mesh position={[lineX, lineY, minZ]} raycast={NOOP_RAYCAST}>
+        <boxGeometry args={[0.06, 0.006, 0.006]} />
+        <meshBasicMaterial color="#3B82F6" />
+      </mesh>
+      <mesh position={[lineX, lineY, maxZ]} raycast={NOOP_RAYCAST}>
+        <boxGeometry args={[0.06, 0.006, 0.006]} />
+        <meshBasicMaterial color="#3B82F6" />
+      </mesh>
+      <mesh
+        position={[lineX + 0.24, lineY, cz]}
+        rotation={[Math.PI / 2, 0, 0]}
+        raycast={NOOP_RAYCAST}
+      >
+        <planeGeometry args={[0.42, 0.08]} />
+        <meshBasicMaterial
+          map={texZ}
+          transparent
+          opacity={0.92}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+    </group>
+  );
+}
+
+function WallReferenceMesh({
+  bounds,
+  frontSideLabel,
+}: {
+  bounds: Bounds3D;
+  frontSideLabel: '+Y' | '-Y' | '+X' | '-X';
+}) {
+  const { position, size } = useMemo(
+    () => computeWallReferenceTransform(bounds, frontSideLabel),
+    [bounds, frontSideLabel]
+  );
+
+  return (
+    <group>
+      <mesh position={position} raycast={NOOP_RAYCAST}>
+        <boxGeometry args={size} />
+        <meshStandardMaterial
+          color="#475569"
+          transparent
+          opacity={0.22}
+          depthWrite={false}
+          roughness={0.9}
+        />
+      </mesh>
+      <mesh
+        position={[position[0], position[1], 0.003]}
+        raycast={NOOP_RAYCAST}
+      >
+        <boxGeometry args={[size[0], size[1], 0.006]} />
+        <meshBasicMaterial color="#64748B" transparent opacity={0.45} depthWrite={false} />
+      </mesh>
+    </group>
+  );
+}
+
+function HumanScaleSilhouette({
+  bounds,
+  frontSideLabel,
+}: {
+  bounds: Bounds3D;
+  frontSideLabel: '+Y' | '-Y' | '+X' | '-X';
+}) {
+  const { position, rotationZ } = useMemo(
+    () => computeHumanSilhouetteTransform(bounds, frontSideLabel),
+    [bounds, frontSideLabel]
+  );
+
+  const labelTex = useMemo(
+    () => createFloorLabelTexture('1.75 m', '#93C5FD', '#3B82F6'),
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      labelTex.dispose();
+    };
+  }, [labelTex]);
+
+  return (
+    <group position={position} rotation={[0, 0, rotationZ]}>
+      {/* Left & Right legs (z: 0 -> 0.86) */}
+      <mesh position={[-0.08, 0, 0.43]} raycast={NOOP_RAYCAST}>
+        <boxGeometry args={[0.11, 0.13, 0.86]} />
+        <meshStandardMaterial color="#60A5FA" transparent opacity={0.35} depthWrite={false} />
+      </mesh>
+      <mesh position={[0.08, 0, 0.43]} raycast={NOOP_RAYCAST}>
+        <boxGeometry args={[0.11, 0.13, 0.86]} />
+        <meshStandardMaterial color="#60A5FA" transparent opacity={0.35} depthWrite={false} />
+      </mesh>
+      {/* Torso (z: 0.86 -> 1.44) */}
+      <mesh position={[0, 0, 1.15]} raycast={NOOP_RAYCAST}>
+        <boxGeometry args={[0.34, 0.18, 0.58]} />
+        <meshStandardMaterial color="#60A5FA" transparent opacity={0.35} depthWrite={false} />
+      </mesh>
+      {/* Left & Right arms (z: 0.84 -> 1.42) */}
+      <mesh position={[-0.22, 0, 1.13]} raycast={NOOP_RAYCAST}>
+        <boxGeometry args={[0.08, 0.1, 0.58]} />
+        <meshStandardMaterial color="#60A5FA" transparent opacity={0.3} depthWrite={false} />
+      </mesh>
+      <mesh position={[0.22, 0, 1.13]} raycast={NOOP_RAYCAST}>
+        <boxGeometry args={[0.08, 0.1, 0.58]} />
+        <meshStandardMaterial color="#60A5FA" transparent opacity={0.3} depthWrite={false} />
+      </mesh>
+      {/* Neck (z: 1.44 -> 1.52) */}
+      <mesh position={[0, 0, 1.48]} rotation={[Math.PI / 2, 0, 0]} raycast={NOOP_RAYCAST}>
+        <cylinderGeometry args={[0.055, 0.06, 0.08, 16]} />
+        <meshStandardMaterial color="#60A5FA" transparent opacity={0.35} depthWrite={false} />
+      </mesh>
+      {/* Head (center 1.635, radius 0.115 -> top exactly at 1.750 m) */}
+      <mesh position={[0, 0, 1.635]} raycast={NOOP_RAYCAST}>
+        <sphereGeometry args={[0.115, 20, 16]} />
+        <meshStandardMaterial color="#60A5FA" transparent opacity={0.4} depthWrite={false} />
+      </mesh>
+      {/* Height scale bar 1.75 m */}
+      <mesh position={[0.32, 0, 0.875]} raycast={NOOP_RAYCAST}>
+        <boxGeometry args={[0.006, 0.006, 1.75]} />
+        <meshBasicMaterial color="#3B82F6" transparent opacity={0.7} />
+      </mesh>
+      <mesh position={[0.32, 0, 1.75]} raycast={NOOP_RAYCAST}>
+        <boxGeometry args={[0.08, 0.006, 0.006]} />
+        <meshBasicMaterial color="#3B82F6" transparent opacity={0.85} />
+      </mesh>
+      <mesh
+        position={[0.32, 0, 1.84]}
+        rotation={[Math.PI / 2, 0, 0]}
+        raycast={NOOP_RAYCAST}
+      >
+        <planeGeometry args={[0.34, 0.075]} />
+        <meshBasicMaterial
+          map={labelTex}
+          transparent
+          opacity={0.9}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+        />
       </mesh>
     </group>
   );
@@ -98,15 +360,15 @@ function FloorOrientationMarkers({
 function OriginTriad() {
   return (
     <group position={[0, 0, 0.003]}>
-      <mesh position={[0.15, 0, 0]}>
+      <mesh position={[0.15, 0, 0]} raycast={NOOP_RAYCAST}>
         <boxGeometry args={[0.3, 0.008, 0.008]} />
         <meshBasicMaterial color="#EF4444" />
       </mesh>
-      <mesh position={[0, 0.15, 0]}>
+      <mesh position={[0, 0.15, 0]} raycast={NOOP_RAYCAST}>
         <boxGeometry args={[0.008, 0.3, 0.008]} />
         <meshBasicMaterial color="#22C55E" />
       </mesh>
-      <mesh position={[0, 0, 0.15]}>
+      <mesh position={[0, 0, 0.15]} raycast={NOOP_RAYCAST}>
         <boxGeometry args={[0.008, 0.008, 0.3]} />
         <meshBasicMaterial color="#3B82F6" />
       </mesh>
@@ -122,8 +384,14 @@ export function FurnitureScene({
   viewMode,
   fitTrigger,
   language,
+  unitMode = 'm',
 }: FurnitureSceneProps) {
   const [contextLost, setContextLost] = useState(false);
+  const [showBounds, setShowBounds] = useState(true);
+  const [lodMode, setLodMode] = useState<LodSimulationMode>('all');
+  const [showWall, setShowWall] = useState(false);
+  const [showHuman, setShowHuman] = useState(false);
+  const [selectedPrimitiveId, setSelectedPrimitiveId] = useState<string | null>(null);
 
   const materialMap = useMemo(() => {
     const map: Record<string, MaterialSpec> = {};
@@ -132,6 +400,44 @@ export function FurnitureScene({
     }
     return map;
   }, [model.materials]);
+
+  const primitiveVisibility = useMemo(() => {
+    let hiddenByLodCount = 0;
+    const entries = model.primitives.map((prim) => {
+      const paramVisible = evalVisibilityParam(
+        prim.visibilityParamId,
+        resolvedParams,
+        model.derivedParams
+      );
+      const lodVisible = isPrimitiveVisibleInLod(prim.lod, lodMode);
+      if (paramVisible && !lodVisible) {
+        hiddenByLodCount += 1;
+      }
+      return {
+        primitive: prim,
+        visible: paramVisible && lodVisible,
+      };
+    });
+    return { entries, hiddenByLodCount };
+  }, [model.primitives, model.derivedParams, resolvedParams, lodMode]);
+
+  const selectedPrimitive = useMemo(() => {
+    if (!selectedPrimitiveId) return null;
+    const match = primitiveVisibility.entries.find(
+      (item) => item.primitive.id === selectedPrimitiveId && item.visible
+    );
+    return match ? match.primitive : null;
+  }, [primitiveVisibility.entries, selectedPrimitiveId]);
+
+  useEffect(() => {
+    if (selectedPrimitiveId && !selectedPrimitive) {
+      setSelectedPrimitiveId(null);
+    }
+  }, [selectedPrimitiveId, selectedPrimitive]);
+
+  const selectedMaterial = selectedPrimitive
+    ? materialMap[selectedPrimitive.materialId] ?? null
+    : null;
 
   const gridCenter = useMemo(() => {
     const [minX, maxX, minY, maxY] = model.fullBounds;
@@ -168,6 +474,7 @@ export function FurnitureScene({
         <Canvas
           shadows
           dpr={[1, 2]}
+          onPointerMissed={() => setSelectedPrimitiveId(null)}
           onCreated={({ gl }) => {
             const dom = gl.domElement;
             dom.addEventListener(
@@ -198,19 +505,27 @@ export function FurnitureScene({
               frontSideLabel={frontSideLabel}
               language={language}
             />
-            {model.primitives.map((prim) => {
-              const mat = materialMap[prim.materialId] ?? model.materials[0];
-              const isVisible = evalVisibilityParam(
-                prim.visibilityParamId,
-                resolvedParams,
-                model.derivedParams
-              );
+            {showBounds && (
+              <ActiveBoundsOverlay3D bounds={model.activeBounds} unitMode={unitMode} />
+            )}
+            {showWall && (
+              <WallReferenceMesh bounds={model.fullBounds} frontSideLabel={frontSideLabel} />
+            )}
+            {showHuman && (
+              <HumanScaleSilhouette bounds={model.fullBounds} frontSideLabel={frontSideLabel} />
+            )}
+            {primitiveVisibility.entries.map(({ primitive, visible }) => {
+              const mat = materialMap[primitive.materialId] ?? model.materials[0];
               return (
                 <PrimitiveMesh
-                  key={prim.id}
-                  primitive={prim}
+                  key={primitive.id}
+                  primitive={primitive}
                   material={mat}
-                  visible={isVisible}
+                  visible={visible}
+                  isSelected={selectedPrimitive?.id === primitive.id}
+                  onSelect={(id) =>
+                    setSelectedPrimitiveId((prev) => (prev === id ? null : id))
+                  }
                 />
               );
             })}
@@ -225,6 +540,24 @@ export function FurnitureScene({
             fitTrigger={fitTrigger}
           />
         </Canvas>
+
+        <ViewportHud
+          activeBounds={model.activeBounds}
+          unitMode={unitMode}
+          language={language}
+          showBounds={showBounds}
+          onToggleBounds={() => setShowBounds((prev) => !prev)}
+          lodMode={lodMode}
+          onChangeLodMode={setLodMode}
+          showWall={showWall}
+          onToggleWall={() => setShowWall((prev) => !prev)}
+          showHuman={showHuman}
+          onToggleHuman={() => setShowHuman((prev) => !prev)}
+          selectedPrimitive={selectedPrimitive}
+          selectedMaterial={selectedMaterial}
+          onClearSelection={() => setSelectedPrimitiveId(null)}
+          hiddenByLodCount={primitiveVisibility.hiddenByLodCount}
+        />
       </div>
     </WebGLErrorBoundary>
   );

@@ -13,7 +13,7 @@
 | :--- | :--- | :--- | :--- |
 | **Parte 1** | UI Responsive (`TopBar` / `InspectorPanel`), `ExportModal` amigable para arquitectos, lazy-load de exportadores 3D y badge de override manual | Ninguna | `[x] Completada` |
 | **Parte 2** | Metadatos BIM editables (`Type Name`, `Description`, `Type Comments`) y Presets de estudio en 1 clic | Ninguna | `[x] Completada` |
-| **Parte 3** | Visor 3D/Planta arquitectónico: cotas en vivo, vista lateral, atajos, simulación LOD, referencia humana/muro y selección de pieza por clic | Ninguna | `[ ] Pendiente` |
+| **Parte 3** | Visor 3D/Planta arquitectónico: cotas en vivo, vista lateral, atajos, simulación LOD, referencia humana/muro y selección de pieza por clic | Ninguna | `[x] Completada` |
 | **Parte 4** | Biblioteca rápida de acabados arquitectónicos (brillo/rugosidad) y despiece CSV agrupado por rol/cantidad | Ninguna | `[ ] Pendiente` |
 | **Parte 5** | Revit 2027 avanzado: Subcategorías de familia y líneas simbólicas 2D en planta (Revit + SVG/DXF) | Recomendado probar `.py` actual en Revit 2027 primero | `[ ] Pendiente` |
 | **Parte 6** | Nuevas plantillas (`cocina_modular`, `closet_vestidor`, `recepcion_curva`) — opcionalmente 1 chat por plantilla | Ninguna | `[ ] Pendiente` |

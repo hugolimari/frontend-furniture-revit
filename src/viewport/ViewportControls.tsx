@@ -4,8 +4,9 @@ import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { Bounds3D } from '../core';
+import { CameraViewMode } from './viewportHelpers';
 
-export type CameraViewMode = 'iso' | 'plan' | 'front' | 'back';
+export type { CameraViewMode };
 
 interface ViewportControlsProps {
   templateId: string;
@@ -105,9 +106,15 @@ export function ViewportControls({
         dir = revitDirToThree(usageDirection);
       } else if (viewMode === 'front') {
         dir = frontSideToThreeDir(frontSideLabel);
-      } else {
+      } else if (viewMode === 'back') {
         dir = frontSideToThreeDir(frontSideLabel).multiplyScalar(-1);
         dir.y = Math.abs(dir.y);
+      } else if (viewMode === 'left') {
+        const frontDir = frontSideToThreeDir(frontSideLabel);
+        dir = new THREE.Vector3(-frontDir.z, 0.14, frontDir.x).normalize();
+      } else {
+        const frontDir = frontSideToThreeDir(frontSideLabel);
+        dir = new THREE.Vector3(frontDir.z, 0.14, -frontDir.x).normalize();
       }
       const dist = radius * 2.45;
       cam.position.copy(target).addScaledVector(dir, dist);

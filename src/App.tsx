@@ -26,6 +26,7 @@ import { InspectorPanel } from './ui/InspectorPanel';
 import { TopBar } from './ui/TopBar';
 import { FurnitureScene } from './viewport/FurnitureScene';
 import { CameraViewMode } from './viewport/ViewportControls';
+import { resolveViewportShortcut } from './viewport/viewportHelpers';
 
 export default function App() {
   const templates = useMemo(() => listTemplates(), []);
@@ -57,6 +58,21 @@ export default function App() {
     window.addEventListener('beforeunload', handleUnload);
     return () => window.removeEventListener('beforeunload', handleUnload);
   }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const action = resolveViewportShortcut(e, viewMode, isExportOpen);
+      if (!action) return;
+      e.preventDefault();
+      if (action.type === 'view') {
+        setViewMode(action.mode);
+      } else {
+        setFitTrigger((v) => v + 1);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [viewMode, isExportOpen]);
 
   const activeTemplate = useMemo(
     () => getTemplateById(workspace.activeTemplateId) ?? templates[0],
@@ -321,6 +337,7 @@ export default function App() {
               viewMode={viewMode}
               fitTrigger={fitTrigger}
               language={workspace.language}
+              unitMode={workspace.unitMode}
             />
           </ErrorBoundary>
         </main>

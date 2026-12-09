@@ -7,6 +7,9 @@ export type UiMessageKey =
   | 'topbar.view.plan'
   | 'topbar.view.front'
   | 'topbar.view.back'
+  | 'topbar.view.lateral'
+  | 'topbar.view.lateralLeft'
+  | 'topbar.view.lateralRight'
   | 'topbar.view.fit'
   | 'topbar.reset'
   | 'topbar.importJson'
@@ -82,7 +85,20 @@ export type UiMessageKey =
   | 'error.subtitle'
   | 'error.resetTemplate'
   | 'error.resetWorkspace'
-  | 'error.reload';
+  | 'error.reload'
+  | 'viewport.boundsTitle'
+  | 'viewport.toggleBounds'
+  | 'viewport.lodLabel'
+  | 'viewport.lod.all'
+  | 'viewport.lod.plan'
+  | 'viewport.lod.coarse'
+  | 'viewport.scaleWall'
+  | 'viewport.scaleHuman'
+  | 'viewport.pieceHudTitle'
+  | 'viewport.pieceMaterial'
+  | 'viewport.pieceSizeMm'
+  | 'viewport.pieceClose'
+  | 'viewport.shortcutsHint';
 
 const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
   es: {
@@ -92,6 +108,9 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'topbar.view.plan': 'Planta',
     'topbar.view.front': 'Frente',
     'topbar.view.back': 'Posterior',
+    'topbar.view.lateral': 'Lateral',
+    'topbar.view.lateralLeft': 'I',
+    'topbar.view.lateralRight': 'D',
     'topbar.view.fit': 'Encuadrar',
     'topbar.reset': 'Restablecer',
     'topbar.importJson': 'Importar JSON',
@@ -176,6 +195,19 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'error.resetTemplate': 'Restablecer plantilla',
     'error.resetWorkspace': 'Limpiar estado guardado y recargar',
     'error.reload': 'Recargar página',
+    'viewport.boundsTitle': 'Cotas activas',
+    'viewport.toggleBounds': 'Cotas',
+    'viewport.lodLabel': 'LOD',
+    'viewport.lod.all': 'Todos',
+    'viewport.lod.plan': 'Planta',
+    'viewport.lod.coarse': 'Coarse',
+    'viewport.scaleWall': 'Muro',
+    'viewport.scaleHuman': '1.75 m',
+    'viewport.pieceHudTitle': 'Pieza seleccionada',
+    'viewport.pieceMaterial': 'Material',
+    'viewport.pieceSizeMm': 'Dimensiones',
+    'viewport.pieceClose': 'Deseleccionar pieza',
+    'viewport.shortcutsHint': '1–5 Vistas · F Encuadrar',
   },
   en: {
     'app.title': 'MUEBLEGEN // REVIT 2027',
@@ -184,6 +216,9 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'topbar.view.plan': 'Plan',
     'topbar.view.front': 'Front',
     'topbar.view.back': 'Back',
+    'topbar.view.lateral': 'Side',
+    'topbar.view.lateralLeft': 'L',
+    'topbar.view.lateralRight': 'R',
     'topbar.view.fit': 'Fit',
     'topbar.reset': 'Reset',
     'topbar.importJson': 'Import JSON',
@@ -268,6 +303,19 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'error.resetTemplate': 'Reset template',
     'error.resetWorkspace': 'Clear saved workspace & reload',
     'error.reload': 'Reload page',
+    'viewport.boundsTitle': 'Active bounds',
+    'viewport.toggleBounds': 'Dims',
+    'viewport.lodLabel': 'LOD',
+    'viewport.lod.all': 'All',
+    'viewport.lod.plan': 'Plan',
+    'viewport.lod.coarse': 'Coarse',
+    'viewport.scaleWall': 'Wall',
+    'viewport.scaleHuman': '1.75 m',
+    'viewport.pieceHudTitle': 'Selected part',
+    'viewport.pieceMaterial': 'Material',
+    'viewport.pieceSizeMm': 'Dimensions',
+    'viewport.pieceClose': 'Deselect part',
+    'viewport.shortcutsHint': '1–5 Views · F Fit',
   },
 };
 

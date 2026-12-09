@@ -33,11 +33,11 @@ interface TopBarProps {
   onOpenExport: () => void;
 }
 
-const VIEW_KEYS: Array<{ id: CameraViewMode; key: string }> = [
-  { id: 'iso', key: 'topbar.view.iso' },
-  { id: 'plan', key: 'topbar.view.plan' },
-  { id: 'front', key: 'topbar.view.front' },
-  { id: 'back', key: 'topbar.view.back' },
+const VIEW_KEYS: Array<{ id: 'iso' | 'plan' | 'front' | 'back'; key: string; shortcut: string }> = [
+  { id: 'iso', key: 'topbar.view.iso', shortcut: '1' },
+  { id: 'plan', key: 'topbar.view.plan', shortcut: '2' },
+  { id: 'front', key: 'topbar.view.front', shortcut: '3' },
+  { id: 'back', key: 'topbar.view.back', shortcut: '4' },
 ];
 
 export function TopBar({
@@ -117,6 +117,7 @@ export function TopBar({
           <button
             key={v.id}
             type="button"
+            title={`${translate(language, v.key)} (${v.shortcut})`}
             onClick={() => onSelectViewMode(v.id)}
             className={`border px-2 py-1 font-mono-cad text-[11px] transition-colors sm:px-2.5 ${
               viewMode === v.id
@@ -129,8 +130,28 @@ export function TopBar({
         ))}
         <button
           type="button"
+          data-testid="view-lateral-btn"
+          title={`${translate(language, 'topbar.view.lateral')} (5)`}
+          onClick={() => onSelectViewMode(viewMode === 'left' ? 'right' : 'left')}
+          className={`border px-2 py-1 font-mono-cad text-[11px] transition-colors sm:px-2.5 ${
+            viewMode === 'left' || viewMode === 'right'
+              ? 'border-[#2563EB] bg-[#2563EB] text-white'
+              : 'border-[#2A2F38] bg-[#0E1013] text-[#9CA3AF] hover:text-[#E5E7EB]'
+          }`}
+        >
+          {translate(language, 'topbar.view.lateral')}
+          {(viewMode === 'left' || viewMode === 'right') && (
+            <span className="ml-1 opacity-85">
+              {viewMode === 'left'
+                ? translate(language, 'topbar.view.lateralLeft')
+                : translate(language, 'topbar.view.lateralRight')}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
           onClick={onFitView}
-          title={translate(language, 'topbar.view.fit')}
+          title={`${translate(language, 'topbar.view.fit')} (F)`}
           aria-label={translate(language, 'topbar.view.fit')}
           className="ml-0.5 flex items-center gap-1 border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-[11px] text-[#9CA3AF] hover:text-[#E5E7EB] sm:ml-1 sm:px-2.5"
         >

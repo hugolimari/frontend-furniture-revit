@@ -2,12 +2,14 @@ import { useMemo, useState } from 'react';
 import { AlertTriangle, Info, RotateCcw } from 'lucide-react';
 import {
   ClampNotice,
+  IdentityOverride,
   Language,
   MaterialSpec,
   ModelIR,
   ParamDescriptor,
   ParamValue,
   RevitCategoryId,
+  StudioPreset,
   TemplateDefinition,
   UnitMode,
 } from '../core';
@@ -24,12 +26,18 @@ interface InspectorPanelProps {
   model: ModelIR;
   materialsMap: Record<string, MaterialSpec>;
   category: RevitCategoryId;
+  studioPresets: StudioPreset[];
+  autoIdentity: { typeName: string; description: string; typeComments: string };
+  identityOverride?: IdentityOverride;
   language: Language;
   unitMode: UnitMode;
   onChangeParam: (paramId: string, value: ParamValue) => void;
+  onApplyStudioPreset: (preset: StudioPreset) => void;
   onChangeMaterialRgb: (materialId: string, rgb: [number, number, number]) => void;
   onResetMaterials: () => void;
   onChangeCategory: (category: RevitCategoryId) => void;
+  onChangeIdentity: (field: keyof IdentityOverride, value: string | undefined) => void;
+  onResetIdentity: () => void;
 }
 
 const REVIT_CATEGORIES: RevitCategoryId[] = [
@@ -62,6 +70,20 @@ function isParamVisible(desc: ParamDescriptor, resolved: Record<string, ParamVal
   return true;
 }
 
+function isPresetActive(
+  preset: StudioPreset,
+  rawParams: Record<string, ParamValue>,
+  category: RevitCategoryId,
+  defaultCategory: RevitCategoryId
+): boolean {
+  if (preset.category && category !== preset.category) return false;
+  if (!preset.category && category !== defaultCategory) return false;
+  for (const [key, val] of Object.entries(preset.params)) {
+    if (rawParams[key] !== val) return false;
+  }
+  return true;
+}
+
 export function InspectorPanel({
   template,
   rawParams,
@@ -70,14 +92,26 @@ export function InspectorPanel({
   model,
   materialsMap,
   category,
+  studioPresets,
+  autoIdentity,
+  identityOverride,
   language,
   unitMode,
   onChangeParam,
+  onApplyStudioPreset,
   onChangeMaterialRgb,
   onResetMaterials,
   onChangeCategory,
+  onChangeIdentity,
+  onResetIdentity,
 }: InspectorPanelProps) {
   const [activeTab, setActiveTab] = useState<InspectorTab>('parameters');
+  const hasIdentityOverride = Boolean(
+    identityOverride &&
+      (identityOverride.typeName?.trim() ||
+        identityOverride.description?.trim() ||
+        identityOverride.typeComments?.trim())
+  );
 
   const groupedParams = useMemo(() => {
     const groups = new Map<string, ParamDescriptor[]>();
@@ -119,6 +153,47 @@ export function InspectorPanel({
       <div className="flex-1 overflow-y-auto p-3">
         {activeTab === 'parameters' && (
           <div className="space-y-4">
+            {studioPresets.length > 0 && (
+              <section
+                aria-label={translate(language, 'inspector.studioPresetsTitle')}
+                className="border border-[#2A2F38] bg-[#0E1013]/70 p-2.5"
+              >
+                <div className="mb-2 flex items-baseline justify-between gap-2 border-b border-[#2A2F38] pb-1">
+                  <h2 className="font-mono-cad text-[11px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
+                    {translate(language, 'inspector.studioPresetsTitle')}
+                  </h2>
+                  <span className="font-mono-cad text-[10px] text-[#6B7280]">
+                    {translate(language, 'inspector.studioPresetsHint')}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {studioPresets.map((preset) => {
+                    const active = isPresetActive(
+                      preset,
+                      rawParams,
+                      category,
+                      template.defaultCategory
+                    );
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        title={preset.description[language]}
+                        onClick={() => onApplyStudioPreset(preset)}
+                        className={`border px-2 py-1 text-left text-[11px] transition-colors ${
+                          active
+                            ? 'border-[#2563EB] bg-[#2563EB]/20 text-[#DBEAFE]'
+                            : 'border-[#2A2F38] bg-[#141619] text-[#D1D5DB] hover:border-[#2563EB]'
+                        }`}
+                      >
+                        {preset.label[language]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
             <div className="border border-[#2A2F38] bg-[#0E1013]/80 p-2.5 text-[11px] leading-relaxed text-[#9CA3AF]">
               <div className="flex items-center gap-1.5 font-mono-cad font-semibold text-[#D1D5DB]">
                 <Info className="h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
@@ -302,6 +377,120 @@ export function InspectorPanel({
                   </option>
                 ))}
               </select>
+            </div>
+
+            <div className="space-y-2.5 border border-[#2A2F38] bg-[#0E1013]/50 p-2.5">
+              <div className="flex items-center justify-between gap-2 border-b border-[#2A2F38] pb-1.5">
+                <div className="flex items-center gap-1.5">
+                  <h3 className="font-mono-cad text-[11px] font-semibold text-[#9CA3AF]">
+                    {translate(language, 'inspector.identityTitle')}
+                  </h3>
+                  {hasIdentityOverride && (
+                    <span
+                      data-testid="identity-custom-badge"
+                      className="border border-[#2563EB]/60 bg-[#2563EB]/15 px-1 py-0.5 font-mono-cad text-[9px] text-[#93C5FD]"
+                    >
+                      {translate(language, 'inspector.identityCustomBadge')}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={onResetIdentity}
+                  disabled={!hasIdentityOverride}
+                  className="flex items-center gap-1 border border-[#2A2F38] bg-[#0E1013] px-2 py-0.5 text-[10px] text-[#9CA3AF] hover:text-[#E5E7EB] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <RotateCcw className="h-2.5 w-2.5" />
+                  {translate(language, 'inspector.identityReset')}
+                </button>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="bim-type-name"
+                  className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                >
+                  {translate(language, 'inspector.typeNameLabel')}
+                </label>
+                <input
+                  id="bim-type-name"
+                  type="text"
+                  value={
+                    identityOverride?.typeName !== undefined
+                      ? identityOverride.typeName
+                      : autoIdentity.typeName
+                  }
+                  placeholder={autoIdentity.typeName}
+                  onChange={(e) => onChangeIdentity('typeName', e.target.value)}
+                  onBlur={(e) => {
+                    if (
+                      identityOverride?.typeName !== undefined &&
+                      e.target.value.trim() === ''
+                    ) {
+                      onChangeIdentity('typeName', undefined);
+                    }
+                  }}
+                  className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="bim-description"
+                  className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                >
+                  {translate(language, 'inspector.descriptionLabel')}
+                </label>
+                <textarea
+                  id="bim-description"
+                  rows={2}
+                  value={
+                    identityOverride?.description !== undefined
+                      ? identityOverride.description
+                      : autoIdentity.description
+                  }
+                  placeholder={autoIdentity.description}
+                  onChange={(e) => onChangeIdentity('description', e.target.value)}
+                  onBlur={(e) => {
+                    if (
+                      identityOverride?.description !== undefined &&
+                      e.target.value.trim() === ''
+                    ) {
+                      onChangeIdentity('description', undefined);
+                    }
+                  }}
+                  className="mt-1 w-full resize-y border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="bim-type-comments"
+                  className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                >
+                  {translate(language, 'inspector.typeCommentsLabel')}
+                </label>
+                <textarea
+                  id="bim-type-comments"
+                  rows={2}
+                  value={
+                    identityOverride?.typeComments !== undefined
+                      ? identityOverride.typeComments
+                      : autoIdentity.typeComments
+                  }
+                  placeholder={autoIdentity.typeComments}
+                  onChange={(e) => onChangeIdentity('typeComments', e.target.value)}
+                  onBlur={(e) => {
+                    if (
+                      identityOverride?.typeComments !== undefined &&
+                      e.target.value.trim() === ''
+                    ) {
+                      onChangeIdentity('typeComments', undefined);
+                    }
+                  }}
+                  className="mt-1 w-full resize-y border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
+                />
+              </div>
             </div>
 
             <div className="border border-[#2A2F38] bg-[#0E1013]/50 p-2.5">

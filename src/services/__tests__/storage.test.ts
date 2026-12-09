@@ -93,4 +93,48 @@ describe('workspace localStorage persistence', () => {
     };
     expect(saveWorkspaceState(createDefaultWorkspaceState(), throwingStorage)).toBe(false);
   });
+
+  it('maintains backwards compatibility for v1 presets without identityOverrides and sanitizes valid/invalid overrides', () => {
+    const legacy = sanitizeWorkspacePreset({
+      schemaVersion: 1,
+      language: 'es',
+      unitMode: 'm',
+      activeTemplateId: 'estanteria',
+      categoryOverrides: {},
+      paramsByTemplate: {},
+      materialsByTemplate: {},
+    });
+    expect(legacy).not.toBeNull();
+    expect(legacy!.identityOverrides).toEqual({});
+
+    const withOverrides = sanitizeWorkspacePreset({
+      schemaVersion: 1,
+      language: 'en',
+      unitMode: 'mm',
+      activeTemplateId: 'lavamanos',
+      categoryOverrides: {},
+      identityOverrides: {
+        estanteria: {
+          typeName: '  Estante Archivo PB-01  ',
+          description: 'Archivo oficina',
+          typeComments: '   ',
+        },
+        unknown_tpl: {
+          typeName: 'Should be dropped',
+        },
+        lavamanos: {
+          typeName: 123,
+        },
+      },
+      paramsByTemplate: {},
+      materialsByTemplate: {},
+    });
+    expect(withOverrides).not.toBeNull();
+    expect(withOverrides!.identityOverrides).toEqual({
+      estanteria: {
+        typeName: 'Estante Archivo PB-01',
+        description: 'Archivo oficina',
+      },
+    });
+  });
 });

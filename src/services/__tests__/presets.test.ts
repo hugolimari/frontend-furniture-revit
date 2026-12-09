@@ -83,4 +83,44 @@ describe('JSON preset export / import service', () => {
       errorKey: 'presets.invalidSchema',
     });
   });
+
+  it('imports legacy v1 JSON without identityOverrides and round-trips identityOverrides when present', () => {
+    const legacyJson = JSON.stringify({
+      schemaVersion: 1,
+      language: 'es',
+      unitMode: 'm',
+      activeTemplateId: 'estanteria',
+      categoryOverrides: {},
+      paramsByTemplate: {
+        estanteria: { ancho_total: 2.0 },
+      },
+      materialsByTemplate: {},
+    });
+    const legacyParsed = parseImportedPresetJson(legacyJson);
+    expect(legacyParsed.ok).toBe(true);
+    if (legacyParsed.ok) {
+      expect(legacyParsed.preset.identityOverrides).toEqual({});
+      expect(legacyParsed.preset.paramsByTemplate.estanteria.ancho_total).toBe(2.0);
+    }
+
+    const withIdentity = createDefaultWorkspaceState();
+    withIdentity.activeTemplateId = 'estanteria';
+    withIdentity.identityOverrides = {
+      estanteria: {
+        typeName: 'Estante Archivo 2.40m',
+        description: 'Módulo de archivo para oficina técnica',
+        typeComments: 'Lote B-04',
+      },
+    };
+    const exported = exportWorkspacePresetJson(withIdentity);
+    const reimported = parseImportedPresetJson(exported);
+    expect(reimported.ok).toBe(true);
+    if (reimported.ok) {
+      expect(reimported.preset.identityOverrides?.estanteria).toEqual({
+        typeName: 'Estante Archivo 2.40m',
+        description: 'Módulo de archivo para oficina técnica',
+        typeComments: 'Lote B-04',
+      });
+    }
+  });
 });

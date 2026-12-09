@@ -23,12 +23,20 @@ export type UiMessageKey =
   | 'tabs.revit'
   | 'inspector.manualHintTitle'
   | 'inspector.manualHintBody'
+  | 'inspector.studioPresetsTitle'
+  | 'inspector.studioPresetsHint'
   | 'inspector.customRange'
   | 'inspector.customRangeTitle'
   | 'inspector.clampTitle'
   | 'inspector.requestedVsApplied'
   | 'inspector.materialsReset'
   | 'inspector.categoryLabel'
+  | 'inspector.identityTitle'
+  | 'inspector.identityReset'
+  | 'inspector.identityCustomBadge'
+  | 'inspector.typeNameLabel'
+  | 'inspector.descriptionLabel'
+  | 'inspector.typeCommentsLabel'
   | 'inspector.revitNotice'
   | 'inspector.infoParamsTitle'
   | 'inspector.yesNoParamsTitle'
@@ -101,6 +109,8 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'inspector.manualHintTitle': 'Medidas estándar y edición manual',
     'inspector.manualHintBody':
       'Las barras deslizan entre medidas estándar recomendadas. Si deseas otra medida, escribe el número directamente; solo se limitará si rompe una holgura física o lógica.',
+    'inspector.studioPresetsTitle': 'Presets de estudio',
+    'inspector.studioPresetsHint': '1 clic',
     'inspector.customRange': 'Manual',
     'inspector.customRangeTitle':
       'Valor manual fuera del rango estándar de la barra (sin recorte).',
@@ -108,6 +118,12 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'inspector.requestedVsApplied': 'Solicitado: {requested} -> Aplicado: {applied}',
     'inspector.materialsReset': 'Restablecer materiales',
     'inspector.categoryLabel': 'Categoría Revit (BuiltInCategory)',
+    'inspector.identityTitle': 'Identidad de Tipo BIM (Revit)',
+    'inspector.identityReset': 'Restablecer auto',
+    'inspector.identityCustomBadge': 'Editado',
+    'inspector.typeNameLabel': 'Nombre de Tipo (typeName)',
+    'inspector.descriptionLabel': 'Descripción (ALL_MODEL_DESCRIPTION)',
+    'inspector.typeCommentsLabel': 'Comentarios de Tipo (ALL_MODEL_TYPE_COMMENTS)',
     'inspector.revitNotice':
       'La edición dimensional ocurre en la web; Revit 2027 recibe geometría horneada con cotas Info_* bloqueadas por fórmula y controles Yes/No dinámicos.',
     'inspector.infoParamsTitle': 'Parámetros informativos (solo lectura en Tipo)',
@@ -185,6 +201,8 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'inspector.manualHintTitle': 'Standard sliders & manual input',
     'inspector.manualHintBody':
       'Sliders span standard recommended sizes. For custom dimensions, type the number directly into any field; values are only constrained by physical or logical clearances.',
+    'inspector.studioPresetsTitle': 'Studio presets',
+    'inspector.studioPresetsHint': '1-click',
     'inspector.customRange': 'Custom',
     'inspector.customRangeTitle':
       'Manual dimension outside the standard slider range (not clamped).',
@@ -192,6 +210,12 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'inspector.requestedVsApplied': 'Requested: {requested} -> Applied: {applied}',
     'inspector.materialsReset': 'Reset materials',
     'inspector.categoryLabel': 'Revit Category (BuiltInCategory)',
+    'inspector.identityTitle': 'BIM Type Identity (Revit)',
+    'inspector.identityReset': 'Reset auto',
+    'inspector.identityCustomBadge': 'Custom',
+    'inspector.typeNameLabel': 'Type Name (typeName)',
+    'inspector.descriptionLabel': 'Description (ALL_MODEL_DESCRIPTION)',
+    'inspector.typeCommentsLabel': 'Type Comments (ALL_MODEL_TYPE_COMMENTS)',
     'inspector.revitNotice':
       'Dimensional flexing happens in the web designer; Revit 2027 receives baked geometry with formula-locked Info_* metadata and live Yes/No switches.',
     'inspector.infoParamsTitle': 'Informative parameters (read-only in Type Properties)',

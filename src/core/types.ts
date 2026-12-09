@@ -186,14 +186,57 @@ export interface TemplateDefinition {
   ): ModelIR;
 }
 
+export interface IdentityOverride {
+  typeName?: string;
+  description?: string;
+  typeComments?: string;
+}
+
+export interface StudioPreset {
+  id: string;
+  templateId: string;
+  label: Record<Language, string>;
+  description: Record<Language, string>;
+  params: Record<string, ParamValue>;
+  category?: RevitCategoryId;
+  identity?: IdentityOverride;
+}
+
 export interface WorkspacePresetV1 {
   schemaVersion: 1;
   language: Language;
   unitMode: UnitMode;
   activeTemplateId: string;
   categoryOverrides: Partial<Record<string, RevitCategoryId>>;
+  identityOverrides?: Partial<Record<string, IdentityOverride>>;
   paramsByTemplate: Record<string, Record<string, ParamValue>>;
   materialsByTemplate: Record<string, Record<string, [number, number, number]>>;
+}
+
+/**
+ * Applies optional BIM type identity overrides to a compiled ModelIR without mutating the source.
+ */
+export function applyIdentityOverride(
+  model: ModelIR,
+  override?: IdentityOverride
+): ModelIR {
+  if (!override) {
+    return model;
+  }
+  const typeName = override.typeName?.trim();
+  const description = override.description?.trim();
+  const typeComments = override.typeComments?.trim();
+  if (!typeName && !description && !typeComments) {
+    return model;
+  }
+  return {
+    ...model,
+    typeName: typeName || model.typeName,
+    identity: {
+      description: description || model.identity.description,
+      typeComments: typeComments || model.identity.typeComments,
+    },
+  };
 }
 
 /**

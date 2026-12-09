@@ -1,5 +1,6 @@
 import {
   getTemplateById,
+  IdentityOverride,
   listTemplates,
   ParamValue,
   RevitCategoryId,
@@ -51,6 +52,7 @@ export function createDefaultWorkspaceState(): WorkspacePresetV1 {
     unitMode: 'm',
     activeTemplateId: first.id,
     categoryOverrides: {},
+    identityOverrides: {},
     paramsByTemplate,
     materialsByTemplate,
   };
@@ -87,6 +89,33 @@ export function sanitizeWorkspacePreset(raw: unknown): WorkspacePresetV1 | null 
     for (const [tid, cat] of Object.entries(obj.categoryOverrides as Record<string, unknown>)) {
       if (getTemplateById(tid) && typeof cat === 'string' && VALID_CATEGORIES.has(cat as RevitCategoryId)) {
         categoryOverrides[tid] = cat as RevitCategoryId;
+      }
+    }
+  }
+
+  const identityOverrides: Partial<Record<string, IdentityOverride>> = {};
+  if (
+    obj.identityOverrides &&
+    typeof obj.identityOverrides === 'object' &&
+    !Array.isArray(obj.identityOverrides)
+  ) {
+    for (const [tid, entry] of Object.entries(obj.identityOverrides as Record<string, unknown>)) {
+      if (!getTemplateById(tid) || !entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        continue;
+      }
+      const rec = entry as Record<string, unknown>;
+      const cleaned: IdentityOverride = {};
+      if (typeof rec.typeName === 'string' && rec.typeName.trim().length > 0) {
+        cleaned.typeName = rec.typeName.trim();
+      }
+      if (typeof rec.description === 'string' && rec.description.trim().length > 0) {
+        cleaned.description = rec.description.trim();
+      }
+      if (typeof rec.typeComments === 'string' && rec.typeComments.trim().length > 0) {
+        cleaned.typeComments = rec.typeComments.trim();
+      }
+      if (cleaned.typeName || cleaned.description || cleaned.typeComments) {
+        identityOverrides[tid] = cleaned;
       }
     }
   }
@@ -150,6 +179,7 @@ export function sanitizeWorkspacePreset(raw: unknown): WorkspacePresetV1 | null 
     unitMode,
     activeTemplateId,
     categoryOverrides,
+    identityOverrides,
     paramsByTemplate,
     materialsByTemplate,
   };

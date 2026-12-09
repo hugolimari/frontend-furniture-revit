@@ -7,7 +7,7 @@ import { buildMaterialParams, buildPrimitiveGeometry } from '../viewport/primiti
 
 function buildExportSceneGroup(model: ModelIR): { root: THREE.Group; dispose: () => void } {
   const root = new THREE.Group();
-  root.name = model.templateId;
+  root.name = model.typeName || model.templateId;
   // Convert CAD Z-up coordinates cleanly into standard Y-up 3D exchange space
   root.rotation.x = -Math.PI / 2;
 

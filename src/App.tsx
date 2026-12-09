@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import {
+  applyIdentityOverride,
+  getStudioPresetsForTemplate,
   getTemplateById,
+  IdentityOverride,
   listTemplates,
   MaterialSpec,
   ParamValue,
   RevitCategoryId,
+  StudioPreset,
   WorkspacePresetV1,
 } from './core';
 import { translate } from './i18n/strings';
@@ -82,9 +86,21 @@ export default function App() {
     [activeTemplate, rawParams]
   );
 
-  const model = useMemo(
+  const baseModel = useMemo(
     () => activeTemplate.buildModel(resolved, materialsMap, activeCategory),
     [activeTemplate, resolved, materialsMap, activeCategory]
+  );
+
+  const activeIdentityOverride = workspace.identityOverrides?.[activeTemplate.id];
+
+  const model = useMemo(
+    () => applyIdentityOverride(baseModel, activeIdentityOverride),
+    [baseModel, activeIdentityOverride]
+  );
+
+  const studioPresets = useMemo(
+    () => getStudioPresetsForTemplate(activeTemplate.id),
+    [activeTemplate.id]
   );
 
   const handleChangeParam = (paramId: string, value: ParamValue) => {
@@ -134,22 +150,87 @@ export default function App() {
     }));
   };
 
+  const handleChangeIdentity = (field: keyof IdentityOverride, value: string | undefined) => {
+    setWorkspace((prev) => {
+      const nextOverrides = { ...(prev.identityOverrides ?? {}) };
+      const current = { ...(nextOverrides[activeTemplate.id] ?? {}) };
+      if (value === undefined) {
+        delete current[field];
+      } else {
+        current[field] = value;
+      }
+      if (Object.keys(current).length === 0) {
+        delete nextOverrides[activeTemplate.id];
+      } else {
+        nextOverrides[activeTemplate.id] = current;
+      }
+      return {
+        ...prev,
+        identityOverrides: nextOverrides,
+      };
+    });
+  };
+
+  const handleResetIdentity = () => {
+    setWorkspace((prev) => {
+      if (!prev.identityOverrides?.[activeTemplate.id]) return prev;
+      const nextOverrides = { ...prev.identityOverrides };
+      delete nextOverrides[activeTemplate.id];
+      return {
+        ...prev,
+        identityOverrides: nextOverrides,
+      };
+    });
+  };
+
+  const handleApplyStudioPreset = (preset: StudioPreset) => {
+    setWorkspace((prev) => {
+      const nextIdentityOverrides = { ...(prev.identityOverrides ?? {}) };
+      if (preset.identity) {
+        nextIdentityOverrides[activeTemplate.id] = { ...preset.identity };
+      } else {
+        delete nextIdentityOverrides[activeTemplate.id];
+      }
+      return {
+        ...prev,
+        categoryOverrides: {
+          ...prev.categoryOverrides,
+          [activeTemplate.id]: preset.category ?? activeTemplate.defaultCategory,
+        },
+        identityOverrides: nextIdentityOverrides,
+        paramsByTemplate: {
+          ...prev.paramsByTemplate,
+          [activeTemplate.id]: {
+            ...buildDefaultParams(activeTemplate),
+            ...preset.params,
+          },
+        },
+      };
+    });
+    setFitTrigger((v) => v + 1);
+  };
+
   const handleResetTemplate = () => {
-    setWorkspace((prev) => ({
-      ...prev,
-      categoryOverrides: {
-        ...prev.categoryOverrides,
-        [activeTemplate.id]: activeTemplate.defaultCategory,
-      },
-      paramsByTemplate: {
-        ...prev.paramsByTemplate,
-        [activeTemplate.id]: buildDefaultParams(activeTemplate),
-      },
-      materialsByTemplate: {
-        ...prev.materialsByTemplate,
-        [activeTemplate.id]: buildDefaultMaterialsMap(activeTemplate),
-      },
-    }));
+    setWorkspace((prev) => {
+      const nextIdentityOverrides = { ...(prev.identityOverrides ?? {}) };
+      delete nextIdentityOverrides[activeTemplate.id];
+      return {
+        ...prev,
+        categoryOverrides: {
+          ...prev.categoryOverrides,
+          [activeTemplate.id]: activeTemplate.defaultCategory,
+        },
+        identityOverrides: nextIdentityOverrides,
+        paramsByTemplate: {
+          ...prev.paramsByTemplate,
+          [activeTemplate.id]: buildDefaultParams(activeTemplate),
+        },
+        materialsByTemplate: {
+          ...prev.materialsByTemplate,
+          [activeTemplate.id]: buildDefaultMaterialsMap(activeTemplate),
+        },
+      };
+    });
     setFitTrigger((v) => v + 1);
   };
 
@@ -209,7 +290,7 @@ export default function App() {
           {presetBanner && (
             <div
               role="status"
-              className={`absolute left-3 top-3 z-20 flex items-center gap-2 border px-3 py-1.5 text-xs ${
+              className={`absolute left-1/2 top-3 z-20 flex -translate-x-1/2 items-center gap-2 border px-3 py-1.5 text-xs ${
                 presetBanner.kind === 'error'
                   ? 'border-[#EF4444]/60 bg-[#141619] text-[#FCA5A5]'
                   : 'border-[#2563EB]/60 bg-[#141619] text-[#E5E7EB]'
@@ -253,12 +334,22 @@ export default function App() {
             model={model}
             materialsMap={materialsMap}
             category={activeCategory}
+            studioPresets={studioPresets}
+            autoIdentity={{
+              typeName: baseModel.typeName,
+              description: baseModel.identity.description,
+              typeComments: baseModel.identity.typeComments,
+            }}
+            identityOverride={activeIdentityOverride}
             language={workspace.language}
             unitMode={workspace.unitMode}
             onChangeParam={handleChangeParam}
+            onApplyStudioPreset={handleApplyStudioPreset}
             onChangeMaterialRgb={handleChangeMaterialRgb}
             onResetMaterials={handleResetMaterials}
             onChangeCategory={handleChangeCategory}
+            onChangeIdentity={handleChangeIdentity}
+            onResetIdentity={handleResetIdentity}
           />
         )}
       </div>

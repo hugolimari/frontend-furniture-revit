@@ -77,15 +77,20 @@ def get_or_create_subcategory(doc, cache, name):
     return subcat
 
 
-def get_or_create_sketch_plane(doc, cache, z_ini_m):
-    z_ft = m_ft(z_ini_m)
-    key = round(z_ft, 6)
+def get_or_create_sketch_plane(doc, cache, offset_m, axis="Z"):
+    offset_ft = m_ft(offset_m)
+    key = (axis, round(offset_ft, 6))
     if key in cache:
-        return cache[key], z_ft
-    plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, XYZ(0.0, 0.0, z_ft))
+        return cache[key], offset_ft
+    if axis == "X":
+        plane = Plane.CreateByNormalAndOrigin(XYZ.BasisX, XYZ(offset_ft, 0.0, 0.0))
+    elif axis == "Y":
+        plane = Plane.CreateByNormalAndOrigin(XYZ.BasisY, XYZ(0.0, offset_ft, 0.0))
+    else:
+        plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, XYZ(0.0, 0.0, offset_ft))
     sp = SketchPlane.Create(doc, plane)
     cache[key] = sp
-    return sp, z_ft
+    return sp, offset_ft
 
 
 def loop_points(points_2d, z_ft):
@@ -103,6 +108,28 @@ def loop_circle(cx, cy, radius, z_ft):
     ca = CurveArray()
     arc1 = Arc.Create(c, r, 0.0, math.pi, XYZ.BasisX, XYZ.BasisY)
     p_mid = XYZ(c.X, c.Y - r, z_ft)
+    arc2 = Arc.Create(arc1.GetEndPoint(1), arc1.GetEndPoint(0), p_mid)
+    ca.Append(arc1)
+    ca.Append(arc2)
+    return ca
+
+
+def loop_circle_axis(p, origin_ft):
+    axis = p.get("axis", "Z")
+    r = m_ft(p["radius"])
+    ca = CurveArray()
+    if axis == "X":
+        cz = p.get("cz", (p["zIni"] + p["zFin"]) * 0.5)
+        c = XYZ(origin_ft, m_ft(p["cy"]), m_ft(cz))
+        arc1 = Arc.Create(c, r, 0.0, math.pi, XYZ.BasisY, XYZ.BasisZ)
+        p_mid = XYZ(origin_ft, c.Y, c.Z - r)
+    elif axis == "Y":
+        cz = p.get("cz", (p["zIni"] + p["zFin"]) * 0.5)
+        c = XYZ(m_ft(p["cx"]), origin_ft, m_ft(cz))
+        arc1 = Arc.Create(c, r, 0.0, math.pi, XYZ.BasisX, XYZ.BasisZ)
+        p_mid = XYZ(c.X, origin_ft, c.Z - r)
+    else:
+        return loop_circle(p["cx"], p["cy"], p["radius"], origin_ft)
     arc2 = Arc.Create(arc1.GetEndPoint(1), arc1.GetEndPoint(0), p_mid)
     ca.Append(arc1)
     ca.Append(arc2)
@@ -208,7 +235,7 @@ def build_profile(p, z_ft):
         caa.Append(loop_points(pts, z_ft))
         return caa
     if kind == "cylinder":
-        caa.Append(loop_circle(p["cx"], p["cy"], p["radius"], z_ft))
+        caa.Append(loop_circle_axis(p, z_ft))
         return caa
     if kind == "polygon":
         caa.Append(loop_points(p["outer"], z_ft))
@@ -349,9 +376,20 @@ def main():
             current_prim_kind = prim["kind"]
             current_z_range = "%.4f..%.4f" % (prim["zIni"], prim["zFin"])
 
-            sp, z_ini_ft = get_or_create_sketch_plane(doc, sp_cache, float(prim["zIni"]))
-            depth_ft = m_ft(float(prim["zFin"])) - z_ini_ft
-            caa = build_profile(prim, z_ini_ft)
+            axis = prim.get("axis", "Z") if prim["kind"] == "cylinder" else "Z"
+            if axis == "X":
+                ini_m = float(prim.get("xIni", prim["cx"] - 0.1))
+                fin_m = float(prim.get("xFin", prim["cx"] + 0.1))
+            elif axis == "Y":
+                ini_m = float(prim.get("yIni", prim["cy"] - 0.1))
+                fin_m = float(prim.get("yFin", prim["cy"] + 0.1))
+            else:
+                ini_m = float(prim["zIni"])
+                fin_m = float(prim["zFin"])
+
+            sp, ini_ft = get_or_create_sketch_plane(doc, sp_cache, ini_m, axis)
+            depth_ft = m_ft(fin_m) - ini_ft
+            caa = build_profile(prim, ini_ft)
             ext = doc.FamilyCreate.NewExtrusion(True, caa, sp, depth_ft)
 
             p_mat = ext.get_Parameter(BuiltInParameter.MATERIAL_ID_PARAM)

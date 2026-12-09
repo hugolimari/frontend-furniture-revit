@@ -98,6 +98,31 @@ export function buildPrimitiveGeometry(primitive: SolidPrimitive): BuiltPrimitiv
   }
 
   if (primitive.kind === 'cylinder') {
+    const axis = primitive.axis ?? 'Z';
+    if (axis === 'X') {
+      const x1 = primitive.xIni ?? primitive.cx - 0.1;
+      const x2 = primitive.xFin ?? primitive.cx + 0.1;
+      const cz = primitive.cz ?? (primitive.zIni + primitive.zFin) * 0.5;
+      const len = Math.max(0.003, x2 - x1);
+      const geom = new THREE.CylinderGeometry(primitive.radius, primitive.radius, len, 32);
+      return {
+        geometry: geom,
+        position: [(x1 + x2) * 0.5, primitive.cy, cz],
+        rotation: [0, 0, Math.PI / 2],
+      };
+    }
+    if (axis === 'Y') {
+      const y1 = primitive.yIni ?? primitive.cy - 0.1;
+      const y2 = primitive.yFin ?? primitive.cy + 0.1;
+      const cz = primitive.cz ?? (primitive.zIni + primitive.zFin) * 0.5;
+      const len = Math.max(0.003, y2 - y1);
+      const geom = new THREE.CylinderGeometry(primitive.radius, primitive.radius, len, 32);
+      return {
+        geometry: geom,
+        position: [primitive.cx, (y1 + y2) * 0.5, cz],
+        rotation: [0, 0, 0],
+      };
+    }
     const geom = new THREE.CylinderGeometry(primitive.radius, primitive.radius, depth, 32);
     return {
       geometry: geom,

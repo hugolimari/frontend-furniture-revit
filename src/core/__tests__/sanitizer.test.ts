@@ -303,4 +303,47 @@ describe('sanitizer & geometry invariants', () => {
       )
     ).toThrow(GeometryValidationError);
   });
+
+  it('normalizes and computes tight bounds for horizontal X and Y cylinders', () => {
+    const out = validateModelIR(
+      makeModel({
+        primitives: [
+          {
+            kind: 'cylinder',
+            id: 'rod_x',
+            axis: 'X',
+            cx: 0.5,
+            cy: 0.3,
+            cz: 1.5,
+            xIni: 0.1,
+            xFin: 0.9,
+            radius: 0.015,
+            zIni: 1.485,
+            zFin: 1.515,
+            materialId: 'mat1',
+            lod: LOD_ALL,
+          },
+          {
+            kind: 'cylinder',
+            id: 'rod_y',
+            axis: 'Y',
+            cx: 0.2,
+            cy: 0.4,
+            cz: 0.8,
+            yIni: 0.1,
+            yFin: 0.7,
+            radius: 0.02,
+            zIni: 0.78,
+            zFin: 0.82,
+            materialId: 'mat1',
+            lod: LOD_ALL,
+          },
+        ],
+      })
+    );
+
+    expect(out.primitives[0].zIni).toBe(1.485);
+    expect(out.primitives[0].zFin).toBe(1.515);
+    expect(out.fullBounds).toEqual([0.1, 0.9, 0.1, 0.7, 0.78, 1.515]);
+  });
 });

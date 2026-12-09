@@ -157,7 +157,39 @@ function emitPrimitiveEntities(prim: SolidPrimitive, layer: string): string[] {
   }
 
   if (prim.kind === 'cylinder') {
-    const pts = sampleCirclePoints(prim.cx, prim.cy, prim.radius, 24);
+    const axis = prim.axis ?? 'Z';
+    const segments = 24;
+    if (axis === 'X') {
+      const xIni = prim.xIni ?? prim.cx - 0.1;
+      const xFin = prim.xFin ?? prim.cx + 0.1;
+      const cz = prim.cz ?? (prim.zIni + prim.zFin) * 0.5;
+      const ring = sampleCirclePoints(prim.cy, cz, prim.radius, segments);
+      const out: string[] = [];
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i];
+        const b = ring[(i + 1) % ring.length];
+        out.push(
+          ...dxf3DFace(layer, [xIni, a[0], a[1]], [xIni, b[0], b[1]], [xFin, b[0], b[1]], [xFin, a[0], a[1]])
+        );
+      }
+      return out;
+    }
+    if (axis === 'Y') {
+      const yIni = prim.yIni ?? prim.cy - 0.1;
+      const yFin = prim.yFin ?? prim.cy + 0.1;
+      const cz = prim.cz ?? (prim.zIni + prim.zFin) * 0.5;
+      const ring = sampleCirclePoints(prim.cx, cz, prim.radius, segments);
+      const out: string[] = [];
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i];
+        const b = ring[(i + 1) % ring.length];
+        out.push(
+          ...dxf3DFace(layer, [a[0], yIni, a[1]], [b[0], yIni, b[1]], [b[0], yFin, b[1]], [a[0], yFin, a[1]])
+        );
+      }
+      return out;
+    }
+    const pts = sampleCirclePoints(prim.cx, prim.cy, prim.radius, segments);
     return emitExtrudedLoopFaces(layer, pts, prim.zIni, prim.zFin);
   }
 

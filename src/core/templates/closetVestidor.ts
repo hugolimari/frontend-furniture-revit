@@ -644,10 +644,11 @@ export const closetVestidorTemplate: TemplateDefinition = {
           }
         }
 
-        // Hanging rod + vertical cylindrical support drop-rods (cylinder primitives)
+        // Hanging rod (horizontal X-axis cylinder) + vertical cylindrical support drop-rods
         const rodCy = quantizeMeters(yBodyMax * 0.5);
-        const rodTopZ = quantizeMeters(maleteroZ - 0.055);
-        const rodBotZ = quantizeMeters(rodTopZ - 0.024);
+        const rodRadius = 0.012;
+        const rodCz = quantizeMeters(maleteroZ - 0.065);
+        const rodTopZ = quantizeMeters(rodCz + rodRadius);
         const supOff = Math.min(0.06, bayW * 0.12);
         primitives.push(
           {
@@ -656,7 +657,7 @@ export const closetVestidorTemplate: TemplateDefinition = {
             cx: bayX1 + supOff,
             cy: rodCy,
             radius: 0.008,
-            zIni: rodTopZ,
+            zIni: rodCz,
             zFin: maleteroZ,
             materialId: 'herrajes',
             lod: LOD_NO_PLAN,
@@ -669,7 +670,7 @@ export const closetVestidorTemplate: TemplateDefinition = {
             cx: bayX2 - supOff,
             cy: rodCy,
             radius: 0.008,
-            zIni: rodTopZ,
+            zIni: rodCz,
             zFin: maleteroZ,
             materialId: 'herrajes',
             lod: LOD_NO_PLAN,
@@ -677,13 +678,16 @@ export const closetVestidorTemplate: TemplateDefinition = {
             subcategory: 'Herrajes',
           },
           {
-            kind: 'box',
+            kind: 'cylinder',
             id: `tubo_colgador_c${c}`,
-            x1: bayX1 + 0.004,
-            y1: rodCy - 0.01,
-            x2: bayX2 - 0.004,
-            y2: rodCy + 0.01,
-            zIni: rodBotZ,
+            axis: 'X',
+            cx: (bayX1 + bayX2) * 0.5,
+            cy: rodCy,
+            cz: rodCz,
+            xIni: bayX1 + 0.004,
+            xFin: bayX2 - 0.004,
+            radius: rodRadius,
+            zIni: rodCz - rodRadius,
             zFin: rodTopZ,
             materialId: 'herrajes',
             lod: LOD_NO_PLAN,

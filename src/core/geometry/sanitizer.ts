@@ -261,8 +261,7 @@ function normalizePrimitive(p: SolidPrimitive): SolidPrimitive {
       return { ...p, x1, y1, x2, y2, zIni, zFin, ...(subcategory !== undefined ? { subcategory } : {}) };
     }
     case 'cylinder': {
-      const cx = quantizeMeters(p.cx, p.id);
-      const cy = quantizeMeters(p.cy, p.id);
+      const axis = p.axis ?? 'Z';
       const radius = quantizeMeters(p.radius, p.id);
       if (radius < MIN_CURVE_METERS) {
         throw new GeometryValidationError(
@@ -271,6 +270,62 @@ function normalizePrimitive(p: SolidPrimitive): SolidPrimitive {
           `Cylinder "${p.id}" radius ${radius}m is below ${MIN_CURVE_METERS}m`
         );
       }
+      if (axis === 'X') {
+        const xIni = quantizeMeters(p.xIni ?? p.cx - 0.1, p.id);
+        const xFin = quantizeMeters(p.xFin ?? p.cx + 0.1, p.id);
+        if (xFin - xIni < MIN_CURVE_METERS) {
+          throw new GeometryValidationError(
+            p.id,
+            'SHORT_HEIGHT',
+            `Horizontal X cylinder length ${(xFin - xIni).toFixed(4)}m on "${p.id}" is below ${MIN_CURVE_METERS}m`
+          );
+        }
+        const cz = quantizeMeters(p.cz ?? (zIni + zFin) * 0.5, p.id);
+        const cy = quantizeMeters(p.cy, p.id);
+        const cx = quantizeMeters((xIni + xFin) * 0.5, p.id);
+        return {
+          ...p,
+          axis: 'X',
+          cx,
+          cy,
+          cz,
+          xIni,
+          xFin,
+          radius,
+          zIni: quantizeMeters(cz - radius, p.id),
+          zFin: quantizeMeters(cz + radius, p.id),
+          ...(subcategory !== undefined ? { subcategory } : {}),
+        };
+      }
+      if (axis === 'Y') {
+        const yIni = quantizeMeters(p.yIni ?? p.cy - 0.1, p.id);
+        const yFin = quantizeMeters(p.yFin ?? p.cy + 0.1, p.id);
+        if (yFin - yIni < MIN_CURVE_METERS) {
+          throw new GeometryValidationError(
+            p.id,
+            'SHORT_HEIGHT',
+            `Horizontal Y cylinder length ${(yFin - yIni).toFixed(4)}m on "${p.id}" is below ${MIN_CURVE_METERS}m`
+          );
+        }
+        const cz = quantizeMeters(p.cz ?? (zIni + zFin) * 0.5, p.id);
+        const cx = quantizeMeters(p.cx, p.id);
+        const cy = quantizeMeters((yIni + yFin) * 0.5, p.id);
+        return {
+          ...p,
+          axis: 'Y',
+          cx,
+          cy,
+          cz,
+          yIni,
+          yFin,
+          radius,
+          zIni: quantizeMeters(cz - radius, p.id),
+          zFin: quantizeMeters(cz + radius, p.id),
+          ...(subcategory !== undefined ? { subcategory } : {}),
+        };
+      }
+      const cx = quantizeMeters(p.cx, p.id);
+      const cy = quantizeMeters(p.cy, p.id);
       return { ...p, cx, cy, radius, zIni, zFin, ...(subcategory !== undefined ? { subcategory } : {}) };
     }
     case 'polygon': {
@@ -358,7 +413,20 @@ export function computePrimitiveBounds(p: SolidPrimitive): Bounds3D {
   switch (p.kind) {
     case 'box':
       return [p.x1, p.x2, p.y1, p.y2, p.zIni, p.zFin];
-    case 'cylinder':
+    case 'cylinder': {
+      const axis = p.axis ?? 'Z';
+      if (axis === 'X') {
+        const x1 = p.xIni ?? p.cx - 0.1;
+        const x2 = p.xFin ?? p.cx + 0.1;
+        const cz = p.cz ?? (p.zIni + p.zFin) * 0.5;
+        return [x1, x2, p.cy - p.radius, p.cy + p.radius, cz - p.radius, cz + p.radius];
+      }
+      if (axis === 'Y') {
+        const y1 = p.yIni ?? p.cy - 0.1;
+        const y2 = p.yFin ?? p.cy + 0.1;
+        const cz = p.cz ?? (p.zIni + p.zFin) * 0.5;
+        return [p.cx - p.radius, p.cx + p.radius, y1, y2, cz - p.radius, cz + p.radius];
+      }
       return [
         p.cx - p.radius,
         p.cx + p.radius,
@@ -367,6 +435,7 @@ export function computePrimitiveBounds(p: SolidPrimitive): Bounds3D {
         p.zIni,
         p.zFin,
       ];
+    }
     case 'polygon': {
       let minX = Infinity;
       let maxX = -Infinity;

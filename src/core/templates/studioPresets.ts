@@ -444,6 +444,440 @@ export const STUDIO_PRESETS: StudioPreset[] = [
       Mostrar_Pase_Cables: true,
     },
   },
+
+  // Mesa Reuniones
+  {
+    id: 'mesa_sala_juntas_280',
+    templateId: 'mesa_reuniones',
+    label: {
+      es: 'Sala de Juntas 8 Personas 2.8m',
+      en: '8-Person Meeting Table 2.8m',
+    },
+    description: {
+      es: 'Mesa rectangular de 2.8m con 2 pedestales, faldón central y 2 cajas pasacables.',
+      en: '2.8m rectangular boardroom table with 2 pedestals, central spine, and 2 power boxes.',
+    },
+    params: {
+      forma_cubierta: 'rectangular',
+      largo_total: 2.8,
+      ancho_total: 1.2,
+      altura_total: 0.75,
+      espesor_cubierta: 0.035,
+      num_pedestales: 2,
+      num_pases_cables: 2,
+      Mostrar_Faldon: true,
+      Mostrar_Pase_Cables: true,
+    },
+  },
+  {
+    id: 'mesa_consejo_capsula_420',
+    templateId: 'mesa_reuniones',
+    label: {
+      es: 'Mesa Consejo Cápsula 4.2m',
+      en: 'Capsule Boardroom 4.2m',
+    },
+    description: {
+      es: 'Mesa ejecutiva ovalada de 4.2m con 3 pedestales y 3 cajas de conectividad.',
+      en: '4.2m capsule executive table with 3 pedestals and 3 power/data boxes.',
+    },
+    params: {
+      forma_cubierta: 'capsula',
+      largo_total: 4.2,
+      ancho_total: 1.4,
+      altura_total: 0.75,
+      espesor_cubierta: 0.04,
+      num_pedestales: 3,
+      num_pases_cables: 3,
+      Mostrar_Faldon: true,
+      Mostrar_Pase_Cables: true,
+    },
+  },
+  {
+    id: 'mesa_trabajo_compacta_180',
+    templateId: 'mesa_reuniones',
+    label: {
+      es: 'Mesa Colaborativa 1.8m',
+      en: 'Collaborative Table 1.8m',
+    },
+    description: {
+      es: 'Mesa compacta para 4–6 personas sin faldón central ni pasacables.',
+      en: 'Compact 4–6 person meeting table without modesty beam or grommets.',
+    },
+    params: {
+      forma_cubierta: 'rectangular',
+      largo_total: 1.8,
+      ancho_total: 1.0,
+      altura_total: 0.74,
+      espesor_cubierta: 0.03,
+      num_pedestales: 2,
+      num_pases_cables: 1,
+      Mostrar_Faldon: false,
+      Mostrar_Pase_Cables: false,
+    },
+  },
+
+  // Banca Jardinera
+  {
+    id: 'banca_plaza_240',
+    templateId: 'banca_jardinera',
+    label: {
+      es: 'Banca Plaza con Jardinera 2.4m',
+      en: 'Plaza Bench with Planter 2.4m',
+    },
+    description: {
+      es: 'Banca exterior de 2.4m con 6 listones, respaldo completo y jardinera derecha.',
+      en: '2.4m outdoor bench with 6 timber slats, backrest, and integrated right planter.',
+    },
+    params: {
+      largo_total: 2.4,
+      profundidad_total: 0.65,
+      altura_asiento: 0.45,
+      ancho_jardinera: 0.7,
+      cantidad_listones: 6,
+      Mostrar_Respaldo: true,
+      Mostrar_Jardinera: true,
+    },
+  },
+  {
+    id: 'banca_lobby_sin_respaldo_300',
+    templateId: 'banca_jardinera',
+    label: {
+      es: 'Banca Lobby Sin Respaldo 3.0m',
+      en: 'Backless Lobby Bench 3.0m',
+    },
+    description: {
+      es: 'Banca amplia de 3.0m de doble acceso sin respaldo con jardinera ornamental.',
+      en: 'Wide 3.0m backless lobby bench with ornamental planter module.',
+    },
+    params: {
+      largo_total: 3.0,
+      profundidad_total: 0.75,
+      altura_asiento: 0.45,
+      ancho_jardinera: 0.85,
+      cantidad_listones: 8,
+      Mostrar_Respaldo: false,
+      Mostrar_Jardinera: true,
+    },
+  },
+
+  // Estación de Trabajo
+  {
+    id: 'estacion_isla_4_puestos',
+    templateId: 'estacion_trabajo',
+    label: {
+      es: 'Isla Operativa 4 Puestos',
+      en: '4-Seat Back-to-Back Pod',
+    },
+    description: {
+      es: 'Isla doble de 2x2 puestos (2.8 x 1.5m) con mampara acústica y cajoneras.',
+      en: '2x2 back-to-back workstation island (2.8 x 1.5m) with acoustic divider and pedestals.',
+    },
+    params: {
+      modo: 'doble',
+      num_puestos: 2,
+      ancho_puesto: 1.4,
+      profundidad_puesto: 0.75,
+      altura_cubierta: 0.75,
+      altura_mampara: 0.4,
+      Mostrar_Mampara: true,
+      Mostrar_Cajonera: true,
+      Abrir_Cajon: false,
+    },
+  },
+  {
+    id: 'estacion_lineal_3_puestos',
+    templateId: 'estacion_trabajo',
+    label: {
+      es: 'Bench Lineal 3 Puestos',
+      en: '3-Desk Linear Bench',
+    },
+    description: {
+      es: 'Fila simple de 3 puestos contra muro con mampara baja y cajones cerrados.',
+      en: 'Single-row 3-desk bench with low privacy screen and under-desk pedestals.',
+    },
+    params: {
+      modo: 'simple',
+      num_puestos: 3,
+      ancho_puesto: 1.35,
+      profundidad_puesto: 0.7,
+      altura_cubierta: 0.75,
+      altura_mampara: 0.35,
+      Mostrar_Mampara: true,
+      Mostrar_Cajonera: true,
+      Abrir_Cajon: false,
+    },
+  },
+  {
+    id: 'estacion_individual_abierta',
+    templateId: 'estacion_trabajo',
+    label: {
+      es: 'Escritorio Individual 1.5m',
+      en: 'Single Executive Desk 1.5m',
+    },
+    description: {
+      es: 'Puesto individual limpio de 1.5m sin mampara con cajón superior abierto.',
+      en: 'Clean 1.5m individual workstation without screen and open top drawer.',
+    },
+    params: {
+      modo: 'simple',
+      num_puestos: 1,
+      ancho_puesto: 1.5,
+      profundidad_puesto: 0.8,
+      altura_cubierta: 0.75,
+      altura_mampara: 0.4,
+      Mostrar_Mampara: false,
+      Mostrar_Cajonera: true,
+      Abrir_Cajon: true,
+    },
+  },
+
+  // Isla Cocina
+  {
+    id: 'isla_cocina_parrilla_260',
+    templateId: 'isla_cocina',
+    label: {
+      es: 'Isla Parrilla y Barra 2.6m',
+      en: 'Cooktop Island & Bar 2.6m',
+    },
+    description: {
+      es: 'Isla de 2.6m con cascada de cuarzo, parrilla de inducción, reposapiés y taburetes.',
+      en: '2.6m waterfall island with induction cooktop, metal footrest, and bar stools.',
+    },
+    params: {
+      largo_total: 2.6,
+      ancho_total: 1.05,
+      altura_cubierta: 0.92,
+      voladizo_barra: 0.3,
+      equipamiento: 'parrilla',
+      Mostrar_Taburetes: true,
+      Mostrar_Reposapies: true,
+      Mostrar_Zocalo: true,
+    },
+  },
+  {
+    id: 'isla_cocina_tarja_300',
+    templateId: 'isla_cocina',
+    label: {
+      es: 'Isla con Tarja Integrada 3.0m',
+      en: 'Sink Island 3.0m',
+    },
+    description: {
+      es: 'Isla amplia de 3.0m con tarja central, grifería alta y 4 taburetes.',
+      en: 'Wide 3.0m island with integrated sink cutout, tall faucet, and 4 bar stools.',
+    },
+    params: {
+      largo_total: 3.0,
+      ancho_total: 1.15,
+      altura_cubierta: 0.92,
+      voladizo_barra: 0.34,
+      equipamiento: 'tarja',
+      Mostrar_Taburetes: true,
+      Mostrar_Reposapies: true,
+      Mostrar_Zocalo: true,
+    },
+  },
+  {
+    id: 'isla_preparacion_200',
+    templateId: 'isla_cocina',
+    label: {
+      es: 'Isla Preparación Lisa 2.0m',
+      en: 'Clean Prep Island 2.0m',
+    },
+    description: {
+      es: 'Cubierta lisa de trabajo de 2.0m sin taburetes para cocinas compactas.',
+      en: 'Clean 2.0m prep island without stools for compact kitchens.',
+    },
+    params: {
+      largo_total: 2.0,
+      ancho_total: 0.95,
+      altura_cubierta: 0.9,
+      voladizo_barra: 0.25,
+      equipamiento: 'lisa',
+      Mostrar_Taburetes: false,
+      Mostrar_Reposapies: false,
+      Mostrar_Zocalo: true,
+    },
+  },
+
+  // Mueble TV Alistonado
+  {
+    id: 'tv_salon_240',
+    templateId: 'mueble_tv_alistonado',
+    label: {
+      es: 'Centro TV Salón 2.4m',
+      en: 'Living Room Media Wall 2.4m',
+    },
+    description: {
+      es: 'Módulo completo de 2.4m con panel alistonado de 24 listones, repisa y TV.',
+      en: 'Full 2.4m media wall with 24 vertical slats, floating shelf, and TV display.',
+    },
+    params: {
+      ancho_total: 2.4,
+      alto_total: 2.2,
+      profundidad_credenza: 0.42,
+      alto_credenza: 0.48,
+      num_modulos: 4,
+      cantidad_listones: 24,
+      Mostrar_Panel_Alistonado: true,
+      Mostrar_Repisa_Superior: true,
+      Mostrar_Pantalla_TV: true,
+      Mostrar_Zocalo: true,
+    },
+  },
+  {
+    id: 'tv_credenza_baja_180',
+    templateId: 'mueble_tv_alistonado',
+    label: {
+      es: 'Credenza TV Compacta 1.8m',
+      en: 'Compact TV Credenza 1.8m',
+    },
+    description: {
+      es: 'Credenza baja de 1.8m con TV sobre muro liso sin panel alistonado.',
+      en: 'Compact 1.8m low credenza with wall TV and no slatted backing.',
+    },
+    params: {
+      ancho_total: 1.8,
+      alto_total: 1.9,
+      profundidad_credenza: 0.4,
+      alto_credenza: 0.46,
+      num_modulos: 3,
+      cantidad_listones: 18,
+      Mostrar_Panel_Alistonado: false,
+      Mostrar_Repisa_Superior: false,
+      Mostrar_Pantalla_TV: true,
+      Mostrar_Zocalo: true,
+    },
+  },
+
+  // Cama Cabecera
+  {
+    id: 'cama_queen_160',
+    templateId: 'cama_cabecera',
+    label: {
+      es: 'Recámara Queen 1.6m + Burós',
+      en: 'Queen Bed 1.6m + Nightstands',
+    },
+    description: {
+      es: 'Cama Queen de 1.60x2.00m con cabecera extendida, burós y ropa de cama.',
+      en: 'Queen 1.60x2.00m bed with extended headboard, nightstands, and bedding.',
+    },
+    params: {
+      ancho_colchon: 1.6,
+      largo_colchon: 2.0,
+      alto_cabecera: 1.2,
+      ancho_buro: 0.5,
+      Mostrar_Buros: true,
+      Mostrar_Almohadas: true,
+    },
+  },
+  {
+    id: 'cama_king_hotel_200',
+    templateId: 'cama_cabecera',
+    label: {
+      es: 'Suite Hotel King 2.0m',
+      en: 'Hotel King Suite 2.0m',
+    },
+    description: {
+      es: 'Cama King de 2.00x2.10m con cabecera alta de 1.40m y burós amplios.',
+      en: 'King 2.00x2.10m hotel bed with 1.40m tall headboard and wide nightstands.',
+    },
+    params: {
+      ancho_colchon: 2.0,
+      largo_colchon: 2.1,
+      alto_cabecera: 1.4,
+      ancho_buro: 0.6,
+      Mostrar_Buros: true,
+      Mostrar_Almohadas: true,
+    },
+  },
+  {
+    id: 'cama_individual_100',
+    templateId: 'cama_cabecera',
+    label: {
+      es: 'Cama Individual 1.0m Sin Burós',
+      en: 'Twin Bed 1.0m No Nightstands',
+    },
+    description: {
+      es: 'Cama individual compacta de 1.00x1.90m sin burós laterales.',
+      en: 'Compact twin 1.00x1.90m bed without flanking nightstands.',
+    },
+    params: {
+      ancho_colchon: 1.0,
+      largo_colchon: 1.9,
+      alto_cabecera: 1.05,
+      ancho_buro: 0.45,
+      Mostrar_Buros: false,
+      Mostrar_Almohadas: true,
+    },
+  },
+
+  // Booth Restaurante
+  {
+    id: 'booth_restaurante_doble_135',
+    templateId: 'booth_restaurante',
+    label: {
+      es: 'Booth Restaurante 4 Personas',
+      en: '4-Person Diner Booth',
+    },
+    description: {
+      es: 'Cabina doble enfrentada de 1.35x1.85m con mesa central y panel lateral.',
+      en: 'Opposing double booth (1.35x1.85m) with central pedestal table and side wall.',
+    },
+    params: {
+      configuracion: 'doble_cara',
+      ancho_booth: 1.35,
+      profundidad_total: 1.85,
+      alto_respaldo: 1.15,
+      altura_asiento: 0.46,
+      Mostrar_Mesa: true,
+      Mostrar_Panel_Lateral: true,
+      Mostrar_Techo_Acustico: false,
+    },
+  },
+  {
+    id: 'booth_oficina_acustico_160',
+    templateId: 'booth_restaurante',
+    label: {
+      es: 'Cabina Reunión Acústica',
+      en: 'Acoustic Meeting Pod',
+    },
+    description: {
+      es: 'Cabina de oficina de respaldo alto con techo acústico envolvente y mesa.',
+      en: 'High-back office meeting pod with acoustic overhead canopy and table.',
+    },
+    params: {
+      configuracion: 'doble_cara',
+      ancho_booth: 1.6,
+      profundidad_total: 2.0,
+      alto_respaldo: 1.45,
+      altura_asiento: 0.46,
+      Mostrar_Mesa: true,
+      Mostrar_Panel_Lateral: true,
+      Mostrar_Techo_Acustico: true,
+    },
+  },
+  {
+    id: 'booth_banca_muro_180',
+    templateId: 'booth_restaurante',
+    label: {
+      es: 'Banqueta Muro Simple 1.8m',
+      en: 'Single Wall Banquette 1.8m',
+    },
+    description: {
+      es: 'Banqueta corrida de una cara de 1.8m para alinear contra muro de restaurante.',
+      en: 'Single-sided 1.8m upholstered banquette for wall-aligned dining.',
+    },
+    params: {
+      configuracion: 'cara_simple',
+      ancho_booth: 1.8,
+      profundidad_total: 1.85,
+      alto_respaldo: 1.05,
+      altura_asiento: 0.46,
+      Mostrar_Mesa: true,
+      Mostrar_Panel_Lateral: false,
+      Mostrar_Techo_Acustico: false,
+    },
+  },
 ];
 
 export function getStudioPresetsForTemplate(templateId: string): StudioPreset[] {

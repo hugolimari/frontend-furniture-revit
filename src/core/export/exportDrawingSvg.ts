@@ -42,6 +42,25 @@ function renderPlanPrimitive(
   }
 
   if (prim.kind === 'cylinder') {
+    const axis = prim.axis ?? 'Z';
+    if (axis === 'X') {
+      const x1 = prim.xIni ?? prim.cx - 0.1;
+      const x2 = prim.xFin ?? prim.cx + 0.1;
+      const x = mapX(x1);
+      const y = mapY(prim.cy + prim.radius);
+      const w = Math.max(0.5, mapX(x2) - x);
+      const h = Math.max(0.5, mapY(prim.cy - prim.radius) - y);
+      return `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" fill="${fill}" fill-opacity="0.72" stroke="${stroke}" stroke-width="${strokeWidth}" />`;
+    }
+    if (axis === 'Y') {
+      const y1 = prim.yIni ?? prim.cy - 0.1;
+      const y2 = prim.yFin ?? prim.cy + 0.1;
+      const x = mapX(prim.cx - prim.radius);
+      const y = mapY(y2);
+      const w = Math.max(0.5, mapX(prim.cx + prim.radius) - x);
+      const h = Math.max(0.5, mapY(y1) - y);
+      return `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" fill="${fill}" fill-opacity="0.72" stroke="${stroke}" stroke-width="${strokeWidth}" />`;
+    }
     const cx = mapX(prim.cx);
     const cy = mapY(prim.cy);
     const r = Math.max(0.5, Math.abs(mapX(prim.cx + prim.radius) - cx));
@@ -133,8 +152,11 @@ function renderSymbolicPlanLine(
   mapY: (y: number) => number,
   scale: number
 ): string {
-  const stroke = '#2563EB';
-  const common = `stroke="${stroke}" stroke-width="1.2" stroke-dasharray="6 4"`;
+  const isSwing = sym.subcategory === 'Abatimiento_2D';
+  const stroke = isSwing ? '#0284C7' : '#2563EB';
+  const strokeWidth = isSwing ? '0.95' : '1.25';
+  const subAttr = sym.subcategory ? ` data-subcategory="${escapeXml(sym.subcategory)}"` : '';
+  const common = `stroke="${stroke}" stroke-width="${strokeWidth}" stroke-dasharray="6 4"${subAttr}`;
   if (sym.kind === 'line') {
     return `<line x1="${mapX(sym.x1).toFixed(2)}" y1="${mapY(sym.y1).toFixed(2)}" x2="${mapX(sym.x2).toFixed(2)}" y2="${mapY(sym.y2).toFixed(2)}" ${common} />`;
   }

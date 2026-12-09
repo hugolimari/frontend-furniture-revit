@@ -12,11 +12,16 @@ El motor geométrico ya soporta 5 primitivas extruidas en `Z-up` (`box`, `cylind
 
 | ID propuesto | Nombre | Categoría Revit por defecto | Primitivas clave y mecánicas recomendadas |
 | :--- | :--- | :--- | :--- |
-| `cocina_modular` | Cocina / Mesón de Preparación (`Straight / L`) | `OST_Casework` | Reutiliza patrón `modo: 'L' \| 'straight'`, tarja rectangular (`polygon` con hueco) o doble tarja, zócalo sanitario, gavetas y puertas (`Mostrar_Puertas`), grifería `cylinder` + `box`. |
-| `closet_vestidor` | Closet / Vestidor Modular | `OST_Casework` | Módulos verticales (`num_cuerpos`), tubo colgador (`cylinder`), repisas y cajonera con estado abierto/cerrado (`Abrir_Cajones` + `not(...)` derivada), puertas opcionales. |
-| `mesa_reuniones` | Mesa de Juntas / Trabajo | `OST_Furniture` | Cubierta rectangular (`box`) o tipo cápsula (`stadium` sólido), pasacables (`cylinder`), faldón central y patas/pedestales paramétricos acoplados al largo. |
-| `recepcion_curva` | Recepción Curva / Isla de Atención | `OST_Furniture` | Emplea `arc_band` concéntricos en distintos radios/ángulos (`angIni..angFin`) con repisa alta frontal (`altura_atencion`) y cubierta interna (`altura_trabajo`). |
-| `banca_jardinera` | Banca con Jardinera Integrada | `OST_Furniture` | Base sólida (`box`/`polygon`), listones de asiento paramétricos (`cantidad_listones`), respaldo con toggle (`Mostrar_Respaldo`) y módulo jardinera lateral. |
+| `cocina_modular` | Cocina / Mesón de Preparación (`Straight / L`) | `OST_Casework` | **[Implementada]** Reutiliza patrón `modo: 'L' \| 'straight'`, tarja simple/doble (`polygon` con hueco), zócalo sanitario, puertas/cajones y alacena superior. |
+| `closet_vestidor` | Closet / Vestidor Modular | `OST_Casework` | **[Implementada]** Módulos verticales (`num_cuerpos`), tubo colgador cilíndrico horizontal (`axis: 'X'`), repisas y cajonera con estado abierto/cerrado (`not(...)`). |
+| `mesa_reuniones` | Mesa de Juntas / Trabajo | `OST_Furniture` | **[Implementada]** Cubierta rectangular (`box`) o tipo cápsula (`stadium`), pasacables, faldón central y pedestales acoplados al largo. |
+| `recepcion_curva` | Recepción Curva / Isla de Atención | `OST_Furniture` | **[Implementada]** Emplea `arc_band` concéntricos en distintos radios/ángulos (`angIni..angFin`) con repisa alta frontal y cubierta interna. |
+| `banca_jardinera` | Banca con Jardinera Integrada | `OST_Furniture` | **[Implementada]** Base sólida, listones de asiento paramétricos, respaldo con toggle (`Mostrar_Respaldo`) y módulo jardinera lateral. |
+| `estacion_trabajo` | Estación de Trabajo Operativa | `OST_Furniture` | **[Implementada]** Fila simple o isla doble espalda con espalda, mampara acústica, canaleta pasacables (`axis: 'X'`) y cajonera con estado abierto/cerrado. |
+| `isla_cocina` | Isla de Cocina con Barra | `OST_Casework` | **[Implementada]** Cascada de cuarzo, voladizo desayunador, parrilla o tarja (`polygon`), reposapiés (`axis: 'X'`) y taburetes. |
+| `mueble_tv_alistonado` | Mueble TV con Panel Alistonado | `OST_Furniture` | **[Implementada]** Credenza modular, listones verticales paramétricos, repisa flotante y pantalla TV opcional. |
+| `cama_cabecera` | Cama con Cabecera y Burós | `OST_Furniture` | **[Implementada]** Colchón paramétrico, cabecera extendida, almohadas/pie de cama y burós laterales opcionales. |
+| `booth_restaurante` | Booth Acústico / Cabina Restaurante | `OST_Furniture` | **[Implementada]** Cabina simple o doble enfrentada con mesa central, panel lateral y techo acústico opcional. |
 
 ---
 

@@ -231,5 +231,31 @@ describe('Core optional CAD / BOM exporters (CSV, SVG, DXF)', () => {
     });
     expect(exportDrawingSvg(sinkNoCab)).not.toContain('<g id="plan-symbolic">');
     expect(exportCadDxf(sinkNoCab)).not.toContain('0\nLINE\n');
+
+    // 4. Cocina Modular, Closet Vestidor, Recepcion Curva -> SVG subcategory styling & BOM grouping
+    const kitchen = buildModelForTemplate('cocina_modular', {
+      Mostrar_Alacena_Superior: true,
+    });
+    const kitchenSvg = exportDrawingSvg(kitchen);
+    expect(kitchenSvg).toContain('data-subcategory="Abatimiento_2D"');
+    expect(kitchenSvg).toContain('data-subcategory="Proyeccion_2D"');
+
+    const closet = buildModelForTemplate('closet_vestidor', {
+      num_cuerpos: 3,
+      num_cajones: 3,
+      Abrir_Cajonera: false,
+    });
+    const closetRows = parseCsvRows(exportBomCsv(closet)).slice(1);
+    const closedDrawerRow = closetRows.find((r) => r[2] === 'cajon_frente_cerrado');
+    expect(closedDrawerRow).toBeDefined();
+    expect(Number(closedDrawerRow![1])).toBe(9); // 3 bays * 3 drawers grouped together
+    expect(exportDrawingSvg(closet)).toContain('<rect '); // horizontal X cylinder hanging rod in plan
+
+    const reception = buildModelForTemplate('recepcion_curva', {
+      Mostrar_Zocalo: true,
+      Mostrar_Repisa_Atencion: true,
+    });
+    expect(exportDrawingSvg(reception)).toContain('data-subcategory="Proyeccion_2D"');
+    expect(exportCadDxf(reception)).toContain('0\nARC\n8\nMG_SYM_Proyeccion_2D\n6\nDASHED');
   });
 });

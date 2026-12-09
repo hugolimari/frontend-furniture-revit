@@ -59,6 +59,12 @@ export type SolidPrimitive =
       radius: number;
       zIni: number;
       zFin: number;
+      axis?: 'Z' | 'X' | 'Y';
+      xIni?: number;
+      xFin?: number;
+      yIni?: number;
+      yFin?: number;
+      cz?: number;
       materialId: string;
       lod: LodVisibility;
       visibilityParamId?: string;

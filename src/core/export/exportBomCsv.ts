@@ -26,6 +26,8 @@ function normalizePartName(id: string): string {
   return id
     .replace(/_col_\d+(_(izq|der))?$/, '')
     .replace(/_(izq|der)_caja$/, '_caja')
+    .replace(/_c\d+(_(izq|der|\d+))?$/, '')
+    .replace(/_(izq|der|x|y)_\d+$/, '')
     .replace(/_(izq|der|frontal|trasero)$/, '')
     .replace(/_\d+$/, '');
 }

@@ -282,4 +282,19 @@ describe('compileRevit2027 & IronPython 2.7 kernel', () => {
     expect(symVisMatch![0]).not.toContain('IsShownInFrontBack');
     expect(symVisMatch![0]).not.toContain('IsShownInLeftRight');
   });
+
+  it('rejects Revit-forbidden characters in typeName and supports updating existing types/materials', () => {
+    const { resolved } = syntheticDummyTemplate.resolveParams({});
+    const matMap = Object.fromEntries(
+      syntheticDummyTemplate.defaultMaterials.map((m) => [m.id, m])
+    );
+    const ir = syntheticDummyTemplate.buildModel(resolved, matMap);
+
+    expect(() => compileRevit2027({ ...ir, typeName: 'Mesa: VIP {1}' })).toThrow();
+
+    const py = compileRevit2027(ir);
+    expect(py).toContain('fm.RenameCurrentType(desired_type_name)');
+    expect(py).toContain('if m.Name.lower() == name.lower():');
+    expect(py).toContain('if dp.get("op") == "and" and dp.get("sourceRevitNames"):');
+  });
 });

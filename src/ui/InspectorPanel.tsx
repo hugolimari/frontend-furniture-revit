@@ -4,6 +4,7 @@ import {
   ARCHITECTURAL_FINISHES,
   ArchitecturalFinishPreset,
   ClampNotice,
+  hasForbiddenRevitChars,
   IdentityOverride,
   Language,
   MaterialFinishOverride,
@@ -534,6 +535,19 @@ export function InspectorPanel({
                   }}
                   className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
                 />
+                {hasForbiddenRevitChars(
+                  identityOverride?.typeName !== undefined
+                    ? identityOverride.typeName
+                    : autoIdentity.typeName
+                ) && (
+                  <p
+                    role="alert"
+                    data-testid="type-name-invalid-warning"
+                    className="mt-1 text-[10px] text-[#FCD34D]"
+                  >
+                    {translate(language, 'inspector.typeNameInvalidChars')}
+                  </p>
+                )}
               </div>
 
               <div>

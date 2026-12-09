@@ -187,8 +187,9 @@ export interface DerivedParam {
   id: string;
   revitName: string;
   label: Record<Language, string>;
-  op: 'not';
-  sourceParamId: string;
+  op: 'not' | 'and';
+  sourceParamId?: string;
+  sourceParamIds?: string[];
 }
 
 export interface ClampNotice {
@@ -212,8 +213,9 @@ export interface ModelIR {
   derivedParams: Array<{
     id: string;
     revitName: string;
-    op: 'not';
+    op: 'not' | 'and';
     sourceRevitName: string;
+    sourceRevitNames?: string[];
     resolvedValue: boolean;
   }>;
   identity: { description: string; typeComments: string };
@@ -306,7 +308,15 @@ export function applyIdentityOverride(
 export function evalVisibilityParam(
   visibilityParamId: string | undefined,
   resolvedParams: Record<string, ParamValue>,
-  derivedParams: Array<{ id: string; op: 'not'; sourceParamId?: string; sourceRevitName?: string; resolvedValue?: boolean }>
+  derivedParams: Array<{
+    id: string;
+    op: 'not' | 'and';
+    sourceParamId?: string;
+    sourceParamIds?: string[];
+    sourceRevitName?: string;
+    sourceRevitNames?: string[];
+    resolvedValue?: boolean;
+  }>
 ): boolean {
   if (!visibilityParamId) {
     return true;
@@ -315,6 +325,9 @@ export function evalVisibilityParam(
   if (derived) {
     if (typeof derived.resolvedValue === 'boolean') {
       return derived.resolvedValue;
+    }
+    if (derived.op === 'and' && derived.sourceParamIds && derived.sourceParamIds.length > 0) {
+      return derived.sourceParamIds.every((id) => evalVisibilityParam(id, resolvedParams, derivedParams));
     }
     if (derived.sourceParamId !== undefined) {
       return !Boolean(resolvedParams[derived.sourceParamId]);

@@ -1,4 +1,4 @@
-import { validateModelIR } from '../geometry/sanitizer';
+import { GeometryValidationError, hasForbiddenRevitChars, validateModelIR } from '../geometry/sanitizer';
 import { ModelIR } from '../types';
 import { REVIT_2027_KERNEL_BODY, REVIT_2027_KERNEL_PREFIX } from './revitKernelTemplate';
 
@@ -52,9 +52,24 @@ export function utf8ToBase64(input: string): string {
 
 export function compileRevit2027(model: ModelIR, options?: { typeName?: string }): string {
   const validated = validateModelIR(model);
-  const payload: ModelIR = options?.typeName
-    ? { ...validated, typeName: options.typeName }
-    : validated;
+  const rawTypeName = (options?.typeName ?? validated.typeName).trim();
+  if (!rawTypeName || hasForbiddenRevitChars(rawTypeName)) {
+    throw new GeometryValidationError(
+      'typeName',
+      'INVALID_TYPE_NAME',
+      `Invalid Revit typeName "${rawTypeName}": must be non-empty and exclude \\ : { } [ ] | ; < > ? \` ~`
+    );
+  }
+  for (const mat of validated.materials) {
+    if (!mat.revitName.trim() || hasForbiddenRevitChars(mat.revitName)) {
+      throw new GeometryValidationError(
+        mat.id,
+        'INVALID_MATERIAL_NAME',
+        `Invalid Revit material name "${mat.revitName}"`
+      );
+    }
+  }
+  const payload: ModelIR = { ...validated, typeName: rawTypeName };
 
   const jsonStr = JSON.stringify(payload);
   const b64 = utf8ToBase64(jsonStr);

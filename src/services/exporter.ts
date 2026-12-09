@@ -41,7 +41,11 @@ export function downloadBlob(filename: string, blob: Blob): void {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  if (typeof window !== 'undefined') {
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } else {
+    URL.revokeObjectURL(url);
+  }
 }
 
 export function downloadTextFile(filename: string, mimeType: string, content: string): void {

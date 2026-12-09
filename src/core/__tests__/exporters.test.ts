@@ -258,4 +258,37 @@ describe('Core optional CAD / BOM exporters (CSV, SVG, DXF)', () => {
     expect(exportDrawingSvg(reception)).toContain('data-subcategory="Proyeccion_2D"');
     expect(exportCadDxf(reception)).toContain('0\nARC\n8\nMG_SYM_Proyeccion_2D\n6\nDASHED');
   });
+
+  it('neutralizes CSV formula prefixes and computes true volume for curved/holed primitives', () => {
+    const base = buildModelForTemplate(estanteriaTemplate.id);
+    const cylModel: ModelIR = {
+      ...base,
+      materials: [
+        { ...base.materials[0], revitName: '=HYPERLINK("http://evil")' },
+      ],
+      primitives: [
+        {
+          kind: 'cylinder',
+          id: '+tubo_1',
+          cx: 0.5,
+          cy: 0.5,
+          radius: 0.1,
+          zIni: 0,
+          zFin: 1.0,
+          materialId: base.materials[0].id,
+          lod: base.primitives[0].lod,
+        },
+      ],
+    };
+
+    const rows = parseCsvRows(exportBomCsv(cylModel));
+    expect(rows[1][2]).toBe("'+tubo");
+    expect(rows[1][3]).toBe("'=HYPERLINK(\"http://evil\")");
+    // True cylinder volume pi * 0.1^2 * 1.0 = 0.03142 (not 0.2 * 0.2 * 1.0 = 0.04)
+    expect(Number(rows[1][8])).toBeCloseTo(Math.PI * 0.01, 4);
+
+    // Closet horizontal X cylinder emits end caps in DXF
+    const closetDxf = exportCadDxf(buildModelForTemplate('closet_vestidor'));
+    expect(closetDxf).toContain('0\nPOLYLINE\n');
+  });
 });

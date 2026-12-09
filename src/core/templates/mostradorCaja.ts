@@ -589,6 +589,9 @@ export const mostradorCajaTemplate: TemplateDefinition = {
     const posX2 = xTot - espBorde - 0.06;
     const posY1 = yMed + 0.04;
     const posY2 = yTot - espBorde - 0.04;
+    const posSpanY = posY2 - posY1;
+    const printerDepthY = Math.min(0.13, Math.max(0.05, posSpanY * 0.48));
+    const datafonoDepthY = Math.min(0.08, Math.max(0.04, posSpanY * 0.36));
     const posHalfW = Math.min(0.18, Math.max(0.1, (posX2 - posX1) * 0.32));
     const cxPos = posX1 + posHalfW + 0.02;
     const cyPos = (posY1 + posY2) * 0.5;
@@ -673,9 +676,9 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         kind: 'box',
         id: 'pos_impresora',
         x1: posX2 - 0.14,
-        y1: posY1 + 0.01,
+        y1: posY1 + 0.005,
         x2: posX2 - 0.01,
-        y2: posY1 + 0.14,
+        y2: posY1 + 0.005 + printerDepthY,
         zIni: altTrab + 0.03,
         zFin: altTrab + 0.15,
         materialId: 'pos_neg',
@@ -688,9 +691,9 @@ export const mostradorCajaTemplate: TemplateDefinition = {
         kind: 'box',
         id: 'pos_datafono',
         x1: posX2 - 0.11,
-        y1: posY2 - 0.09,
+        y1: posY2 - 0.005 - datafonoDepthY,
         x2: posX2 - 0.02,
-        y2: posY2 - 0.01,
+        y2: posY2 - 0.005,
         zIni: altTrab + 0.03,
         zFin: altTrab + 0.09,
         materialId: 'pos_neg',

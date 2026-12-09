@@ -10,6 +10,7 @@ interface PrimitiveMeshProps {
   visible: boolean;
   isSelected?: boolean;
   onSelect?: (primitiveId: string) => void;
+  onHoverChange?: (primitiveId: string, hovered: boolean) => void;
 }
 
 const NOOP_RAYCAST: THREE.Object3D['raycast'] = () => {};
@@ -20,6 +21,7 @@ export function PrimitiveMesh({
   visible,
   isSelected = false,
   onSelect,
+  onHoverChange,
 }: PrimitiveMeshProps) {
   const [isHovered, setIsHovered] = useState(false);
 
@@ -37,8 +39,9 @@ export function PrimitiveMesh({
   useEffect(() => {
     if (!visible && isHovered) {
       setIsHovered(false);
+      onHoverChange?.(primitive.id, false);
     }
-  }, [visible, isHovered]);
+  }, [visible, isHovered, onHoverChange, primitive.id]);
 
   const matProps = useMemo(() => buildMaterialParams(material), [material]);
 
@@ -52,25 +55,21 @@ export function PrimitiveMesh({
     if (!visible || !onSelect) return;
     e.stopPropagation();
     setIsHovered(true);
-    document.body.style.cursor = 'pointer';
+    onHoverChange?.(primitive.id, true);
   };
 
   const handlePointerOut = () => {
     if (isHovered) {
       setIsHovered(false);
-    }
-    if (document.body.style.cursor === 'pointer') {
-      document.body.style.cursor = 'auto';
+      onHoverChange?.(primitive.id, false);
     }
   };
 
   useEffect(() => {
     return () => {
-      if (isHovered && document.body.style.cursor === 'pointer') {
-        document.body.style.cursor = 'auto';
-      }
+      onHoverChange?.(primitive.id, false);
     };
-  }, [isHovered]);
+  }, [onHoverChange, primitive.id]);
 
   const emissiveColor = isSelected ? '#2563EB' : isHovered ? '#60A5FA' : '#000000';
   const emissiveIntensity = isSelected ? 0.45 : isHovered ? 0.18 : 0;

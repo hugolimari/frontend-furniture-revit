@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -392,6 +392,19 @@ export function FurnitureScene({
   const [showWall, setShowWall] = useState(false);
   const [showHuman, setShowHuman] = useState(false);
   const [selectedPrimitiveId, setSelectedPrimitiveId] = useState<string | null>(null);
+  const [hoveredPrimitiveId, setHoveredPrimitiveId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedPrimitiveId(null);
+    setHoveredPrimitiveId(null);
+  }, [model.templateId]);
+
+  const handleHoverChange = useCallback((primitiveId: string, hovered: boolean) => {
+    setHoveredPrimitiveId((prev) => {
+      if (hovered) return primitiveId;
+      return prev === primitiveId ? null : prev;
+    });
+  }, []);
 
   const materialMap = useMemo(() => {
     const map: Record<string, MaterialSpec> = {};
@@ -470,7 +483,11 @@ export function FurnitureScene({
           : 'WebGL could not be initialized. You can still configure parameters and export the .py script.'
       }
     >
-      <div className="relative h-full w-full bg-[#0E1013]">
+      <div
+        className={`relative h-full w-full bg-[#0E1013] ${
+          hoveredPrimitiveId ? 'cursor-pointer' : ''
+        }`}
+      >
         <Canvas
           shadows
           dpr={[1, 2]}
@@ -526,6 +543,7 @@ export function FurnitureScene({
                   onSelect={(id) =>
                     setSelectedPrimitiveId((prev) => (prev === id ? null : id))
                   }
+                  onHoverChange={handleHoverChange}
                 />
               );
             })}

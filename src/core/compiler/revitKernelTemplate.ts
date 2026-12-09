@@ -48,32 +48,36 @@ def m_ft(metros):
 
 def get_or_create_material(doc, mat_spec):
     name = mat_spec["revitName"]
+    target_id = None
     for m in FilteredElementCollector(doc).OfClass(Material):
-        if m.Name == name:
-            return m.Id
-    mat_id = Material.Create(doc, name)
-    mat = doc.GetElement(mat_id)
+        if m.Name.lower() == name.lower():
+            target_id = m.Id
+            break
+    if target_id is None:
+        target_id = Material.Create(doc, name)
+    mat = doc.GetElement(target_id)
     rgb = mat_spec["rgb"]
     mat.Color = Color(int(rgb[0]), int(rgb[1]), int(rgb[2]))
     mat.Shininess = int(mat_spec.get("shininess", 60))
     mat.Smoothness = int(mat_spec.get("smoothness", 50))
-    return mat_id
+    return target_id
 
 
 def get_or_create_subcategory(doc, cache, name):
     if not name:
         return None
-    if name in cache:
-        return cache[name]
+    cache_key = name.lower()
+    if cache_key in cache:
+        return cache[cache_key]
     parent_cat = doc.OwnerFamily.FamilyCategory
     if parent_cat is None:
         return None
     for existing in parent_cat.SubCategories:
-        if existing.Name == name:
-            cache[name] = existing
+        if existing.Name.lower() == cache_key:
+            cache[cache_key] = existing
             return existing
     subcat = doc.Settings.Categories.NewSubcategory(parent_cat, name)
-    cache[name] = subcat
+    cache[cache_key] = subcat
     return subcat
 
 
@@ -350,8 +354,22 @@ def main():
             mat_map[mspec["id"]] = get_or_create_material(doc, mspec)
 
         fm = doc.FamilyManager
+        desired_type_name = payload.get("typeName") or "Default"
         if fm.CurrentType is None:
-            fm.NewType(payload.get("typeName") or "Default")
+            fm.NewType(desired_type_name)
+        else:
+            existing_type = None
+            for ft in fm.Types:
+                if ft.Name.lower() == desired_type_name.lower():
+                    existing_type = ft
+                    break
+            if existing_type is not None:
+                fm.CurrentType = existing_type
+            else:
+                try:
+                    fm.RenameCurrentType(desired_type_name)
+                except Exception:
+                    fm.NewType(desired_type_name)
 
         for ip in payload.get("infoParams", []):
             p_info = ensure_parameter(fm, ip["revitName"], GroupTypeId.IdentityData, SpecTypeId.Length, False)
@@ -366,7 +384,10 @@ def main():
 
         for dp in payload.get("derivedParams", []):
             p_der = ensure_parameter(fm, dp["revitName"], GroupTypeId.Visibility, SpecTypeId.Boolean.YesNo, True)
-            fm.SetFormula(p_der, "not(%s)" % dp["sourceRevitName"])
+            if dp.get("op") == "and" and dp.get("sourceRevitNames"):
+                fm.SetFormula(p_der, "and(%s)" % ", ".join(dp["sourceRevitNames"]))
+            else:
+                fm.SetFormula(p_der, "not(%s)" % dp["sourceRevitName"])
             fam_vis_params[dp["id"]] = p_der
 
         sp_cache = {}
@@ -455,9 +476,13 @@ def main():
             TaskDialog.Show("MuebleGen", u"Familia generada con éxito (%d sólidos)." % len(payload["primitives"]))
     except Exception as ex:
         t.RollBack()
+        try:
+            err_msg = unicode(ex)
+        except Exception:
+            err_msg = repr(ex)
         TaskDialog.Show(
             "MuebleGen Error",
-            u"Fallo en primitiva '%s' (%s, Z=%s): %s" % (current_prim_id, current_prim_kind, current_z_range, unicode(ex)),
+            u"Fallo en primitiva '%s' (%s, Z=%s): %s" % (current_prim_id, current_prim_kind, current_z_range, err_msg),
         )
         raise
 

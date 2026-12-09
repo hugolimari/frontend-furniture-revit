@@ -122,7 +122,22 @@ export const boothRestauranteTemplate: TemplateDefinition = {
       defaultValue: false,
     },
   ],
-  derivedParams: [],
+  derivedParams: [
+    {
+      id: 'Vis_Sin_Panel_Lateral',
+      revitName: 'Vis_Sin_Panel_Lateral',
+      label: { es: 'Sin panel lateral acústico', en: 'Without acoustic side panel' },
+      op: 'not',
+      sourceParamId: 'Mostrar_Panel_Lateral',
+    },
+    {
+      id: 'Vis_Poste_Techo_Acustico',
+      revitName: 'Vis_Poste_Techo_Acustico',
+      label: { es: 'Visibilidad poste techo acústico', en: 'Acoustic canopy post visibility' },
+      op: 'and',
+      sourceParamIds: ['Vis_Sin_Panel_Lateral', 'Mostrar_Techo_Acustico'],
+    },
+  ],
   defaultMaterials: [
     {
       id: 'tapiz',
@@ -408,24 +423,21 @@ export const boothRestauranteTemplate: TemplateDefinition = {
       }
     );
 
-    if (!showSide && showCanopy) {
-      // Support post when canopy is enabled without full acoustic side panel
-      primitives.push({
-        kind: 'box',
-        id: 'poste_techo_acustico',
-        x1: 0,
-        y1: totalY * 0.5 - 0.03,
-        x2: panelWallT,
-        y2: totalY * 0.5 + 0.03,
-        zIni: altRespaldo,
-        zFin: canopyZ,
-        materialId: 'metal',
-        lod: LOD_NO_PLAN,
-        visibilityParamId: 'Mostrar_Techo_Acustico',
-        partRole: 'trim',
-        subcategory: 'Panel_Acustico',
-      });
-    }
+    primitives.push({
+      kind: 'box',
+      id: 'poste_techo_acustico',
+      x1: 0,
+      y1: totalY * 0.5 - 0.03,
+      x2: panelWallT,
+      y2: totalY * 0.5 + 0.03,
+      zIni: altRespaldo,
+      zFin: canopyZ,
+      materialId: 'metal',
+      lod: LOD_NO_PLAN,
+      visibilityParamId: 'Vis_Poste_Techo_Acustico',
+      partRole: 'trim',
+      subcategory: 'Panel_Acustico',
+    });
 
     symbolicLines.push({
       kind: 'line',
@@ -440,6 +452,24 @@ export const boothRestauranteTemplate: TemplateDefinition = {
     });
 
     const materials = this.defaultMaterials.map((def) => materialsMap[def.id] ?? def);
+
+    const derivedList = [
+      {
+        id: 'Vis_Sin_Panel_Lateral',
+        revitName: 'Vis_Sin_Panel_Lateral',
+        op: 'not' as const,
+        sourceRevitName: 'Mostrar_Panel_Lateral',
+        resolvedValue: !showSide,
+      },
+      {
+        id: 'Vis_Poste_Techo_Acustico',
+        revitName: 'Vis_Poste_Techo_Acustico',
+        op: 'and' as const,
+        sourceRevitName: 'Vis_Sin_Panel_Lateral',
+        sourceRevitNames: ['Vis_Sin_Panel_Lateral', 'Mostrar_Techo_Acustico'],
+        resolvedValue: !showSide && showCanopy,
+      },
+    ];
 
     const model: ModelIR = {
       templateId: this.id,
@@ -476,14 +506,14 @@ export const boothRestauranteTemplate: TemplateDefinition = {
           defaultValue: showCanopy,
         },
       ],
-      derivedParams: [],
+      derivedParams: derivedList,
       identity: {
         description: `Booth acústico ${cfg === 'doble_cara' ? 'doble cara' : 'simple'} ${ancho.toFixed(2)}x${totalY.toFixed(2)}m`,
         typeComments: 'Generado por MuebleGen para Revit 2027 (dimensiones horneadas)',
       },
       fullBounds: computeBounds(primitives),
       activeBounds: computeBounds(primitives, (p) =>
-        evalVisibilityParam(p.visibilityParamId, resolved, [])
+        evalVisibilityParam(p.visibilityParamId, resolved, derivedList)
       ),
     };
 

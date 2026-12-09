@@ -141,7 +141,16 @@ function normalizeLoop2D(loop: Loop2D, primitiveId: string): Loop2D {
   };
 }
 
-const FORBIDDEN_SUBCATEGORY_CHARS = /[\\:{}[\]|;<>?`~]/;
+export const FORBIDDEN_REVIT_NAME_CHARS = /[\\:{}[\]|;<>?`~]/;
+
+export function hasForbiddenRevitChars(name: string): boolean {
+  return FORBIDDEN_REVIT_NAME_CHARS.test(name);
+}
+
+export function sanitizeRevitName(raw: string, fallback = 'MuebleGen'): string {
+  const cleaned = raw.replace(/[\\:{}[\]|;<>?`~\r\n\t]+/g, '_').trim();
+  return cleaned || fallback;
+}
 
 function normalizeSubcategory(
   subcategory: string | undefined,
@@ -151,7 +160,7 @@ function normalizeSubcategory(
     return undefined;
   }
   const trimmed = subcategory.trim();
-  if (!trimmed || FORBIDDEN_SUBCATEGORY_CHARS.test(trimmed)) {
+  if (!trimmed || FORBIDDEN_REVIT_NAME_CHARS.test(trimmed)) {
     throw new GeometryValidationError(
       elementId,
       'INVALID_SUBCATEGORY',
@@ -235,9 +244,10 @@ function normalizeSymbolicLine(s: SymbolicLine2D): SymbolicLine2D {
 
 function normalizePrimitive(p: SolidPrimitive): SolidPrimitive {
   const subcategory = normalizeSubcategory(p.subcategory, p.id);
-  const zIni = quantizeMeters(p.zIni, p.id);
-  const zFin = quantizeMeters(p.zFin, p.id);
-  if (zFin - zIni < MIN_CURVE_METERS) {
+  const isHorizontalCyl = p.kind === 'cylinder' && (p.axis === 'X' || p.axis === 'Y');
+  const zIni = isHorizontalCyl ? 0 : quantizeMeters(p.zIni, p.id);
+  const zFin = isHorizontalCyl ? 0 : quantizeMeters(p.zFin, p.id);
+  if (!isHorizontalCyl && zFin - zIni < MIN_CURVE_METERS) {
     throw new GeometryValidationError(
       p.id,
       'SHORT_HEIGHT',
@@ -280,7 +290,9 @@ function normalizePrimitive(p: SolidPrimitive): SolidPrimitive {
             `Horizontal X cylinder length ${(xFin - xIni).toFixed(4)}m on "${p.id}" is below ${MIN_CURVE_METERS}m`
           );
         }
-        const cz = quantizeMeters(p.cz ?? (zIni + zFin) * 0.5, p.id);
+        const fallbackCz =
+          Number.isFinite(p.zIni) && Number.isFinite(p.zFin) ? (p.zIni + p.zFin) * 0.5 : 0;
+        const cz = quantizeMeters(p.cz ?? fallbackCz, p.id);
         const cy = quantizeMeters(p.cy, p.id);
         const cx = quantizeMeters((xIni + xFin) * 0.5, p.id);
         return {
@@ -307,7 +319,9 @@ function normalizePrimitive(p: SolidPrimitive): SolidPrimitive {
             `Horizontal Y cylinder length ${(yFin - yIni).toFixed(4)}m on "${p.id}" is below ${MIN_CURVE_METERS}m`
           );
         }
-        const cz = quantizeMeters(p.cz ?? (zIni + zFin) * 0.5, p.id);
+        const fallbackCz =
+          Number.isFinite(p.zIni) && Number.isFinite(p.zFin) ? (p.zIni + p.zFin) * 0.5 : 0;
+        const cz = quantizeMeters(p.cz ?? fallbackCz, p.id);
         const cx = quantizeMeters(p.cx, p.id);
         const cy = quantizeMeters((yIni + yFin) * 0.5, p.id);
         return {
@@ -337,7 +351,7 @@ function normalizePrimitive(p: SolidPrimitive): SolidPrimitive {
       const cx = quantizeMeters(p.cx, p.id);
       const cy = quantizeMeters(p.cy, p.id);
       const rMinor = quantizeMeters(p.rMinor, p.id);
-      const halfStraight = quantizeMeters(p.halfStraight, p.id);
+      const rawHalfStraight = quantizeMeters(p.halfStraight, p.id);
       if (rMinor < MIN_CURVE_METERS) {
         throw new GeometryValidationError(
           p.id,
@@ -345,18 +359,7 @@ function normalizePrimitive(p: SolidPrimitive): SolidPrimitive {
           `Stadium "${p.id}" rMinor ${rMinor}m is below ${MIN_CURVE_METERS}m`
         );
       }
-      if (halfStraight > 0 && halfStraight < 0.0015) {
-        return {
-          ...p,
-          cx,
-          cy,
-          rMinor,
-          halfStraight: 0,
-          zIni,
-          zFin,
-          ...(subcategory !== undefined ? { subcategory } : {}),
-        };
-      }
+      const halfStraight = rawHalfStraight < 0.0015 ? 0 : rawHalfStraight;
       let innerHole = p.innerHole;
       if (innerHole) {
         const ir = quantizeMeters(innerHole.rMinor, p.id);
@@ -553,7 +556,14 @@ export function validateModelIR(model: ModelIR): ModelIR {
     usedNames.add(vp.revitName);
   }
   for (const dp of model.derivedParams) {
-    if (!REVIT_NAME_REGEX.test(dp.revitName) || !REVIT_NAME_REGEX.test(dp.sourceRevitName)) {
+    if (!REVIT_NAME_REGEX.test(dp.revitName)) {
+      throw new GeometryValidationError(dp.revitName, 'INVALID_REVIT_NAME', `Invalid derived revitName "${dp.revitName}"`);
+    }
+    if (dp.op === 'and') {
+      if (!dp.sourceRevitNames || dp.sourceRevitNames.length < 2 || dp.sourceRevitNames.some((n) => !REVIT_NAME_REGEX.test(n))) {
+        throw new GeometryValidationError(dp.revitName, 'INVALID_REVIT_NAME', `Invalid derived sourceRevitNames on "${dp.revitName}"`);
+      }
+    } else if (!REVIT_NAME_REGEX.test(dp.sourceRevitName)) {
       throw new GeometryValidationError(dp.revitName, 'INVALID_REVIT_NAME', `Invalid derived revitName "${dp.revitName}"`);
     }
     if (usedNames.has(dp.revitName)) {

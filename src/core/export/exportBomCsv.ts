@@ -1,5 +1,5 @@
-import { computePrimitiveBounds } from '../geometry/sanitizer';
-import { ModelIR, PartRole, SolidPrimitive } from '../types';
+import { computePrimitiveBounds, signedArea2D } from '../geometry/sanitizer';
+import { Loop2D, ModelIR, PartRole, SolidPrimitive } from '../types';
 import { buildMaterialMap, filterActivePrimitives } from './shared';
 
 const ROLE_ORDER: Record<PartRole, number> = {
@@ -10,7 +10,8 @@ const ROLE_ORDER: Record<PartRole, number> = {
 };
 
 function csvEscape(value: string | number): string {
-  const str = String(value);
+  const raw = String(value);
+  const str = typeof value === 'string' && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -32,6 +33,62 @@ function normalizePartName(id: string): string {
     .replace(/_\d+$/, '');
 }
 
+function computeLoopArea2D(loop: Loop2D): number {
+  if (loop.type === 'points') {
+    return Math.abs(signedArea2D(loop.points));
+  }
+  if (loop.type === 'circle') {
+    return Math.PI * loop.radius * loop.radius;
+  }
+  return Math.PI * loop.rMinor * loop.rMinor + 4 * loop.rMinor * loop.halfStraight;
+}
+
+function computePrimitiveMetrics(
+  prim: SolidPrimitive,
+  dx: number,
+  dy: number,
+  dz: number,
+  lengthMm: number,
+  widthMm: number
+): { areaM2: number; volumeM3: number } {
+  if (prim.kind === 'box') {
+    return {
+      areaM2: (lengthMm / 1000) * (widthMm / 1000),
+      volumeM3: dx * dy * dz,
+    };
+  }
+  if (prim.kind === 'cylinder') {
+    const axis = prim.axis ?? 'Z';
+    const len = axis === 'X' ? dx : axis === 'Y' ? dy : dz;
+    const crossArea = Math.PI * prim.radius * prim.radius;
+    const volumeM3 = crossArea * len;
+    const areaM2 = axis === 'Z' && dz <= Math.max(dx, dy) ? crossArea : (lengthMm / 1000) * (widthMm / 1000);
+    return { areaM2, volumeM3 };
+  }
+  let profileArea = 0;
+  if (prim.kind === 'polygon') {
+    profileArea = Math.abs(signedArea2D(prim.outer));
+    if (prim.holes) {
+      for (const h of prim.holes) {
+        profileArea = Math.max(0, profileArea - computeLoopArea2D(h));
+      }
+    }
+  } else if (prim.kind === 'stadium') {
+    profileArea = Math.PI * prim.rMinor * prim.rMinor + 4 * prim.rMinor * prim.halfStraight;
+    if (prim.innerHole) {
+      const holeArea =
+        Math.PI * prim.innerHole.rMinor * prim.innerHole.rMinor +
+        4 * prim.innerHole.rMinor * prim.innerHole.halfStraight;
+      profileArea = Math.max(0, profileArea - holeArea);
+    }
+  } else {
+    const sweep = Math.max(0, prim.angFin - prim.angIni);
+    profileArea = 0.5 * sweep * (prim.rExt * prim.rExt - prim.rInt * prim.rInt);
+  }
+  const volumeM3 = profileArea * dz;
+  const areaM2 = dz <= Math.max(dx, dy) ? profileArea : (lengthMm / 1000) * (widthMm / 1000);
+  return { areaM2, volumeM3 };
+}
 interface BomGroup {
   role: PartRole;
   quantity: number;
@@ -71,8 +128,14 @@ export function exportBomCsv(model: ModelIR): string {
     const partName = normalizePartName(prim.id);
     const material = matMap[prim.materialId]?.revitName ?? prim.materialId;
 
-    const unitAreaM2 = (lengthMm / 1000) * (widthMm / 1000);
-    const unitVolumeM3 = dx * dy * dz;
+    const { areaM2: unitAreaM2, volumeM3: unitVolumeM3 } = computePrimitiveMetrics(
+      prim,
+      dx,
+      dy,
+      dz,
+      lengthMm,
+      widthMm
+    );
 
     const key = `${role}\0${partName}\0${material}\0${lengthMm}\0${widthMm}\0${thicknessMm}`;
     const existing = groups.get(key);

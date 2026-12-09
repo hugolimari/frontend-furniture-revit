@@ -217,4 +217,52 @@ describe('Part 2 UI: studio presets & editable BIM identity', () => {
       typeComments: 'Comentario BIM personalizado',
     });
   });
+
+  it('shows warning when BIM typeName contains Revit-forbidden characters', () => {
+    const rawParams = buildDefaultParams(estanteriaTemplate);
+    const { resolved } = estanteriaTemplate.resolveParams(rawParams);
+    const mats = Object.fromEntries(
+      estanteriaTemplate.defaultMaterials.map((m) => [m.id, m])
+    );
+    const baseModel = estanteriaTemplate.buildModel(resolved, mats);
+
+    act(() => {
+      root.render(
+        <InspectorPanel
+          template={estanteriaTemplate}
+          rawParams={rawParams}
+          resolvedParams={resolved}
+          notices={[]}
+          model={baseModel}
+          materialsMap={mats}
+          category={estanteriaTemplate.defaultCategory}
+          studioPresets={getStudioPresetsForTemplate(estanteriaTemplate.id)}
+          autoIdentity={{
+            typeName: baseModel.typeName,
+            description: baseModel.identity.description,
+            typeComments: baseModel.identity.typeComments,
+          }}
+          identityOverride={{ typeName: 'Estante: VIP' }}
+          language="es"
+          unitMode="m"
+          onChangeParam={() => {}}
+          onApplyStudioPreset={() => {}}
+          onChangeMaterialRgb={() => {}}
+          onResetMaterials={() => {}}
+          onChangeCategory={() => {}}
+          onChangeIdentity={() => {}}
+          onResetIdentity={() => {}}
+        />
+      );
+    });
+
+    const revitTabBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Revit / LOD')
+    );
+    act(() => {
+      revitTabBtn?.click();
+    });
+
+    expect(container.querySelector('[data-testid="type-name-invalid-warning"]')).not.toBeNull();
+  });
 });

@@ -109,13 +109,20 @@ function dxf3DFace(
   ];
 }
 
-function dxfClosedPolyline3D(layer: string, pts: Array<[number, number]>, z: number): string[] {
+function dxfClosedPolyline3DPoints(layer: string, pts: Array<[number, number, number]>): string[] {
   const out: string[] = ['0', 'POLYLINE', '8', layer, '66', '1', '70', '9'];
-  for (const [x, y] of pts) {
+  for (const [x, y, z] of pts) {
     out.push('0', 'VERTEX', '8', layer, '70', '32', '10', formatNum(x), '20', formatNum(y), '30', formatNum(z));
   }
   out.push('0', 'SEQEND');
   return out;
+}
+
+function dxfClosedPolyline3D(layer: string, pts: Array<[number, number]>, z: number): string[] {
+  return dxfClosedPolyline3DPoints(
+    layer,
+    pts.map(([x, y]) => [x, y, z])
+  );
 }
 
 function emitExtrudedLoopFaces(
@@ -172,6 +179,8 @@ function emitPrimitiveEntities(prim: SolidPrimitive, layer: string): string[] {
           ...dxf3DFace(layer, [xIni, a[0], a[1]], [xIni, b[0], b[1]], [xFin, b[0], b[1]], [xFin, a[0], a[1]])
         );
       }
+      out.push(...dxfClosedPolyline3DPoints(layer, ring.map(([y, z]) => [xIni, y, z])));
+      out.push(...dxfClosedPolyline3DPoints(layer, ring.map(([y, z]) => [xFin, y, z])));
       return out;
     }
     if (axis === 'Y') {
@@ -187,6 +196,8 @@ function emitPrimitiveEntities(prim: SolidPrimitive, layer: string): string[] {
           ...dxf3DFace(layer, [a[0], yIni, a[1]], [b[0], yIni, b[1]], [b[0], yFin, b[1]], [a[0], yFin, a[1]])
         );
       }
+      out.push(...dxfClosedPolyline3DPoints(layer, ring.map(([x, z]) => [x, yIni, z])));
+      out.push(...dxfClosedPolyline3DPoints(layer, ring.map(([x, z]) => [x, yFin, z])));
       return out;
     }
     const pts = sampleCirclePoints(prim.cx, prim.cy, prim.radius, segments);
@@ -298,12 +309,26 @@ export function exportCadDxf(model: ModelIR): string {
     'ENDTAB'
   );
 
-  lines.push('0', 'TABLE', '2', 'LAYER', '70', String(model.materials.length + symLayers.length));
+  const uniqueMatLayers: Array<{ name: string; colorIdx: number }> = [];
+  const seenLayers = new Set<string>();
   for (let i = 0; i < model.materials.length; i++) {
-    const mat = model.materials[i];
-    lines.push('0', 'LAYER', '2', sanitizeLayerName(mat.id), '70', '0', '62', String((i % 7) + 1), '6', 'CONTINUOUS');
+    const layerName = sanitizeLayerName(model.materials[i].id);
+    if (!seenLayers.has(layerName)) {
+      seenLayers.add(layerName);
+      uniqueMatLayers.push({ name: layerName, colorIdx: (i % 7) + 1 });
+    }
   }
-  for (const symLayer of symLayers) {
+  const uniqueSymLayers = symLayers.filter((l) => {
+    if (seenLayers.has(l)) return false;
+    seenLayers.add(l);
+    return true;
+  });
+
+  lines.push('0', 'TABLE', '2', 'LAYER', '70', String(uniqueMatLayers.length + uniqueSymLayers.length));
+  for (const ml of uniqueMatLayers) {
+    lines.push('0', 'LAYER', '2', ml.name, '70', '0', '62', String(ml.colorIdx), '6', 'CONTINUOUS');
+  }
+  for (const symLayer of uniqueSymLayers) {
     lines.push('0', 'LAYER', '2', symLayer, '70', '0', '62', '5', '6', 'DASHED');
   }
   lines.push('0', 'ENDTAB', '0', 'ENDSEC');

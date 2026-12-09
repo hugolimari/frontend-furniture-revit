@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { AlertTriangle, RotateCcw, X } from 'lucide-react';
 import {
   applyIdentityOverride,
   ArchitecturalFinishPreset,
@@ -108,21 +108,44 @@ export default function App() {
   const activeCategory =
     workspace.categoryOverrides[activeTemplate.id] ?? activeTemplate.defaultCategory;
 
-  const { resolved, notices } = useMemo(
-    () => activeTemplate.resolveParams(rawParams),
-    [activeTemplate, rawParams]
-  );
+  const { resolved, notices } = useMemo(() => {
+    try {
+      return activeTemplate.resolveParams(rawParams);
+    } catch {
+      return activeTemplate.resolveParams(buildDefaultParams(activeTemplate));
+    }
+  }, [activeTemplate, rawParams]);
 
-  const baseModel = useMemo(
-    () => activeTemplate.buildModel(resolved, materialsMap, activeCategory),
-    [activeTemplate, resolved, materialsMap, activeCategory]
+  const { baseModel, buildError } = useMemo(() => {
+    try {
+      return {
+        baseModel: activeTemplate.buildModel(resolved, materialsMap, activeCategory),
+        buildError: null as string | null,
+      };
+    } catch (err) {
+      return {
+        baseModel: null,
+        buildError: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }, [activeTemplate, resolved, materialsMap, activeCategory]);
+
+  const fallbackModel = useMemo(
+    () =>
+      baseModel ??
+      activeTemplate.buildModel(
+        activeTemplate.resolveParams(buildDefaultParams(activeTemplate)).resolved,
+        materialsMap,
+        activeCategory
+      ),
+    [baseModel, activeTemplate, materialsMap, activeCategory]
   );
 
   const activeIdentityOverride = workspace.identityOverrides?.[activeTemplate.id];
 
   const model = useMemo(
-    () => applyIdentityOverride(baseModel, activeIdentityOverride),
-    [baseModel, activeIdentityOverride]
+    () => applyIdentityOverride(fallbackModel, activeIdentityOverride),
+    [fallbackModel, activeIdentityOverride]
   );
 
   const studioPresets = useMemo(
@@ -319,7 +342,16 @@ export default function App() {
   };
 
   const handleImportJsonFile = async (file: File) => {
-    const raw = await file.text();
+    let raw: string;
+    try {
+      raw = await file.text();
+    } catch {
+      setPresetBanner({
+        kind: 'error',
+        message: translate(workspace.language, 'presets.readError'),
+      });
+      return;
+    }
     const result = parseImportedPresetJson(raw);
     if (!result.ok) {
       setPresetBanner({
@@ -391,23 +423,51 @@ export default function App() {
               </button>
             </div>
           )}
-          <ErrorBoundary
-            scope="viewport"
-            language={workspace.language}
-            onReset={handleResetTemplate}
-            resetKeys={[activeTemplate.id, resolved, model]}
-          >
-            <FurnitureScene
-              model={model}
-              resolvedParams={resolved}
-              usageDirection={activeTemplate.viewportHint.usageDirection}
-              frontSideLabel={activeTemplate.viewportHint.frontSideLabel}
-              viewMode={viewMode}
-              fitTrigger={fitTrigger}
+          {buildError ? (
+            <div
+              role="alert"
+              className="flex h-full w-full items-center justify-center bg-[#0E1013] p-6 text-[#E5E7EB]"
+            >
+              <div className="w-full max-w-lg border border-[#EF4444]/60 bg-[#141619] p-5">
+                <div className="flex items-center gap-2 text-sm font-semibold text-[#FCA5A5]">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-[#EF4444]" />
+                  <span>{translate(workspace.language, 'error.viewportTitle')}</span>
+                </div>
+                <p className="mt-2 text-xs leading-relaxed text-[#9CA3AF]">
+                  {translate(workspace.language, 'error.subtitle')}
+                </p>
+                <pre className="font-mono-cad mt-3 max-h-32 overflow-auto border border-[#2A2F38] bg-[#0E1013] p-2.5 text-[11px] text-[#FCA5A5]">
+                  {buildError}
+                </pre>
+                <button
+                  type="button"
+                  onClick={handleResetTemplate}
+                  className="mt-4 flex items-center gap-1.5 border border-[#2563EB] bg-[#2563EB] px-3 py-1.5 font-mono-cad text-xs text-white hover:bg-[#1D4ED8]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  {translate(workspace.language, 'error.resetTemplate')}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <ErrorBoundary
+              scope="viewport"
               language={workspace.language}
-              unitMode={workspace.unitMode}
-            />
-          </ErrorBoundary>
+              onReset={handleResetTemplate}
+              resetKeys={[activeTemplate.id, resolved, model]}
+            >
+              <FurnitureScene
+                model={model}
+                resolvedParams={resolved}
+                usageDirection={activeTemplate.viewportHint.usageDirection}
+                frontSideLabel={activeTemplate.viewportHint.frontSideLabel}
+                viewMode={viewMode}
+                fitTrigger={fitTrigger}
+                language={workspace.language}
+                unitMode={workspace.unitMode}
+              />
+            </ErrorBoundary>
+          )}
         </main>
 
         {isInspectorOpen && (
@@ -421,9 +481,9 @@ export default function App() {
             category={activeCategory}
             studioPresets={studioPresets}
             autoIdentity={{
-              typeName: baseModel.typeName,
-              description: baseModel.identity.description,
-              typeComments: baseModel.identity.typeComments,
+              typeName: fallbackModel.typeName,
+              description: fallbackModel.identity.description,
+              typeComments: fallbackModel.identity.typeComments,
             }}
             identityOverride={activeIdentityOverride}
             language={workspace.language}

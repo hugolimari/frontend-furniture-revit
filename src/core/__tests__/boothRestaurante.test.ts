@@ -65,6 +65,14 @@ describe('booth_restaurante template & Revit 2027 compiler integration', () => {
           const py = compileRevit2027(model);
           expect(py).toContain('# -*- coding: utf-8 -*-');
           expect(py).toContain('NewSymbolicCurve');
+
+          const post = model.primitives.find((p) => p.id === 'poste_techo_acustico');
+          expect(post).toBeDefined();
+          expect(post?.visibilityParamId).toBe('Vis_Poste_Techo_Acustico');
+          const derivedPost = model.derivedParams.find(
+            (d) => d.id === 'Vis_Poste_Techo_Acustico'
+          );
+          expect(derivedPost?.resolvedValue).toBe(!showSide && showCanopy);
         }
       }
     }

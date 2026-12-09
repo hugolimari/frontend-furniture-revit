@@ -61,6 +61,13 @@ export function ViewportControls({
     controls: OrbitControlsImpl | null;
   }>({ key: '', cam: null, controls: null });
 
+  const boundSpanX = Math.max(0.4, activeBounds[1] - activeBounds[0]);
+  const boundSpanY = Math.max(0.4, activeBounds[5] - activeBounds[4]);
+  const boundSpanZ = Math.max(0.4, activeBounds[3] - activeBounds[2]);
+  const modelRadius = Math.max(0.5, Math.hypot(boundSpanX, boundSpanY, boundSpanZ) * 0.5);
+  const maxOrbitDist = Math.max(25, modelRadius * 6);
+  const cameraFar = Math.max(200, modelRadius * 12);
+
   useEffect(() => {
     const targetCam = viewMode === 'plan' ? orthoRef.current : perspRef.current;
     const controls = controlsRef.current;
@@ -95,7 +102,7 @@ export function ViewportControls({
       const pad = 1.4;
       const zoomX = size.width / (spanX * pad);
       const zoomY = size.height / (spanZ * pad);
-      cam.zoom = Math.max(20, Math.min(zoomX, zoomY));
+      cam.zoom = Math.max(2, Math.min(zoomX, zoomY));
       cam.updateProjectionMatrix();
       cam.lookAt(target);
     } else {
@@ -144,7 +151,7 @@ export function ViewportControls({
           makeDefault
           up={PLAN_UP}
           near={0.05}
-          far={200}
+          far={cameraFar}
         />
         <OrbitControls
           key="ortho-controls"
@@ -155,7 +162,7 @@ export function ViewportControls({
           enablePan
           enableZoom
           mouseButtons={PLAN_MOUSE_BUTTONS}
-          minZoom={20}
+          minZoom={2}
           maxZoom={1200}
         />
       </>
@@ -170,7 +177,7 @@ export function ViewportControls({
         up={PERSP_UP}
         fov={45}
         near={0.05}
-        far={200}
+        far={cameraFar}
       />
       <OrbitControls
         key="persp-controls"
@@ -182,7 +189,7 @@ export function ViewportControls({
         enablePan
         enableZoom
         minDistance={0.4}
-        maxDistance={25}
+        maxDistance={maxOrbitDist}
       />
     </>
   );

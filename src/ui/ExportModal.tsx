@@ -144,7 +144,13 @@ export function ExportModal({ isOpen, onClose, model, language }: ExportModalPro
     }
   };
 
-  const byteLength = compileResult.script.length;
+  const byteLength = useMemo(
+    () =>
+      compileResult.script
+        ? new TextEncoder().encode(compileResult.script).length
+        : 0,
+    [compileResult.script]
+  );
   const guideSections = RFT_GUIDE[language];
 
   return (

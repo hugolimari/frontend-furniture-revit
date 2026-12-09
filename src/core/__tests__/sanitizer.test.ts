@@ -346,4 +346,53 @@ describe('sanitizer & geometry invariants', () => {
     expect(out.primitives[0].zFin).toBe(1.515);
     expect(out.fullBounds).toEqual([0.1, 0.9, 0.1, 0.7, 0.78, 1.515]);
   });
+
+  it('validates stadium innerHole even when halfStraight degrades to 0 and accepts horizontal cylinders with cz', () => {
+    expect(() =>
+      validateModelIR(
+        makeModel({
+          primitives: [
+            {
+              kind: 'stadium',
+              id: 'bad_degraded_stadium',
+              cx: 0.5,
+              cy: 0.5,
+              rMinor: 0.1,
+              halfStraight: 0.001,
+              orientation: 'H',
+              innerHole: { rMinor: 0.099, halfStraight: 0 },
+              zIni: 0,
+              zFin: 0.1,
+              materialId: 'mat1',
+              lod: LOD_ALL,
+            },
+          ],
+        })
+      )
+    ).toThrow(GeometryValidationError);
+
+    const cylOnlyCz = validateModelIR(
+      makeModel({
+        primitives: [
+          {
+            kind: 'cylinder',
+            id: 'rod_x_cz_only',
+            axis: 'X',
+            cx: 0.5,
+            cy: 0.3,
+            cz: 1.5,
+            xIni: 0.1,
+            xFin: 0.9,
+            radius: 0.015,
+            zIni: 0,
+            zFin: 0,
+            materialId: 'mat1',
+            lod: LOD_ALL,
+          },
+        ],
+      })
+    );
+    expect(cylOnlyCz.primitives[0].zIni).toBe(1.485);
+    expect(cylOnlyCz.primitives[0].zFin).toBe(1.515);
+  });
 });

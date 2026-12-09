@@ -1,6 +1,6 @@
 import { KeyboardEvent, PointerEvent, useEffect, useRef, useState } from 'react';
 import { GripHorizontal } from 'lucide-react';
-import { Language, UnitMode } from '../core';
+import { Language, MIN_CURVE_METERS, UnitMode } from '../core';
 import { translate } from '../i18n/strings';
 
 interface DraggableNumberInputProps {
@@ -39,6 +39,7 @@ export function DraggableNumberInput({
   const [text, setText] = useState(() => formatDisplay(value, isCount, unitMode));
   const [isEditing, setIsEditing] = useState(false);
   const dragRef = useRef<{ startX: number; startVal: number } | null>(null);
+  const cancelledRef = useRef(false);
 
   useEffect(() => {
     if (!isEditing) {
@@ -58,17 +59,21 @@ export function DraggableNumberInput({
       return;
     }
     const inCoreUnits = !isCount && unitMode === 'mm' ? parsed / 1000 : parsed;
+    const minCountFloor = min >= 1 ? 1 : Math.min(0, min);
+    const minLengthFloor = Math.min(min, MIN_CURVE_METERS);
     const safeVal = isCount
-      ? Math.max(1, Math.round(inCoreUnits))
-      : Math.max(0.005, Number(inCoreUnits.toFixed(4)));
+      ? Math.max(minCountFloor, Math.round(inCoreUnits))
+      : Math.max(minLengthFloor, Number(inCoreUnits.toFixed(4)));
     onChange(safeVal);
     setText(formatDisplay(safeVal, isCount, unitMode));
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
+      cancelledRef.current = false;
       e.currentTarget.blur();
     } else if (e.key === 'Escape') {
+      cancelledRef.current = true;
       setIsEditing(false);
       setText(formatDisplay(value, isCount, unitMode));
       e.currentTarget.blur();
@@ -100,7 +105,9 @@ export function DraggableNumberInput({
 
   const handlePointerUp = (e: PointerEvent<HTMLDivElement>) => {
     if (dragRef.current) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
       dragRef.current = null;
     }
   };
@@ -129,12 +136,17 @@ export function DraggableNumberInput({
             inputMode="decimal"
             value={text}
             onFocus={(e) => {
+              cancelledRef.current = false;
               setIsEditing(true);
               e.currentTarget.select();
             }}
             onChange={(e) => setText(e.target.value)}
             onBlur={() => {
               setIsEditing(false);
+              if (cancelledRef.current) {
+                cancelledRef.current = false;
+                return;
+              }
               commitText(text);
             }}
             onKeyDown={handleKeyDown}

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { compileRevit2027 } from '../compiler/compileRevit2027';
+import { filterActivePrimitives, filterActiveSymbolicLines } from '../export/shared';
 import { validateModelIR } from '../geometry/sanitizer';
 import { estacionTrabajoTemplate } from '../templates/estacionTrabajo';
-import { MaterialSpec, MIN_CURVE_METERS } from '../types';
+import { evalVisibilityParam, MaterialSpec, MIN_CURVE_METERS } from '../types';
 
 const DEFAULT_MATS: Record<string, MaterialSpec> = Object.fromEntries(
   estacionTrabajoTemplate.defaultMaterials.map((m) => [m.id, m])
@@ -70,6 +71,39 @@ describe('estacion_trabajo template & Revit 2027 compiler integration', () => {
           const py = compileRevit2027(model);
           expect(py).toContain('# -*- coding: utf-8 -*-');
           expect(py).toContain('fm.SetFormula(p_der, "not(%s)" % dp["sourceRevitName"])');
+        }
+      }
+    }
+  });
+
+  it('hides top pedestal drawer and handle everywhere when Mostrar_Cajonera is false', () => {
+    for (const openDrawer of [false, true]) {
+      const { resolved } = estacionTrabajoTemplate.resolveParams({
+        modo: 'simple',
+        num_puestos: 1,
+        ancho_puesto: 1.4,
+        profundidad_puesto: 0.75,
+        altura_cubierta: 0.75,
+        altura_mampara: 0.4,
+        Mostrar_Mampara: false,
+        Mostrar_Cajonera: false,
+        Abrir_Cajon: openDrawer,
+      });
+
+      const model = estacionTrabajoTemplate.buildModel(resolved, DEFAULT_MATS);
+      const activeIds = filterActivePrimitives(model).map((p) => p.id);
+      const activeSymIds = filterActiveSymbolicLines(model).map((s) => s.id);
+
+      expect(activeIds.some((id) => id.includes('cajon'))).toBe(false);
+      expect(activeIds.some((id) => id.includes('tirador_sup'))).toBe(false);
+      expect(activeSymIds).toHaveLength(0);
+      expect(model.activeBounds[2]).toBeGreaterThanOrEqual(0);
+
+      for (const prim of model.primitives) {
+        if (prim.id.includes('cajon') || prim.id.includes('tirador_sup')) {
+          expect(evalVisibilityParam(prim.visibilityParamId, resolved, model.derivedParams)).toBe(
+            false
+          );
         }
       }
     }

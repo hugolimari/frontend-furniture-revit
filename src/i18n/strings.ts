@@ -19,6 +19,7 @@ export type UiMessageKey =
   | 'topbar.toggleInspector'
   | 'presets.invalidJson'
   | 'presets.invalidSchema'
+  | 'presets.readError'
   | 'presets.importedNotice'
   | 'presets.clampedNotice'
   | 'tabs.parameters'
@@ -41,6 +42,7 @@ export type UiMessageKey =
   | 'inspector.identityReset'
   | 'inspector.identityCustomBadge'
   | 'inspector.typeNameLabel'
+  | 'inspector.typeNameInvalidChars'
   | 'inspector.descriptionLabel'
   | 'inspector.typeCommentsLabel'
   | 'inspector.revitNotice'
@@ -123,6 +125,7 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'topbar.toggleInspector': 'Mostrar u ocultar panel lateral',
     'presets.invalidJson': 'El archivo seleccionado no contiene JSON válido.',
     'presets.invalidSchema': 'El archivo JSON no corresponde a un preset válido (schemaVersion: 1).',
+    'presets.readError': 'No se pudo leer el archivo seleccionado.',
     'presets.importedNotice': 'Preset cargado correctamente.',
     'presets.clampedNotice': 'Preset cargado con {count} parámetro(s) ajustado(s) al rango permitido.',
     'tabs.parameters': 'Parámetros',
@@ -147,6 +150,8 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'inspector.identityReset': 'Restablecer auto',
     'inspector.identityCustomBadge': 'Editado',
     'inspector.typeNameLabel': 'Nombre de Tipo (typeName)',
+    'inspector.typeNameInvalidChars':
+      'Evita caracteres reservados de Revit (\\ : { } [ ] | ; < > ? ` ~) en el Nombre de Tipo.',
     'inspector.descriptionLabel': 'Descripción (ALL_MODEL_DESCRIPTION)',
     'inspector.typeCommentsLabel': 'Comentarios de Tipo (ALL_MODEL_TYPE_COMMENTS)',
     'inspector.revitNotice':
@@ -234,6 +239,7 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'topbar.toggleInspector': 'Show or hide inspector panel',
     'presets.invalidJson': 'The selected file does not contain valid JSON.',
     'presets.invalidSchema': 'The JSON file is not a valid preset (expected schemaVersion: 1).',
+    'presets.readError': 'Could not read the selected file.',
     'presets.importedNotice': 'Preset loaded successfully.',
     'presets.clampedNotice': 'Preset loaded with {count} parameter(s) clamped to valid bounds.',
     'tabs.parameters': 'Parameters',
@@ -258,6 +264,8 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'inspector.identityReset': 'Reset auto',
     'inspector.identityCustomBadge': 'Custom',
     'inspector.typeNameLabel': 'Type Name (typeName)',
+    'inspector.typeNameInvalidChars':
+      'Avoid Revit reserved characters (\\ : { } [ ] | ; < > ? ` ~) in Type Name.',
     'inspector.descriptionLabel': 'Description (ALL_MODEL_DESCRIPTION)',
     'inspector.typeCommentsLabel': 'Type Comments (ALL_MODEL_TYPE_COMMENTS)',
     'inspector.revitNotice':

@@ -161,4 +161,45 @@ describe('Part 1 UI enhancements', () => {
     expect(detailsList.every((d) => !d.open)).toBe(true);
     expect(container.querySelector('pre')?.textContent).toContain('PAYLOAD_B64');
   });
+
+  it('discards edited value when Escape is pressed inside DraggableNumberInput', () => {
+    const onChange = vi.fn();
+
+    act(() => {
+      root.render(
+        <DraggableNumberInput
+          id="p-esc"
+          label="Ancho"
+          value={1.6}
+          appliedValue={1.6}
+          min={0.6}
+          max={3.0}
+          step={0.05}
+          unitMode="m"
+          language="es"
+          onChange={onChange}
+        />
+      );
+    });
+
+    const input = container.querySelector('#p-esc') as HTMLInputElement;
+    act(() => {
+      input.focus();
+    });
+
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    act(() => {
+      setter?.call(input, '9.99');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(input.value).toBe('9.99');
+
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      input.blur();
+    });
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input.value).toBe('1.6');
+  });
 });

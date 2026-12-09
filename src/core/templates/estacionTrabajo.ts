@@ -142,6 +142,20 @@ export const estacionTrabajoTemplate: TemplateDefinition = {
       op: 'not',
       sourceParamId: 'Abrir_Cajon',
     },
+    {
+      id: 'Vis_Cajon_Sup_Cerrado',
+      revitName: 'Vis_Cajon_Sup_Cerrado',
+      label: { es: 'Visibilidad cajón superior cerrado', en: 'Closed top drawer visibility' },
+      op: 'and',
+      sourceParamIds: ['Mostrar_Cajonera', 'Vis_Cajon_Cerrado'],
+    },
+    {
+      id: 'Vis_Cajon_Sup_Abierto',
+      revitName: 'Vis_Cajon_Sup_Abierto',
+      label: { es: 'Visibilidad cajón superior abierto', en: 'Open top drawer visibility' },
+      op: 'and',
+      sourceParamIds: ['Mostrar_Cajonera', 'Abrir_Cajon'],
+    },
   ],
   defaultMaterials: [
     {
@@ -422,7 +436,7 @@ export const estacionTrabajoTemplate: TemplateDefinition = {
         });
       }
 
-      // Top pedestal drawer dual-state (Vis_Cajon_Cerrado / Abrir_Cajon)
+      // Top pedestal drawer dual-state gated by Mostrar_Cajonera (Vis_Cajon_Sup_Cerrado / Vis_Cajon_Sup_Abierto)
       const topDz1 = 0.4;
       const topDz2 = pedTopZ - 0.01;
       const cxPed = (pedX1 + pedX2) * 0.5;
@@ -438,7 +452,7 @@ export const estacionTrabajoTemplate: TemplateDefinition = {
           zFin: topDz2,
           materialId: 'cubierta',
           lod: LOD_NO_PLAN,
-          visibilityParamId: 'Vis_Cajon_Cerrado',
+          visibilityParamId: 'Vis_Cajon_Sup_Cerrado',
           partRole: 'panel',
           subcategory: 'Cajonera',
         },
@@ -453,7 +467,7 @@ export const estacionTrabajoTemplate: TemplateDefinition = {
           zFin: (topDz1 + topDz2) * 0.5 + 0.006,
           materialId: 'herrajes',
           lod: LOD_NO_COARSE,
-          visibilityParamId: 'Vis_Cajon_Cerrado',
+          visibilityParamId: 'Vis_Cajon_Sup_Cerrado',
           partRole: 'hardware',
           subcategory: 'Herrajes',
         },
@@ -468,7 +482,7 @@ export const estacionTrabajoTemplate: TemplateDefinition = {
           zFin: topDz2 - 0.01,
           materialId: 'estructura',
           lod: LOD_NO_COARSE,
-          visibilityParamId: 'Abrir_Cajon',
+          visibilityParamId: 'Vis_Cajon_Sup_Abierto',
           partRole: 'panel',
           subcategory: 'Cajonera',
         },
@@ -483,7 +497,7 @@ export const estacionTrabajoTemplate: TemplateDefinition = {
           zFin: topDz2,
           materialId: 'cubierta',
           lod: LOD_NO_COARSE,
-          visibilityParamId: 'Abrir_Cajon',
+          visibilityParamId: 'Vis_Cajon_Sup_Abierto',
           partRole: 'panel',
           subcategory: 'Cajonera',
         }
@@ -510,7 +524,7 @@ export const estacionTrabajoTemplate: TemplateDefinition = {
           y2: pedY1 - 0.298,
           z: 0,
           subcategory: 'Proyeccion_2D',
-          visibilityParamId: 'Abrir_Cajon',
+          visibilityParamId: 'Vis_Cajon_Sup_Abierto',
         }
       );
 
@@ -589,21 +603,27 @@ export const estacionTrabajoTemplate: TemplateDefinition = {
         sourceRevitName: 'Abrir_Cajon',
         resolvedValue: !abrirCajon,
       },
+      {
+        id: 'Vis_Cajon_Sup_Cerrado',
+        revitName: 'Vis_Cajon_Sup_Cerrado',
+        op: 'and' as const,
+        sourceRevitName: 'Mostrar_Cajonera',
+        sourceRevitNames: ['Mostrar_Cajonera', 'Vis_Cajon_Cerrado'],
+        resolvedValue: showClosedDrawer,
+      },
+      {
+        id: 'Vis_Cajon_Sup_Abierto',
+        revitName: 'Vis_Cajon_Sup_Abierto',
+        op: 'and' as const,
+        sourceRevitName: 'Mostrar_Cajonera',
+        sourceRevitNames: ['Mostrar_Cajonera', 'Abrir_Cajon'],
+        resolvedValue: showOpenDrawer,
+      },
     ];
 
-    // Note: when Mostrar_Cajonera is false, pedestal top drawer primitives should also be hidden in activeBounds
-    const activeBounds = computeBounds(primitives, (p) => {
-      if (p.visibilityParamId === 'Vis_Cajon_Cerrado') return showClosedDrawer;
-      if (p.visibilityParamId === 'Abrir_Cajon') return showOpenDrawer;
-      return evalVisibilityParam(p.visibilityParamId, resolved, [
-        {
-          id: 'Vis_Cajon_Cerrado',
-          op: 'not',
-          sourceParamId: 'Abrir_Cajon',
-          resolvedValue: !abrirCajon,
-        },
-      ]);
-    });
+    const activeBounds = computeBounds(primitives, (p) =>
+      evalVisibilityParam(p.visibilityParamId, resolved, derivedList)
+    );
 
     const model: ModelIR = {
       templateId: this.id,

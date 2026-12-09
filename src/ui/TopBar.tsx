@@ -6,12 +6,14 @@ import {
   Maximize2,
   PanelRightClose,
   PanelRightOpen,
+  PlugZap,
   RotateCcw,
   Save,
   Upload,
 } from 'lucide-react';
 import { Language, TemplateDefinition, UnitMode } from '../core';
 import { translate } from '../i18n/strings';
+import { BridgeConnectionStatus } from '../services/revitBridge';
 import { CameraViewMode } from '../viewport/ViewportControls';
 
 interface TopBarProps {
@@ -31,6 +33,9 @@ interface TopBarProps {
   onImportJsonFile: (file: File) => void;
   onExportJson: () => void;
   onOpenExport: () => void;
+  bridgeStatus?: BridgeConnectionStatus;
+  bridgeRevitVersion?: string;
+  onOpenBridge?: () => void;
 }
 
 const VIEW_KEYS: Array<{ id: 'iso' | 'plan' | 'front' | 'back'; key: string; shortcut: string }> = [
@@ -57,6 +62,9 @@ export function TopBar({
   onImportJsonFile,
   onExportJson,
   onOpenExport,
+  bridgeStatus = 'offline',
+  bridgeRevitVersion,
+  onOpenBridge,
 }: TopBarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const actionsMenuRef = useRef<HTMLDivElement>(null);
@@ -313,6 +321,47 @@ export function TopBar({
           ) : (
             <PanelRightOpen className="h-3.5 w-3.5" />
           )}
+        </button>
+
+        <button
+          type="button"
+          data-testid="topbar-bridge-indicator"
+          data-bridge-status={bridgeStatus}
+          onClick={onOpenBridge ?? onOpenExport}
+          title={`${translate(language, 'topbar.bridgeStatus')}: ${translate(language, `bridge.status.${bridgeStatus}`)}${
+            bridgeStatus === 'connected' && bridgeRevitVersion ? ` (Revit ${bridgeRevitVersion})` : ''
+          }`}
+          aria-label={`${translate(language, 'topbar.bridgeStatus')}: ${translate(language, `bridge.status.${bridgeStatus}`)}`}
+          className={`flex items-center gap-1.5 border px-2 py-1 font-mono-cad text-[11px] transition-colors ${
+            bridgeStatus === 'connected'
+              ? 'border-[#22C55E]/60 bg-[#22C55E]/10 text-[#86EFAC] hover:border-[#22C55E]'
+              : bridgeStatus === 'unauthorized'
+                ? 'border-[#F59E0B]/60 bg-[#F59E0B]/10 text-[#FCD34D] hover:border-[#F59E0B]'
+                : bridgeStatus === 'error'
+                  ? 'border-[#EF4444]/60 bg-[#EF4444]/10 text-[#FCA5A5] hover:border-[#EF4444]'
+                  : 'border-[#2A2F38] bg-[#0E1013] text-[#9CA3AF] hover:border-[#2563EB] hover:text-[#E5E7EB]'
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className={`h-2 w-2 rounded-full ${
+              bridgeStatus === 'connected'
+                ? 'bg-[#4ADE80]'
+                : bridgeStatus === 'checking'
+                  ? 'bg-[#60A5FA]'
+                  : bridgeStatus === 'unauthorized'
+                    ? 'bg-[#F59E0B]'
+                    : bridgeStatus === 'error'
+                      ? 'bg-[#EF4444]'
+                      : 'bg-[#6B7280]'
+            }`}
+          />
+          <PlugZap className="h-3 w-3 shrink-0" />
+          <span className="hidden md:inline">
+            {bridgeStatus === 'connected' && bridgeRevitVersion
+              ? `Revit ${bridgeRevitVersion}`
+              : 'Bridge'}
+          </span>
         </button>
 
         <button

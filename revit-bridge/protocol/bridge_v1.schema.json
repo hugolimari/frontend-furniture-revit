@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mueblegen.local/schemas/revit-bridge-v1.schema.json",
+  "title": "MuebleGen Revit Bridge Request v1",
+  "description": "Strict zero-RCE JSON ModelIR envelope accepted by MuebleGen Live Bridge (127.0.0.1). No executable code fields are permitted.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocolVersion", "requestId", "action", "model"],
+  "properties": {
+    "protocolVersion": {
+      "const": 1
+    },
+    "requestId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{4,64}$"
+    },
+    "action": {
+      "type": "string",
+      "enum": ["generate_active_rfa", "create_and_load_rvt"]
+    },
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rftPath": { "type": "string", "minLength": 5, "maxLength": 512 },
+        "saveDirectory": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "familyFileName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "overwriteExisting": { "type": "boolean" },
+        "overwriteParameterValues": { "type": "boolean" },
+        "replaceExistingForms": { "type": "boolean" }
+      }
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "templateId",
+        "typeName",
+        "category",
+        "primitives",
+        "materials",
+        "infoParams",
+        "visibilityParams",
+        "derivedParams",
+        "identity",
+        "fullBounds",
+        "activeBounds"
+      ],
+      "properties": {
+        "templateId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "typeName": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "category": {
+          "type": "string",
+          "enum": [
+            "OST_Furniture",
+            "OST_Casework",
+            "OST_PlumbingFixtures",
+            "OST_GenericModel"
+          ]
+        },
+        "originMode": {
+          "type": "string",
+          "enum": ["corner", "back-center", "center"]
+        },
+        "frontSideLabel": {
+          "type": "string",
+          "enum": ["+Y", "-Y", "+X", "-X"]
+        },
+        "primitives": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2000,
+          "items": {
+            "type": "object",
+            "required": ["kind", "id", "zIni", "zFin", "materialId", "lod"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["box", "cylinder", "polygon", "stadium", "arc_band"]
+              },
+              "id": { "type": "string", "minLength": 1, "maxLength": 120 },
+              "materialId": { "type": "string", "minLength": 1, "maxLength": 80 },
+              "zIni": { "type": "number" },
+              "zFin": { "type": "number" },
+              "lod": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["coarse", "medium", "fine", "plan"],
+                "properties": {
+                  "coarse": { "type": "boolean" },
+                  "medium": { "type": "boolean" },
+                  "fine": { "type": "boolean" },
+                  "plan": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        "symbolicLines": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": { "type": "object" }
+        },
+        "connectors": {
+          "type": "array",
+          "maxItems": 128,
+          "items": { "type": "object" }
+        },
+        "materials": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": { "type": "object" }
+        },
+        "infoParams": { "type": "array", "maxItems": 128 },
+        "visibilityParams": { "type": "array", "maxItems": 128 },
+        "derivedParams": { "type": "array", "maxItems": 128 },
+        "identity": { "type": "object" },
+        "typeVariants": { "type": "array", "maxItems": 64 },
+        "sharedParameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "filePath": { "type": "string", "maxLength": 512 },
+            "bindInfoParams": { "type": "boolean" }
+          }
+        },
+        "fullBounds": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": { "type": "number" }
+        },
+        "activeBounds": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": { "type": "number" }
+        }
+      }
+    }
+  }
+}

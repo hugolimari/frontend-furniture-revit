@@ -17,6 +17,43 @@ export type UiMessageKey =
   | 'topbar.export'
   | 'topbar.actionsMenu'
   | 'topbar.toggleInspector'
+  | 'topbar.bridgeStatus'
+  | 'bridge.title'
+  | 'bridge.subtitle'
+  | 'bridge.status.offline'
+  | 'bridge.status.checking'
+  | 'bridge.status.unauthorized'
+  | 'bridge.status.connected'
+  | 'bridge.status.error'
+  | 'bridge.sendBtn'
+  | 'bridge.sending'
+  | 'bridge.checkBtn'
+  | 'bridge.settingsToggle'
+  | 'bridge.portLabel'
+  | 'bridge.tokenLabel'
+  | 'bridge.tokenPlaceholder'
+  | 'bridge.autoConnectLabel'
+  | 'bridge.actionLabel'
+  | 'bridge.action.generate_active_rfa'
+  | 'bridge.action.create_and_load_rvt'
+  | 'bridge.rftPathLabel'
+  | 'bridge.rftPathPlaceholder'
+  | 'bridge.saveDirLabel'
+  | 'bridge.saveDirPlaceholder'
+  | 'bridge.overwriteExistingLabel'
+  | 'bridge.replaceFormsLabel'
+  | 'bridge.docType.family'
+  | 'bridge.docType.project'
+  | 'bridge.docType.none'
+  | 'bridge.offlineHint'
+  | 'bridge.unauthorizedHint'
+  | 'bridge.error.unreachable'
+  | 'bridge.error.unauthorized'
+  | 'bridge.error.invalidToken'
+  | 'bridge.error.originForbidden'
+  | 'bridge.error.generic'
+  | 'bridge.sentSummary'
+  | 'bridge.securityNote'
   | 'presets.invalidJson'
   | 'presets.invalidSchema'
   | 'presets.readError'
@@ -163,6 +200,50 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'topbar.export': 'Exportar .py',
     'topbar.actionsMenu': 'Archivo',
     'topbar.toggleInspector': 'Mostrar u ocultar panel lateral',
+    'topbar.bridgeStatus': 'Puente Revit',
+    'bridge.title': 'Puente Directo Revit (1 clic · JSON seguro)',
+    'bridge.subtitle':
+      'Envía el ModelIR validado directo a 127.0.0.1 sin copiar/pegar .py (cero ejecución remota de Python).',
+    'bridge.status.offline': 'Apagado (solo web)',
+    'bridge.status.checking': 'Verificando...',
+    'bridge.status.unauthorized': 'Token requerido',
+    'bridge.status.connected': 'Conectado',
+    'bridge.status.error': 'Error de puente',
+    'bridge.sendBtn': 'Enviar a Revit',
+    'bridge.sending': 'Enviando...',
+    'bridge.checkBtn': 'Conectar',
+    'bridge.settingsToggle': 'Configurar puerto y token',
+    'bridge.portLabel': 'Puerto local (127.0.0.1)',
+    'bridge.tokenLabel': 'Token de sesión (pyRevit)',
+    'bridge.tokenPlaceholder': 'Pega el token mostrado por MuebleGen Live Bridge',
+    'bridge.autoConnectLabel': 'Comprobar conexión al abrir Exportar',
+    'bridge.actionLabel': 'Destino en Revit',
+    'bridge.action.generate_active_rfa': 'Generar en familia .rfa activa',
+    'bridge.action.create_and_load_rvt': 'Crear desde .rft y cargar en .rvt',
+    'bridge.rftPathLabel': 'Plantilla .rft opcional (sobrescribe la del puente)',
+    'bridge.rftPathPlaceholder': 'C:\\ProgramData\\Autodesk\\RVT 2027\\Family Templates\\Metric Furniture.rft',
+    'bridge.saveDirLabel': 'Carpeta destino .rfa opcional',
+    'bridge.saveDirPlaceholder': 'C:\\BIM\\Familias_MuebleGen',
+    'bridge.overwriteExistingLabel': 'Sobrescribir familia y parámetros existentes al cargar en .rvt',
+    'bridge.replaceFormsLabel': 'Reemplazar sólidos existentes en el .rfa activo',
+    'bridge.docType.family': 'Familia .rfa',
+    'bridge.docType.project': 'Proyecto .rvt',
+    'bridge.docType.none': 'Sin documento',
+    'bridge.offlineHint':
+      'Puente local apagado. Puedes seguir descargando el script .py tradicional o iniciar "MuebleGen Live Bridge" en pyRevit.',
+    'bridge.unauthorizedHint':
+      'Puente detectado en 127.0.0.1. Pega el token de sesión de pyRevit y pulsa Conectar.',
+    'bridge.error.unreachable':
+      'No se detectó el puente local en 127.0.0.1. Inicia "MuebleGen Live Bridge" en Revit o usa Descargar .py.',
+    'bridge.error.unauthorized': 'Token de sesión inválido o expirado. Copia el token actual desde pyRevit.',
+    'bridge.error.invalidToken': 'Ingresa un token de sesión válido (8–128 caracteres) antes de enviar.',
+    'bridge.error.originForbidden':
+      'Origen web rechazado por CORS. Añade este origen a allowedOrigins en revit_bridge_config.json.',
+    'bridge.error.generic': 'No se pudo completar el envío al puente de Revit.',
+    'bridge.sentSummary':
+      '{solids} sólidos · {materialParams} materiales · {referencePlanes} planos ref.',
+    'bridge.securityNote':
+      'Seguridad: solo loopback 127.0.0.1, token de sesión y esquema JSON ModelIR estricto.',
     'presets.invalidJson': 'El archivo seleccionado no contiene JSON válido.',
     'presets.invalidSchema': 'El archivo JSON no corresponde a un preset válido (schemaVersion: 1).',
     'presets.readError': 'No se pudo leer el archivo seleccionado.',
@@ -320,6 +401,50 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'topbar.export': 'Export .py',
     'topbar.actionsMenu': 'File',
     'topbar.toggleInspector': 'Show or hide inspector panel',
+    'topbar.bridgeStatus': 'Revit Bridge',
+    'bridge.title': 'Direct Revit Bridge (1-click · Safe JSON)',
+    'bridge.subtitle':
+      'Send validated ModelIR directly to 127.0.0.1 without copying .py scripts (zero remote Python execution).',
+    'bridge.status.offline': 'Offline (web only)',
+    'bridge.status.checking': 'Checking...',
+    'bridge.status.unauthorized': 'Token required',
+    'bridge.status.connected': 'Connected',
+    'bridge.status.error': 'Bridge error',
+    'bridge.sendBtn': 'Send to Revit',
+    'bridge.sending': 'Sending...',
+    'bridge.checkBtn': 'Connect',
+    'bridge.settingsToggle': 'Configure port & token',
+    'bridge.portLabel': 'Local port (127.0.0.1)',
+    'bridge.tokenLabel': 'Session token (pyRevit)',
+    'bridge.tokenPlaceholder': 'Paste the session token shown by MuebleGen Live Bridge',
+    'bridge.autoConnectLabel': 'Check bridge connection when opening Export',
+    'bridge.actionLabel': 'Revit target action',
+    'bridge.action.generate_active_rfa': 'Generate in active .rfa family',
+    'bridge.action.create_and_load_rvt': 'Create from .rft & load into .rvt',
+    'bridge.rftPathLabel': 'Optional .rft template path (overrides bridge default)',
+    'bridge.rftPathPlaceholder': 'C:\\ProgramData\\Autodesk\\RVT 2027\\Family Templates\\Metric Furniture.rft',
+    'bridge.saveDirLabel': 'Optional .rfa output folder',
+    'bridge.saveDirPlaceholder': 'C:\\BIM\\MuebleGen_Families',
+    'bridge.overwriteExistingLabel': 'Overwrite existing family & parameter values when loading into .rvt',
+    'bridge.replaceFormsLabel': 'Replace existing forms in active .rfa',
+    'bridge.docType.family': 'Family .rfa',
+    'bridge.docType.project': 'Project .rvt',
+    'bridge.docType.none': 'No document',
+    'bridge.offlineHint':
+      'Local bridge is off. Keep using traditional .py downloads or start "MuebleGen Live Bridge" in pyRevit.',
+    'bridge.unauthorizedHint':
+      'Bridge detected on 127.0.0.1. Paste the pyRevit session token and click Connect.',
+    'bridge.error.unreachable':
+      'Local bridge not reachable on 127.0.0.1. Start "MuebleGen Live Bridge" in Revit or use Download .py.',
+    'bridge.error.unauthorized': 'Invalid or expired session token. Copy the active token from pyRevit.',
+    'bridge.error.invalidToken': 'Enter a valid session token (8–128 chars) before sending.',
+    'bridge.error.originForbidden':
+      'Web origin rejected by CORS. Add this origin to allowedOrigins in revit_bridge_config.json.',
+    'bridge.error.generic': 'Could not complete sending to Revit bridge.',
+    'bridge.sentSummary':
+      '{solids} solids · {materialParams} materials · {referencePlanes} ref. planes',
+    'bridge.securityNote':
+      'Security: loopback 127.0.0.1 only, session token auth, and strict ModelIR JSON schema.',
     'presets.invalidJson': 'The selected file does not contain valid JSON.',
     'presets.invalidSchema': 'The JSON file is not a valid preset (expected schemaVersion: 1).',
     'presets.readError': 'Could not read the selected file.',

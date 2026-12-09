@@ -434,4 +434,198 @@ test.describe('MuebleGen E2E', () => {
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  test('7. Part 4 Revit Bridge stays 100% offline with zero local network requests or console errors when off', async ({
+    page,
+  }) => {
+    const { pageErrors, consoleErrors } = trackRuntimeErrors(page);
+    const bridgeRequests: string[] = [];
+
+    page.on('request', (req) => {
+      if (req.url().includes('127.0.0.1:48621')) {
+        bridgeRequests.push(req.url());
+      }
+    });
+
+    await page.goto('/');
+    await expect(page.locator('canvas').first()).toBeVisible();
+
+    const topbarBridge = page.getByTestId('topbar-bridge-indicator');
+    await expect(topbarBridge).toBeVisible();
+    await expect(topbarBridge).toHaveAttribute('data-bridge-status', 'offline');
+
+    // Open ExportModal and inspect offline bridge state + intact .py download
+    await page.getByRole('button', { name: 'Exportar .py' }).click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId('bridge-status-badge')).toHaveAttribute(
+      'data-bridge-status',
+      'offline'
+    );
+    await expect(dialog.getByTestId('bridge-send-btn')).toBeDisabled();
+
+    // Traditional .py download still works cleanly while bridge is off
+    const pyDownload = await readDownloadText(
+      Promise.all([
+        page.waitForEvent('download'),
+        dialog.getByRole('button', { name: 'Descargar .py' }).click(),
+      ]).then(([dl]) => dl)
+    );
+    expect(pyDownload.filename).toBe('estanteria_revit2027.py');
+    expect(pyDownload.content).toContain('PAYLOAD_B64');
+
+    expect(bridgeRequests).toEqual([]);
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('8. Part 4 Revit Bridge connects and sends validated JSON ModelIR via 1-click for .rfa and .rft->.rvt actions', async ({
+    page,
+  }) => {
+    const { pageErrors, consoleErrors } = trackRuntimeErrors(page);
+    const expectedToken = 'session_token_e2e_1234567890';
+    const capturedSends: Array<Record<string, unknown>> = [];
+
+    await page.route('http://127.0.0.1:48621/api/v1/*', async (route) => {
+      const req = route.request();
+      const origin = req.headers()['origin'] ?? 'http://127.0.0.1:4173';
+      const corsHeaders = {
+        'Access-Control-Allow-Origin': origin,
+        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Headers':
+          'Content-Type, X-MuebleGen-Token, X-MuebleGen-Protocol, Authorization',
+        'Access-Control-Allow-Private-Network': 'true',
+        Vary: 'Origin',
+      };
+
+      if (req.method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: corsHeaders });
+        return;
+      }
+
+      const token = req.headers()['x-mueblegen-token'] ?? '';
+      const authed = token === expectedToken;
+
+      if (req.url().endsWith('/api/v1/health')) {
+        await route.fulfill({
+          status: 200,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ok: true,
+            service: 'mueblegen-revit-bridge',
+            protocolVersion: 1,
+            bridgeVersion: '1.0.0',
+            supportedActions: ['generate_active_rfa', 'create_and_load_rvt'],
+            authRequired: true,
+            authenticated: authed,
+            ...(authed
+              ? {
+                  revitVersion: '2026',
+                  activeDocumentType: 'family',
+                  activeDocumentTitle: 'Estanteria.rfa',
+                }
+              : {}),
+          }),
+        });
+        return;
+      }
+
+      if (req.url().endsWith('/api/v1/send') && req.method() === 'POST') {
+        expect(authed).toBe(true);
+        expect(req.headers()['x-mueblegen-protocol']).toBe('1');
+        const body = JSON.parse(req.postData() ?? '{}') as Record<string, unknown>;
+        capturedSends.push(body);
+
+        // Zero-RCE assertion: payload must never contain executable Python fields
+        expect(body.protocolVersion).toBe(1);
+        expect(body.python).toBeUndefined();
+        expect(body.script).toBeUndefined();
+        const modelObj = body.model as Record<string, unknown>;
+        expect(modelObj.templateId).toBe('estanteria');
+        expect(Array.isArray(modelObj.primitives)).toBe(true);
+
+        const action = String(body.action);
+        const solidsCount = (modelObj.primitives as unknown[]).length;
+        await route.fulfill({
+          status: 200,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ok: true,
+            protocolVersion: 1,
+            requestId: body.requestId,
+            action,
+            message:
+              action === 'create_and_load_rvt'
+                ? 'Familia creada desde .rft y cargada en proyecto .rvt.'
+                : 'Familia generada en el documento .rfa activo.',
+            summary: {
+              solids: solidsCount,
+              materialParams: 2,
+              referencePlanes: 5,
+              symbolicLines: 1,
+              mepConnectors: 0,
+              familyTypes: 1,
+              sharedParams: 0,
+              ...(action === 'create_and_load_rvt'
+                ? {
+                    savedRfaPath: 'C:\\BIM\\Estanteria.rfa',
+                    loadedIntoProject: true,
+                    familyName: 'Estanteria',
+                  }
+                : { familyName: 'Estanteria.rfa' }),
+            },
+          }),
+        });
+        return;
+      }
+
+      await route.fulfill({ status: 404, headers: corsHeaders, body: '{}' });
+    });
+
+    await page.goto('/');
+    await expect(page.locator('canvas').first()).toBeVisible();
+
+    // Open bridge settings directly from TopBar indicator
+    const topbarBridge = page.getByTestId('topbar-bridge-indicator');
+    await topbarBridge.click();
+
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId('bridge-settings-panel')).toBeVisible();
+
+    // Enter session token and connect
+    await dialog.locator('#bridge-token').fill(expectedToken);
+    await dialog.getByTestId('bridge-check-btn').click();
+
+    await expect(dialog.getByTestId('bridge-status-badge')).toHaveAttribute(
+      'data-bridge-status',
+      'connected'
+    );
+    await expect(dialog.getByTestId('bridge-status-badge')).toContainText('Revit 2026');
+    await expect(topbarBridge).toHaveAttribute('data-bridge-status', 'connected');
+
+    // Action 1: Send to active .rfa
+    await dialog.getByTestId('bridge-send-btn').click();
+    const banner = dialog.getByTestId('bridge-result-banner');
+    await expect(banner).toBeVisible();
+    await expect(banner).toContainText('Familia generada en el documento .rfa activo.');
+
+    // Action 2: Switch to create_and_load_rvt with .rft path and send
+    await dialog.locator('#bridge-action-select').selectOption('create_and_load_rvt');
+    await dialog.locator('#bridge-rft-path').fill('C:\\Templates\\Metric Furniture.rft');
+    await dialog.getByTestId('bridge-send-btn').click();
+
+    await expect(banner).toContainText('Familia creada desde .rft y cargada en proyecto .rvt.');
+    await expect(banner).toContainText('C:\\BIM\\Estanteria.rfa');
+
+    expect(capturedSends).toHaveLength(2);
+    expect(capturedSends[0].action).toBe('generate_active_rfa');
+    expect(capturedSends[1].action).toBe('create_and_load_rvt');
+    expect((capturedSends[1].options as Record<string, unknown>).rftPath).toBe(
+      'C:\\Templates\\Metric Furniture.rft'
+    );
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
 });

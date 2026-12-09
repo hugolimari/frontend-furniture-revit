@@ -4,21 +4,34 @@ import {
   Check,
   Copy,
   Download,
+  Eye,
+  EyeOff,
   FileSpreadsheet,
   FileText,
   Layers,
   PenTool,
+  PlugZap,
   Printer,
+  RefreshCw,
+  Send,
+  Settings2,
+  ShieldCheck,
   X,
 } from 'lucide-react';
 import {
+  BridgeAction,
+  BridgeHealthResponseV1,
   compileRevit2027,
   exportBomCsv,
   exportCadDxf,
   exportDrawingSvg,
   exportSharedParametersTxt,
+  isValidBridgeToken,
   Language,
   ModelIR,
+  REVIT_BRIDGE_MAX_PORT,
+  REVIT_BRIDGE_MIN_PORT,
+  sanitizeBridgePort,
   SHARED_PARAMETERS_FILENAME,
 } from '../core';
 import { RFT_GUIDE } from '../i18n/rftGuide';
@@ -29,19 +42,66 @@ import {
   downloadPythonFile,
   downloadTextFile,
 } from '../services/exporter';
+import {
+  BridgeConnectionStatus,
+  BridgeSendResult,
+  createDefaultBridgeConfig,
+  RevitBridgeConfig,
+} from '../services/revitBridge';
 
 interface ExportModalProps {
   isOpen: boolean;
   onClose: () => void;
   model: ModelIR;
   language: Language;
+  bridgeConfig?: RevitBridgeConfig;
+  bridgeStatus?: BridgeConnectionStatus;
+  bridgeHealth?: BridgeHealthResponseV1 | null;
+  bridgeSending?: boolean;
+  bridgeLastResult?: BridgeSendResult | null;
+  initialBridgeSettingsOpen?: boolean;
+  onChangeBridgeConfig?: (patch: Partial<RevitBridgeConfig>) => void;
+  onCheckBridge?: () => void | Promise<void>;
+  onSendToRevit?: () => void | Promise<void>;
 }
 
-export function ExportModal({ isOpen, onClose, model, language }: ExportModalProps) {
+export function ExportModal({
+  isOpen,
+  onClose,
+  model,
+  language,
+  bridgeConfig,
+  bridgeStatus = 'offline',
+  bridgeHealth = null,
+  bridgeSending = false,
+  bridgeLastResult = null,
+  initialBridgeSettingsOpen = false,
+  onChangeBridgeConfig,
+  onCheckBridge,
+  onSendToRevit,
+}: ExportModalProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [busyFormat, setBusyFormat] = useState<string | null>(null);
   const [otherError, setOtherError] = useState<string | null>(null);
+  const [showBridgeSettings, setShowBridgeSettings] = useState(initialBridgeSettingsOpen);
+  const [showToken, setShowToken] = useState(false);
+
+  const effectiveBridgeConfig = useMemo(
+    () => bridgeConfig ?? createDefaultBridgeConfig(),
+    [bridgeConfig]
+  );
+  const [portDraft, setPortDraft] = useState(String(effectiveBridgeConfig.port));
+
+  useEffect(() => {
+    setPortDraft(String(effectiveBridgeConfig.port));
+  }, [effectiveBridgeConfig.port]);
+
+  useEffect(() => {
+    if (isOpen && initialBridgeSettingsOpen) {
+      setShowBridgeSettings(true);
+    }
+  }, [isOpen, initialBridgeSettingsOpen]);
 
   // Lazy compilation only while modal is open
   const compileResult = useMemo(() => {
@@ -161,6 +221,36 @@ export function ExportModal({ isOpen, onClose, model, language }: ExportModalPro
     [compileResult.script]
   );
   const guideSections = RFT_GUIDE[language];
+
+  const resolveBridgeErrorText = (res: BridgeSendResult): string => {
+    if (res.errorCode === 'BRIDGE_UNREACHABLE') {
+      return translate(language, 'bridge.error.unreachable');
+    }
+    if (res.errorCode === 'UNAUTHORIZED') {
+      return translate(language, 'bridge.error.unauthorized');
+    }
+    if (res.errorCode === 'INVALID_TOKEN') {
+      return translate(language, 'bridge.error.invalidToken');
+    }
+    if (res.errorCode === 'ORIGIN_FORBIDDEN') {
+      return translate(language, 'bridge.error.originForbidden');
+    }
+    return res.errorMessage || translate(language, 'bridge.error.generic');
+  };
+
+  const canSendViaBridge =
+    !compileResult.error &&
+    !bridgeSending &&
+    Boolean(onSendToRevit) &&
+    (bridgeStatus === 'connected' || isValidBridgeToken(effectiveBridgeConfig.token));
+
+  const commitPortDraft = (rawValue?: string) => {
+    const cleaned = sanitizeBridgePort(rawValue ?? portDraft);
+    setPortDraft(String(cleaned));
+    if (cleaned !== effectiveBridgeConfig.port) {
+      onChangeBridgeConfig?.({ port: cleaned });
+    }
+  };
 
   return (
     <dialog
@@ -310,6 +400,326 @@ export function ExportModal({ isOpen, onClose, model, language }: ExportModalPro
                 <p className="mt-2 font-mono-cad text-xs text-[#FCA5A5]">
                   {translate(language, 'export.copyFailed')}
                 </p>
+              )}
+            </div>
+
+            <div
+              data-testid="revit-bridge-card"
+              className="border border-[#2A2F38] bg-[#0E1013] p-3"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#2A2F38] pb-2.5">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <PlugZap className="h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
+                    <h2 className="font-mono-cad text-xs font-semibold text-[#E5E7EB]">
+                      {translate(language, 'bridge.title')}
+                    </h2>
+                    <span
+                      data-testid="bridge-status-badge"
+                      data-bridge-status={bridgeStatus}
+                      className={`inline-flex items-center gap-1.5 border px-1.5 py-0.5 font-mono-cad text-[10px] ${
+                        bridgeStatus === 'connected'
+                          ? 'border-[#22C55E]/60 bg-[#22C55E]/10 text-[#86EFAC]'
+                          : bridgeStatus === 'unauthorized'
+                            ? 'border-[#F59E0B]/60 bg-[#F59E0B]/10 text-[#FCD34D]'
+                            : bridgeStatus === 'checking'
+                              ? 'border-[#2563EB]/60 bg-[#2563EB]/10 text-[#93C5FD]'
+                              : bridgeStatus === 'error'
+                                ? 'border-[#EF4444]/60 bg-[#EF4444]/10 text-[#FCA5A5]'
+                                : 'border-[#2A2F38] bg-[#141619] text-[#9CA3AF]'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          bridgeStatus === 'connected'
+                            ? 'bg-[#4ADE80]'
+                            : bridgeStatus === 'unauthorized'
+                              ? 'bg-[#F59E0B]'
+                              : bridgeStatus === 'checking'
+                                ? 'bg-[#60A5FA]'
+                                : bridgeStatus === 'error'
+                                  ? 'bg-[#EF4444]'
+                                  : 'bg-[#6B7280]'
+                        }`}
+                      />
+                      {translate(language, `bridge.status.${bridgeStatus}`)}
+                      {bridgeStatus === 'connected' && bridgeHealth?.revitVersion
+                        ? ` · Revit ${bridgeHealth.revitVersion}`
+                        : ''}
+                      {bridgeStatus === 'connected' && bridgeHealth?.activeDocumentType
+                        ? ` (${translate(language, `bridge.docType.${bridgeHealth.activeDocumentType}`)})`
+                        : ''}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-[#9CA3AF]">
+                    {translate(language, 'bridge.subtitle')}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="bridge-settings-toggle"
+                    aria-expanded={showBridgeSettings}
+                    onClick={() => setShowBridgeSettings((prev) => !prev)}
+                    className="flex items-center gap-1 border border-[#2A2F38] bg-[#141619] px-2.5 py-1.5 font-mono-cad text-[11px] text-[#9CA3AF] hover:border-[#2563EB] hover:text-[#E5E7EB]"
+                  >
+                    <Settings2 className="h-3.5 w-3.5" />
+                    {translate(language, 'bridge.settingsToggle')}
+                  </button>
+
+                  {onCheckBridge && (
+                    <button
+                      type="button"
+                      data-testid="bridge-check-btn"
+                      disabled={bridgeStatus === 'checking'}
+                      onClick={() => void onCheckBridge()}
+                      className="flex items-center gap-1 border border-[#2A2F38] bg-[#141619] px-2.5 py-1.5 font-mono-cad text-[11px] text-[#E5E7EB] hover:border-[#2563EB] disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 ${bridgeStatus === 'checking' ? 'animate-spin' : ''}`}
+                      />
+                      {translate(language, 'bridge.checkBtn')}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    data-testid="bridge-send-btn"
+                    disabled={!canSendViaBridge}
+                    onClick={() => void onSendToRevit?.()}
+                    className={`flex items-center gap-1.5 border px-3 py-1.5 font-mono-cad text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                      bridgeStatus === 'connected'
+                        ? 'border-[#16A34A] bg-[#16A34A] text-white hover:bg-[#15803D]'
+                        : 'border-[#2563EB] bg-[#2563EB] text-white hover:bg-[#1D4ED8]'
+                    }`}
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    {bridgeSending
+                      ? translate(language, 'bridge.sending')
+                      : translate(language, 'bridge.sendBtn')}
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label
+                    htmlFor="bridge-action-select"
+                    className="font-mono-cad text-[11px] text-[#9CA3AF]"
+                  >
+                    {translate(language, 'bridge.actionLabel')}:
+                  </label>
+                  <select
+                    id="bridge-action-select"
+                    value={effectiveBridgeConfig.defaultAction}
+                    onChange={(e) =>
+                      onChangeBridgeConfig?.({
+                        defaultAction: e.target.value as BridgeAction,
+                      })
+                    }
+                    className="border border-[#2A2F38] bg-[#141619] px-2 py-1 font-mono-cad text-[11px] text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
+                  >
+                    <option value="generate_active_rfa">
+                      {translate(language, 'bridge.action.generate_active_rfa')}
+                    </option>
+                    <option value="create_and_load_rvt">
+                      {translate(language, 'bridge.action.create_and_load_rvt')}
+                    </option>
+                  </select>
+                </div>
+
+                <span className="inline-flex items-center gap-1 font-mono-cad text-[10px] text-[#9CA3AF]">
+                  <ShieldCheck className="h-3 w-3 text-[#60A5FA]" />
+                  127.0.0.1:{effectiveBridgeConfig.port}
+                </span>
+              </div>
+
+              {bridgeStatus === 'offline' && !showBridgeSettings && !bridgeLastResult && (
+                <p className="mt-2 text-[11px] text-[#9CA3AF]">
+                  {translate(language, 'bridge.offlineHint')}
+                </p>
+              )}
+
+              {bridgeStatus === 'unauthorized' && (
+                <p className="mt-2 text-[11px] text-[#FCD34D]">
+                  {translate(language, 'bridge.unauthorizedHint')}
+                </p>
+              )}
+
+              {showBridgeSettings && (
+                <div
+                  data-testid="bridge-settings-panel"
+                  className="mt-2.5 space-y-2.5 border border-[#2A2F38] bg-[#141619] p-2.5"
+                >
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                    <div>
+                      <label
+                        htmlFor="bridge-port"
+                        className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                      >
+                        {translate(language, 'bridge.portLabel')}
+                      </label>
+                      <input
+                        id="bridge-port"
+                        type="number"
+                        min={REVIT_BRIDGE_MIN_PORT}
+                        max={REVIT_BRIDGE_MAX_PORT}
+                        step={1}
+                        value={portDraft}
+                        onChange={(e) => setPortDraft(e.target.value)}
+                        onBlur={(e) => commitPortDraft(e.target.value)}
+                        className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label
+                        htmlFor="bridge-token"
+                        className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                      >
+                        {translate(language, 'bridge.tokenLabel')}
+                      </label>
+                      <div className="mt-1 flex items-center gap-1">
+                        <input
+                          id="bridge-token"
+                          type={showToken ? 'text' : 'password'}
+                          autoComplete="off"
+                          spellCheck={false}
+                          value={effectiveBridgeConfig.token}
+                          placeholder={translate(language, 'bridge.tokenPlaceholder')}
+                          onChange={(e) =>
+                            onChangeBridgeConfig?.({ token: e.target.value })
+                          }
+                          className="w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB] placeholder:text-[#6B7280] focus:border-[#2563EB] focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowToken((prev) => !prev)}
+                          aria-label={showToken ? 'Hide token' : 'Show token'}
+                          className="border border-[#2A2F38] bg-[#0E1013] p-1.5 text-[#9CA3AF] hover:text-[#E5E7EB]"
+                        >
+                          {showToken ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {effectiveBridgeConfig.defaultAction === 'create_and_load_rvt' ? (
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor="bridge-rft-path"
+                          className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                        >
+                          {translate(language, 'bridge.rftPathLabel')}
+                        </label>
+                        <input
+                          id="bridge-rft-path"
+                          type="text"
+                          value={effectiveBridgeConfig.rftPath}
+                          placeholder={translate(language, 'bridge.rftPathPlaceholder')}
+                          onChange={(e) =>
+                            onChangeBridgeConfig?.({ rftPath: e.target.value })
+                          }
+                          className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-[11px] text-[#E5E7EB] placeholder:text-[#6B7280] focus:border-[#2563EB] focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="bridge-save-dir"
+                          className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                        >
+                          {translate(language, 'bridge.saveDirLabel')}
+                        </label>
+                        <input
+                          id="bridge-save-dir"
+                          type="text"
+                          value={effectiveBridgeConfig.saveDirectory}
+                          placeholder={translate(language, 'bridge.saveDirPlaceholder')}
+                          onChange={(e) =>
+                            onChangeBridgeConfig?.({ saveDirectory: e.target.value })
+                          }
+                          className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-[11px] text-[#E5E7EB] placeholder:text-[#6B7280] focus:border-[#2563EB] focus:outline-none"
+                        />
+                      </div>
+                      <label className="flex items-center gap-2 text-[11px] text-[#D1D5DB] sm:col-span-2">
+                        <input
+                          id="bridge-overwrite-existing"
+                          type="checkbox"
+                          checked={effectiveBridgeConfig.overwriteExisting}
+                          onChange={(e) =>
+                            onChangeBridgeConfig?.({ overwriteExisting: e.target.checked })
+                          }
+                          className="accent-[#2563EB]"
+                        />
+                        {translate(language, 'bridge.overwriteExistingLabel')}
+                      </label>
+                    </div>
+                  ) : (
+                    <label className="flex items-center gap-2 text-[11px] text-[#D1D5DB]">
+                      <input
+                        id="bridge-replace-forms"
+                        type="checkbox"
+                        checked={effectiveBridgeConfig.replaceExistingForms}
+                        onChange={(e) =>
+                          onChangeBridgeConfig?.({ replaceExistingForms: e.target.checked })
+                        }
+                        className="accent-[#2563EB]"
+                      />
+                      {translate(language, 'bridge.replaceFormsLabel')}
+                    </label>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2A2F38] pt-2">
+                    <label className="flex items-center gap-2 text-[11px] text-[#9CA3AF]">
+                      <input
+                        id="bridge-autoconnect"
+                        type="checkbox"
+                        checked={effectiveBridgeConfig.autoConnect}
+                        onChange={(e) =>
+                          onChangeBridgeConfig?.({ autoConnect: e.target.checked })
+                        }
+                        className="accent-[#2563EB]"
+                      />
+                      {translate(language, 'bridge.autoConnectLabel')}
+                    </label>
+                    <span className="text-[10px] text-[#6B7280]">
+                      {translate(language, 'bridge.securityNote')}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {bridgeLastResult && (
+                <div
+                  role="status"
+                  data-testid="bridge-result-banner"
+                  className={`mt-2.5 border p-2 font-mono-cad text-[11px] ${
+                    bridgeLastResult.ok
+                      ? 'border-[#22C55E]/60 bg-[#22C55E]/10 text-[#BBF7D0]'
+                      : 'border-[#EF4444]/60 bg-[#EF4444]/10 text-[#FCA5A5]'
+                  }`}
+                >
+                  <p>
+                    {bridgeLastResult.ok
+                      ? bridgeLastResult.response?.message
+                      : resolveBridgeErrorText(bridgeLastResult)}
+                  </p>
+                  {bridgeLastResult.ok && bridgeLastResult.response?.summary && (
+                    <p className="mt-1 text-[10px] text-[#86EFAC]">
+                      {translate(language, 'bridge.sentSummary', {
+                        solids: bridgeLastResult.response.summary.solids,
+                        materialParams: bridgeLastResult.response.summary.materialParams,
+                        referencePlanes: bridgeLastResult.response.summary.referencePlanes,
+                      })}
+                      {bridgeLastResult.response.summary.savedRfaPath
+                        ? ` · ${bridgeLastResult.response.summary.savedRfaPath}`
+                        : ''}
+                    </p>
+                  )}
+                </div>
               )}
             </div>
 

@@ -2,6 +2,7 @@ export * from './types';
 export * from './geometry/sanitizer';
 export * from './geometry/origin';
 export * from './compiler/compileRevit2027';
+export * from './bridge/protocol';
 export { filterActivePrimitives, filterActiveSymbolicLines } from './export/shared';
 export { exportBomCsv } from './export/exportBomCsv';
 export { exportDrawingSvg } from './export/exportDrawingSvg';

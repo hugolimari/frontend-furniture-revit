@@ -6,3 +6,5 @@ playwright-report/
 test-results/
 *.local
 .DS_Store
+__pycache__/
+*.py[cod]

@@ -1,0 +1,4 @@
+title: "MuebleGen\nLive Bridge"
+tooltip: "Inicia o detiene el puente HTTP local seguro (127.0.0.1) para enviar familias desde MuebleGen Web en 1 clic (cero RCE)."
+author: "MuebleGen"
+context: zero-doc

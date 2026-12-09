@@ -1,0 +1,10 @@
+{
+  "builtin": "False",
+  "default_enabled": "True",
+  "type": "extension",
+  "rocket_mode_compatible": "False",
+  "name": "MuebleGenBridge",
+  "description": "Local zero-RCE HTTP bridge between MuebleGen Web Studio and Autodesk Revit 2024-2027 (pyRevit).",
+  "author": "MuebleGen",
+  "version": "1.0.0"
+}

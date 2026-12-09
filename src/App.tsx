@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, RotateCcw, X } from 'lucide-react';
 import {
   applyIdentityOverride,
   applyOriginMode,
   ArchitecturalFinishPreset,
+  BridgeHealthResponseV1,
   clampShininess,
   clampSmoothness,
   getStudioPresetsForTemplate,
@@ -22,6 +23,15 @@ import {
 } from './core';
 import { translate } from './i18n/strings';
 import { downloadPresetJsonFile, parseImportedPresetJson } from './services/presets';
+import {
+  BridgeConnectionStatus,
+  BridgeSendResult,
+  checkBridgeHealth,
+  loadBridgeConfig,
+  RevitBridgeConfig,
+  saveBridgeConfig,
+  sendModelToRevit,
+} from './services/revitBridge';
 import {
   buildDefaultMaterialsMap,
   buildDefaultParams,
@@ -43,6 +53,12 @@ export default function App() {
   const [fitTrigger, setFitTrigger] = useState(0);
   const [isInspectorOpen, setIsInspectorOpen] = useState(true);
   const [isExportOpen, setIsExportOpen] = useState(false);
+  const [openBridgeSettingsOnExport, setOpenBridgeSettingsOnExport] = useState(false);
+  const [bridgeConfig, setBridgeConfig] = useState<RevitBridgeConfig>(() => loadBridgeConfig());
+  const [bridgeStatus, setBridgeStatus] = useState<BridgeConnectionStatus>('offline');
+  const [bridgeHealth, setBridgeHealth] = useState<BridgeHealthResponseV1 | null>(null);
+  const [bridgeSending, setBridgeSending] = useState(false);
+  const [bridgeLastResult, setBridgeLastResult] = useState<BridgeSendResult | null>(null);
   const [presetBanner, setPresetBanner] = useState<{
     kind: 'ok' | 'error';
     message: string;
@@ -50,6 +66,33 @@ export default function App() {
 
   const latestWorkspaceRef = useRef(workspace);
   latestWorkspaceRef.current = workspace;
+  const latestBridgeConfigRef = useRef(bridgeConfig);
+  latestBridgeConfigRef.current = bridgeConfig;
+
+  useEffect(() => {
+    saveBridgeConfig(bridgeConfig);
+  }, [bridgeConfig]);
+
+  const handleCheckBridge = useCallback(async (overrideConfig?: RevitBridgeConfig) => {
+    const cfg = overrideConfig ?? latestBridgeConfigRef.current;
+    setBridgeStatus('checking');
+    const res = await checkBridgeHealth(cfg);
+    setBridgeStatus(res.status);
+    setBridgeHealth(res.health ?? null);
+    if (res.status === 'error' && res.errorCode === 'ORIGIN_FORBIDDEN') {
+      setBridgeLastResult({
+        ok: false,
+        errorCode: res.errorCode,
+        errorMessage: res.errorMessage,
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isExportOpen && bridgeConfig.autoConnect) {
+      void handleCheckBridge(latestBridgeConfigRef.current);
+    }
+  }, [isExportOpen, bridgeConfig.autoConnect, handleCheckBridge]);
 
   // Debounced persistence (250 ms) + flush on unload
   useEffect(() => {
@@ -544,6 +587,29 @@ export default function App() {
     downloadPresetJsonFile(workspace);
   };
 
+  const handleChangeBridgeConfig = (patch: Partial<RevitBridgeConfig>) => {
+    setBridgeLastResult(null);
+    setBridgeConfig((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleSendToRevit = async () => {
+    setBridgeSending(true);
+    setBridgeLastResult(null);
+    try {
+      const result = await sendModelToRevit(model, latestBridgeConfigRef.current);
+      setBridgeLastResult(result);
+      if (result.ok) {
+        setBridgeStatus('connected');
+      } else if (result.errorCode === 'UNAUTHORIZED') {
+        setBridgeStatus('unauthorized');
+      } else if (result.errorCode === 'BRIDGE_UNREACHABLE') {
+        setBridgeStatus('offline');
+      }
+    } finally {
+      setBridgeSending(false);
+    }
+  };
+
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0E1013] text-[#E5E7EB]">
       <TopBar
@@ -565,7 +631,16 @@ export default function App() {
         onResetTemplate={handleResetTemplate}
         onImportJsonFile={handleImportJsonFile}
         onExportJson={handleExportJson}
-        onOpenExport={() => setIsExportOpen(true)}
+        bridgeStatus={bridgeStatus}
+        bridgeRevitVersion={bridgeHealth?.revitVersion}
+        onOpenBridge={() => {
+          setOpenBridgeSettingsOnExport(bridgeStatus !== 'connected');
+          setIsExportOpen(true);
+        }}
+        onOpenExport={() => {
+          setOpenBridgeSettingsOnExport(false);
+          setIsExportOpen(true);
+        }}
       />
 
       <div className="relative flex flex-1 overflow-hidden">
@@ -678,9 +753,21 @@ export default function App() {
 
       <ExportModal
         isOpen={isExportOpen}
-        onClose={() => setIsExportOpen(false)}
+        onClose={() => {
+          setIsExportOpen(false);
+          setOpenBridgeSettingsOnExport(false);
+        }}
         model={model}
         language={workspace.language}
+        bridgeConfig={bridgeConfig}
+        bridgeStatus={bridgeStatus}
+        bridgeHealth={bridgeHealth}
+        bridgeSending={bridgeSending}
+        bridgeLastResult={bridgeLastResult}
+        initialBridgeSettingsOpen={openBridgeSettingsOnExport}
+        onChangeBridgeConfig={handleChangeBridgeConfig}
+        onCheckBridge={() => void handleCheckBridge()}
+        onSendToRevit={() => void handleSendToRevit()}
       />
     </div>
   );

@@ -49,6 +49,7 @@ export type SolidPrimitive =
       lod: LodVisibility;
       visibilityParamId?: string;
       partRole?: PartRole;
+      subcategory?: string;
     }
   | {
       kind: 'cylinder';
@@ -62,6 +63,7 @@ export type SolidPrimitive =
       lod: LodVisibility;
       visibilityParamId?: string;
       partRole?: PartRole;
+      subcategory?: string;
     }
   | {
       kind: 'polygon';
@@ -74,6 +76,7 @@ export type SolidPrimitive =
       lod: LodVisibility;
       visibilityParamId?: string;
       partRole?: PartRole;
+      subcategory?: string;
     }
   | {
       kind: 'stadium';
@@ -90,6 +93,7 @@ export type SolidPrimitive =
       lod: LodVisibility;
       visibilityParamId?: string;
       partRole?: PartRole;
+      subcategory?: string;
     }
   | {
       kind: 'arc_band';
@@ -106,6 +110,34 @@ export type SolidPrimitive =
       lod: LodVisibility;
       visibilityParamId?: string;
       partRole?: PartRole;
+      subcategory?: string;
+    };
+
+export type SymbolicLine2D =
+  | {
+      kind: 'line';
+      id: string;
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+      z?: number;
+      subcategory?: string;
+      visibilityParamId?: string;
+      lod?: Partial<Pick<LodVisibility, 'coarse' | 'medium' | 'fine'>>;
+    }
+  | {
+      kind: 'arc';
+      id: string;
+      cx: number;
+      cy: number;
+      radius: number;
+      angIni: number;
+      angFin: number;
+      z?: number;
+      subcategory?: string;
+      visibilityParamId?: string;
+      lod?: Partial<Pick<LodVisibility, 'coarse' | 'medium' | 'fine'>>;
     };
 
 export interface MaterialSpec {
@@ -167,6 +199,7 @@ export interface ModelIR {
   typeName: string;
   category: RevitCategoryId;
   primitives: SolidPrimitive[];
+  symbolicLines?: SymbolicLine2D[];
   materials: MaterialSpec[];
   infoParams: Array<{ revitName: string; meters: number }>;
   visibilityParams: Array<{ id: string; revitName: string; defaultValue: boolean }>;

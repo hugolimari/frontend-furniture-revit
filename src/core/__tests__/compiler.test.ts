@@ -94,6 +94,7 @@ const syntheticDummyTemplate: TemplateDefinition = {
           zFin: 0.45,
           materialId: 'wood',
           lod: LOD_ALL,
+          subcategory: 'Estructura',
         },
         {
           kind: 'cylinder',
@@ -106,6 +107,7 @@ const syntheticDummyTemplate: TemplateDefinition = {
           materialId: 'wood',
           lod: LOD_ALL,
           visibilityParamId: 'open_flag',
+          subcategory: 'Herrajes',
         },
         {
           kind: 'polygon',
@@ -152,6 +154,31 @@ const syntheticDummyTemplate: TemplateDefinition = {
           lod: LOD_ALL,
         },
       ],
+      symbolicLines: [
+        {
+          kind: 'line',
+          id: 'sym_l1',
+          x1: 0,
+          y1: 0,
+          x2: 0,
+          y2: -0.4,
+          z: 0,
+          subcategory: 'Abatimiento_2D',
+          visibilityParamId: 'open_flag',
+        },
+        {
+          kind: 'arc',
+          id: 'sym_a1',
+          cx: 0,
+          cy: 0,
+          radius: 0.4,
+          angIni: -Math.PI / 2,
+          angFin: 0,
+          z: 0,
+          subcategory: 'Abatimiento_2D',
+          visibilityParamId: 'open_flag',
+        },
+      ],
     };
     return validateModelIR(model);
   },
@@ -193,6 +220,10 @@ function assertStaticIronPython27(pySource: string): void {
   expect(pySource).toContain('GenericForm');
   expect(pySource).toContain('M_TO_FT = 1.0 / 0.3048');
   expect(pySource).toContain('FamilyElementVisibility');
+  expect(pySource).toContain('FamilyElementVisibilityType.ViewSpecific');
+  expect(pySource).toContain('GraphicsStyleType.Projection');
+  expect(pySource).toContain('NewSubcategory');
+  expect(pySource).toContain('NewSymbolicCurve');
   expect(pySource).toContain('AssociateElementParameterToFamilyParameter');
   expect(pySource).toContain('"%d mm" % mm_int');
 }
@@ -219,6 +250,9 @@ describe('compileRevit2027 & IronPython 2.7 kernel', () => {
     const parsed = JSON.parse(decodedJson) as ModelIR;
     expect(parsed.templateId).toBe('dummy_bench');
     expect(parsed.primitives).toHaveLength(5);
+    expect(parsed.primitives[0].subcategory).toBe('Estructura');
+    expect(parsed.symbolicLines).toHaveLength(2);
+    expect(parsed.symbolicLines?.[0].subcategory).toBe('Abatimiento_2D');
     expect(parsed.materials[0].revitName).toBe('Madera Roble — Especial');
     expect(parsed.infoParams[0]).toEqual({ revitName: 'Info_Width', meters: 1.25 });
     expect(parsed.derivedParams[0]).toMatchObject({
@@ -226,5 +260,26 @@ describe('compileRevit2027 & IronPython 2.7 kernel', () => {
       sourceRevitName: 'Open_Flag',
       op: 'not',
     });
+  });
+
+  it('emits Revit 2027 subcategory and symbolic curve bindings without Model-only flags on ViewSpecific', () => {
+    const { resolved } = syntheticDummyTemplate.resolveParams({ open_flag: true });
+    const matMap = Object.fromEntries(
+      syntheticDummyTemplate.defaultMaterials.map((m) => [m.id, m])
+    );
+    const py = compileRevit2027(syntheticDummyTemplate.buildModel(resolved, matMap));
+
+    expect(py).toContain('doc.OwnerFamily.FamilyCategory');
+    expect(py).toContain('doc.Settings.Categories.NewSubcategory(parent_cat, name)');
+    expect(py).toContain('ext.Subcategory = subcat');
+    expect(py).toContain('doc.FamilyCreate.NewSymbolicCurve(geom_curve, sp)');
+    expect(py).toContain('sym_curve.LineStyle = gs');
+
+    const symVisMatch = py.match(/def configure_symbolic_visibility[\s\S]*?(?=\ndef\s|\nPAYLOAD_B64)/);
+    expect(symVisMatch).not.toBeNull();
+    expect(symVisMatch![0]).toContain('FamilyElementVisibilityType.ViewSpecific');
+    expect(symVisMatch![0]).not.toContain('IsShownInTopBottom');
+    expect(symVisMatch![0]).not.toContain('IsShownInFrontBack');
+    expect(symVisMatch![0]).not.toContain('IsShownInLeftRight');
   });
 });

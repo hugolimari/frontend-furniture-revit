@@ -6,6 +6,7 @@ import {
   QUANTIZE_STEP,
   REVIT_NAME_REGEX,
   SolidPrimitive,
+  SymbolicLine2D,
 } from '../types';
 
 export class GeometryValidationError extends Error {
@@ -140,7 +141,100 @@ function normalizeLoop2D(loop: Loop2D, primitiveId: string): Loop2D {
   };
 }
 
+const FORBIDDEN_SUBCATEGORY_CHARS = /[\\:{}[\]|;<>?`~]/;
+
+function normalizeSubcategory(
+  subcategory: string | undefined,
+  elementId: string
+): string | undefined {
+  if (subcategory === undefined) {
+    return undefined;
+  }
+  const trimmed = subcategory.trim();
+  if (!trimmed || FORBIDDEN_SUBCATEGORY_CHARS.test(trimmed)) {
+    throw new GeometryValidationError(
+      elementId,
+      'INVALID_SUBCATEGORY',
+      `Invalid subcategory "${subcategory}" on "${elementId}"`
+    );
+  }
+  return trimmed;
+}
+
+function normalizeSymbolicLine(s: SymbolicLine2D): SymbolicLine2D {
+  const z = quantizeMeters(s.z ?? 0, s.id);
+  const subcategory = normalizeSubcategory(s.subcategory, s.id);
+
+  if (s.kind === 'line') {
+    const x1 = quantizeMeters(s.x1, s.id);
+    const y1 = quantizeMeters(s.y1, s.id);
+    const x2 = quantizeMeters(s.x2, s.id);
+    const y2 = quantizeMeters(s.y2, s.id);
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    if (len < MIN_CURVE_METERS) {
+      throw new GeometryValidationError(
+        s.id,
+        'SHORT_CURVE',
+        `Symbolic line "${s.id}" length ${len.toFixed(4)}m is below ${MIN_CURVE_METERS}m`
+      );
+    }
+    return {
+      ...s,
+      x1,
+      y1,
+      x2,
+      y2,
+      z,
+      ...(subcategory !== undefined ? { subcategory } : {}),
+    };
+  }
+
+  const cx = quantizeMeters(s.cx, s.id);
+  const cy = quantizeMeters(s.cy, s.id);
+  const radius = quantizeMeters(s.radius, s.id);
+  if (radius < MIN_CURVE_METERS) {
+    throw new GeometryValidationError(
+      s.id,
+      'SHORT_RADIUS',
+      `Symbolic arc "${s.id}" radius ${radius}m is below ${MIN_CURVE_METERS}m`
+    );
+  }
+  if (!Number.isFinite(s.angIni) || !Number.isFinite(s.angFin)) {
+    throw new GeometryValidationError(
+      s.id,
+      'NON_FINITE',
+      `Non-finite arc angles on symbolic arc "${s.id}"`
+    );
+  }
+  const sweep = s.angFin - s.angIni;
+  if (sweep < 0.05 || sweep > 1.95 * Math.PI) {
+    throw new GeometryValidationError(
+      s.id,
+      'INVALID_ARC_SWEEP',
+      `Symbolic arc "${s.id}" sweep ${sweep.toFixed(4)} rad must lie in [0.05, ${(1.95 * Math.PI).toFixed(4)}]`
+    );
+  }
+  const chordAngle = sweep > Math.PI ? sweep / 4 : sweep / 2;
+  const chord = 2 * radius * Math.sin(chordAngle);
+  if (chord < MIN_CURVE_METERS) {
+    throw new GeometryValidationError(
+      s.id,
+      'SHORT_ARC_CHORD',
+      `Symbolic arc "${s.id}" chord ${chord.toFixed(4)}m is below ${MIN_CURVE_METERS}m`
+    );
+  }
+  return {
+    ...s,
+    cx,
+    cy,
+    radius,
+    z,
+    ...(subcategory !== undefined ? { subcategory } : {}),
+  };
+}
+
 function normalizePrimitive(p: SolidPrimitive): SolidPrimitive {
+  const subcategory = normalizeSubcategory(p.subcategory, p.id);
   const zIni = quantizeMeters(p.zIni, p.id);
   const zFin = quantizeMeters(p.zFin, p.id);
   if (zFin - zIni < MIN_CURVE_METERS) {
@@ -164,7 +258,7 @@ function normalizePrimitive(p: SolidPrimitive): SolidPrimitive {
           `Box "${p.id}" spans (${(x2 - x1).toFixed(4)}m x ${(y2 - y1).toFixed(4)}m) below ${MIN_CURVE_METERS}m`
         );
       }
-      return { ...p, x1, y1, x2, y2, zIni, zFin };
+      return { ...p, x1, y1, x2, y2, zIni, zFin, ...(subcategory !== undefined ? { subcategory } : {}) };
     }
     case 'cylinder': {
       const cx = quantizeMeters(p.cx, p.id);
@@ -177,12 +271,12 @@ function normalizePrimitive(p: SolidPrimitive): SolidPrimitive {
           `Cylinder "${p.id}" radius ${radius}m is below ${MIN_CURVE_METERS}m`
         );
       }
-      return { ...p, cx, cy, radius, zIni, zFin };
+      return { ...p, cx, cy, radius, zIni, zFin, ...(subcategory !== undefined ? { subcategory } : {}) };
     }
     case 'polygon': {
       const outer = validatePointLoop(p.outer, true, p.id);
       const holes = p.holes?.map((h) => normalizeLoop2D(h, p.id));
-      return { ...p, outer, holes, zIni, zFin };
+      return { ...p, outer, holes, zIni, zFin, ...(subcategory !== undefined ? { subcategory } : {}) };
     }
     case 'stadium': {
       const cx = quantizeMeters(p.cx, p.id);
@@ -205,6 +299,7 @@ function normalizePrimitive(p: SolidPrimitive): SolidPrimitive {
           halfStraight: 0,
           zIni,
           zFin,
+          ...(subcategory !== undefined ? { subcategory } : {}),
         };
       }
       let innerHole = p.innerHole;
@@ -220,7 +315,7 @@ function normalizePrimitive(p: SolidPrimitive): SolidPrimitive {
         }
         innerHole = { rMinor: ir, halfStraight: ih < 0.0015 ? 0 : ih };
       }
-      return { ...p, cx, cy, rMinor, halfStraight, innerHole, zIni, zFin };
+      return { ...p, cx, cy, rMinor, halfStraight, innerHole, zIni, zFin, ...(subcategory !== undefined ? { subcategory } : {}) };
     }
     case 'arc_band': {
       const cx = quantizeMeters(p.cx, p.id);
@@ -254,7 +349,7 @@ function normalizePrimitive(p: SolidPrimitive): SolidPrimitive {
           `Arc band "${p.id}" inner chord ${innerChord.toFixed(4)}m is below ${MIN_CURVE_METERS}m`
         );
       }
-      return { ...p, cx, cy, rInt, rExt, zIni, zFin };
+      return { ...p, cx, cy, rInt, rExt, zIni, zFin, ...(subcategory !== undefined ? { subcategory } : {}) };
     }
   }
 }
@@ -416,6 +511,17 @@ export function validateModelIR(model: ModelIR): ModelIR {
     return normalizePrimitive(rawPrim);
   });
 
+  const normalizedSymbolicLines = model.symbolicLines?.map((rawSym) => {
+    if (rawSym.visibilityParamId && !visIds.has(rawSym.visibilityParamId)) {
+      throw new GeometryValidationError(
+        rawSym.id,
+        'UNKNOWN_VISIBILITY_PARAM',
+        `Symbolic line "${rawSym.id}" references unknown visibilityParamId "${rawSym.visibilityParamId}"`
+      );
+    }
+    return normalizeSymbolicLine(rawSym);
+  });
+
   const visMap = new Map<string, boolean>();
   for (const vp of model.visibilityParams) visMap.set(vp.id, vp.defaultValue);
   for (const dp of model.derivedParams) visMap.set(dp.id, dp.resolvedValue);
@@ -428,6 +534,7 @@ export function validateModelIR(model: ModelIR): ModelIR {
   return {
     ...model,
     primitives: normalizedPrimitives,
+    ...(normalizedSymbolicLines !== undefined ? { symbolicLines: normalizedSymbolicLines } : {}),
     fullBounds,
     activeBounds,
   };

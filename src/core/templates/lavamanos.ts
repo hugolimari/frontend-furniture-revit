@@ -9,6 +9,7 @@ import {
   ParamValue,
   RevitCategoryId,
   SolidPrimitive,
+  SymbolicLine2D,
   TemplateDefinition,
 } from '../types';
 import { clampIntWithNotice, clampLengthWithNotice } from './helpers';
@@ -361,6 +362,7 @@ export const lavamanosTemplate: TemplateDefinition = {
 
     const placements = distributeBasins(modo, anchoX, largoY, prof, count);
     const primitives: SolidPrimitive[] = [];
+    const symbolicLines: SymbolicLine2D[] = [];
 
     const outerDeck: Array<[number, number]> =
       modo === 'L'
@@ -398,6 +400,7 @@ export const lavamanosTemplate: TemplateDefinition = {
       materialId: 'mesada',
       lod: LOD_FULL,
       partRole: 'panel',
+      subcategory: 'Encimera',
     });
 
     // Sanitary backsplash along walls (Yes/No)
@@ -414,6 +417,7 @@ export const lavamanosTemplate: TemplateDefinition = {
       lod: LOD_NO_COARSE,
       visibilityParamId: 'Mostrar_Zocalo_Superior_Muro',
       partRole: 'trim',
+      subcategory: 'Encimera',
     });
     if (modo === 'L') {
       primitives.push({
@@ -429,6 +433,7 @@ export const lavamanosTemplate: TemplateDefinition = {
         lod: LOD_NO_COARSE,
         visibilityParamId: 'Mostrar_Zocalo_Superior_Muro',
         partRole: 'trim',
+        subcategory: 'Encimera',
       });
     }
 
@@ -449,6 +454,7 @@ export const lavamanosTemplate: TemplateDefinition = {
         materialId: 'porcelana',
         lod: LOD_FULL,
         partRole: 'fixture',
+        subcategory: 'Bachas',
       });
       primitives.push({
         kind: 'stadium',
@@ -463,6 +469,7 @@ export const lavamanosTemplate: TemplateDefinition = {
         materialId: 'porcelana',
         lod: LOD_FULL,
         partRole: 'fixture',
+        subcategory: 'Bachas',
       });
       primitives.push({
         kind: 'cylinder',
@@ -475,6 +482,7 @@ export const lavamanosTemplate: TemplateDefinition = {
         materialId: 'oscuro',
         lod: LOD_FULL,
         partRole: 'fixture',
+        subcategory: 'Bachas',
       });
       primitives.push({
         kind: 'cylinder',
@@ -487,6 +495,7 @@ export const lavamanosTemplate: TemplateDefinition = {
         materialId: 'cromo',
         lod: LOD_SIPHON,
         partRole: 'fixture',
+        subcategory: 'Griferia',
       });
       primitives.push({
         kind: 'cylinder',
@@ -499,6 +508,7 @@ export const lavamanosTemplate: TemplateDefinition = {
         materialId: 'oscuro',
         lod: LOD_FULL,
         partRole: 'fixture',
+        subcategory: 'Griferia',
       });
       primitives.push({
         kind: 'cylinder',
@@ -511,6 +521,7 @@ export const lavamanosTemplate: TemplateDefinition = {
         materialId: 'cromo',
         lod: LOD_FULL,
         partRole: 'fixture',
+        subcategory: 'Griferia',
       });
 
       if (b.orientation === 'H') {
@@ -526,6 +537,7 @@ export const lavamanosTemplate: TemplateDefinition = {
           materialId: 'cromo',
           lod: LOD_FULL,
           partRole: 'fixture',
+          subcategory: 'Griferia',
         });
       } else {
         primitives.push({
@@ -540,6 +552,7 @@ export const lavamanosTemplate: TemplateDefinition = {
           materialId: 'cromo',
           lod: LOD_FULL,
           partRole: 'fixture',
+          subcategory: 'Griferia',
         });
       }
     });
@@ -565,6 +578,7 @@ export const lavamanosTemplate: TemplateDefinition = {
         lod: LOD_NO_PLAN,
         visibilityParamId: 'Mostrar_Gabinete_Inferior',
         partRole: 'trim',
+        subcategory: 'Gabinete',
       });
       primitives.push({
         kind: 'polygon',
@@ -576,7 +590,32 @@ export const lavamanosTemplate: TemplateDefinition = {
         lod: LOD_NO_PLAN,
         visibilityParamId: 'Mostrar_Gabinete_Inferior',
         partRole: 'panel',
+        subcategory: 'Gabinete',
       });
+      symbolicLines.push(
+        {
+          kind: 'line',
+          id: 'sym_gabinete_proy_x',
+          x1: 0.02,
+          y1: yInt - ret,
+          x2: xInt + ret,
+          y2: yInt - ret,
+          z: 0,
+          subcategory: 'Proyeccion_2D',
+          visibilityParamId: 'Mostrar_Gabinete_Inferior',
+        },
+        {
+          kind: 'line',
+          id: 'sym_gabinete_proy_y',
+          x1: xInt + ret,
+          y1: yInt - ret,
+          x2: xInt + ret,
+          y2: largoY - 0.02,
+          z: 0,
+          subcategory: 'Proyeccion_2D',
+          visibilityParamId: 'Mostrar_Gabinete_Inferior',
+        }
+      );
     } else {
       primitives.push({
         kind: 'box',
@@ -591,6 +630,7 @@ export const lavamanosTemplate: TemplateDefinition = {
         lod: LOD_NO_PLAN,
         visibilityParamId: 'Mostrar_Gabinete_Inferior',
         partRole: 'trim',
+        subcategory: 'Gabinete',
       });
       primitives.push({
         kind: 'box',
@@ -605,6 +645,18 @@ export const lavamanosTemplate: TemplateDefinition = {
         lod: LOD_NO_PLAN,
         visibilityParamId: 'Mostrar_Gabinete_Inferior',
         partRole: 'panel',
+        subcategory: 'Gabinete',
+      });
+      symbolicLines.push({
+        kind: 'line',
+        id: 'sym_gabinete_proy_frente',
+        x1: 0.02,
+        y1: prof - ret,
+        x2: anchoX - 0.02,
+        y2: prof - ret,
+        z: 0,
+        subcategory: 'Proyeccion_2D',
+        visibilityParamId: 'Mostrar_Gabinete_Inferior',
       });
     }
 
@@ -624,6 +676,7 @@ export const lavamanosTemplate: TemplateDefinition = {
           : `Lavamanos Recto ${anchoX.toFixed(2)}x${prof.toFixed(2)}x${altura.toFixed(2)}m (${count})`,
       category: categoryOverride ?? this.defaultCategory,
       primitives,
+      symbolicLines,
       materials,
       infoParams,
       visibilityParams: [

@@ -1,16 +1,69 @@
-import { ModelIR, SolidPrimitive } from '../types';
+import { ModelIR, SolidPrimitive, SymbolicLine2D } from '../types';
 import {
   buildMaterialMap,
   filterActivePrimitives,
+  filterActiveSymbolicLines,
   sampleArcBandPoints,
   sampleCirclePoints,
   sampleLoopPoints,
   sampleStadiumPoints,
 } from './shared';
 
-function sanitizeLayerName(raw: string): string {
+function sanitizeLayerName(raw: string, prefix = 'MG_'): string {
   const clean = raw.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
-  return `MG_${clean || 'DEFAULT'}`.slice(0, 31);
+  return `${prefix}${clean || 'DEFAULT'}`.slice(0, 31);
+}
+
+function normalizeDxfAngleDeg(rad: number): number {
+  const deg = (rad * 180) / Math.PI;
+  const wrapped = ((deg % 360) + 360) % 360;
+  return wrapped === 360 ? 0 : wrapped;
+}
+
+function emitSymbolicEntity(sym: SymbolicLine2D, layer: string): string[] {
+  const z = sym.z ?? 0;
+  if (sym.kind === 'line') {
+    return [
+      '0',
+      'LINE',
+      '8',
+      layer,
+      '6',
+      'DASHED',
+      '10',
+      formatNum(sym.x1),
+      '20',
+      formatNum(sym.y1),
+      '30',
+      formatNum(z),
+      '11',
+      formatNum(sym.x2),
+      '21',
+      formatNum(sym.y2),
+      '31',
+      formatNum(z),
+    ];
+  }
+  return [
+    '0',
+    'ARC',
+    '8',
+    layer,
+    '6',
+    'DASHED',
+    '10',
+    formatNum(sym.cx),
+    '20',
+    formatNum(sym.cy),
+    '30',
+    formatNum(z),
+    '40',
+    formatNum(sym.radius),
+    '50',
+    formatNum(normalizeDxfAngleDeg(sym.angIni)),
+    '51',
+    formatNum(normalizeDxfAngleDeg(sym.angFin)),
+  ];
 }
 
 function formatNum(n: number): string {
@@ -159,15 +212,67 @@ function emitPrimitiveEntities(prim: SolidPrimitive, layer: string): string[] {
  */
 export function exportCadDxf(model: ModelIR): string {
   const active = filterActivePrimitives(model);
+  const activeSymbolic = filterActiveSymbolicLines(model);
   const matMap = buildMaterialMap(model);
   const lines: string[] = [];
 
+  const symLayers = Array.from(
+    new Set(activeSymbolic.map((s) => sanitizeLayerName(s.subcategory ?? 'SYMBOLIC', 'MG_SYM_')))
+  );
+
   lines.push('0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1009', '9', '$INSUNITS', '70', '6', '0', 'ENDSEC');
 
-  lines.push('0', 'SECTION', '2', 'TABLES', '0', 'TABLE', '2', 'LAYER', '70', String(model.materials.length));
+  lines.push('0', 'SECTION', '2', 'TABLES');
+  lines.push(
+    '0',
+    'TABLE',
+    '2',
+    'LTYPE',
+    '70',
+    '2',
+    '0',
+    'LTYPE',
+    '2',
+    'CONTINUOUS',
+    '70',
+    '0',
+    '3',
+    'Solid line',
+    '72',
+    '65',
+    '73',
+    '0',
+    '40',
+    '0.0',
+    '0',
+    'LTYPE',
+    '2',
+    'DASHED',
+    '70',
+    '0',
+    '3',
+    'Dashed __ __ __ __',
+    '72',
+    '65',
+    '73',
+    '2',
+    '40',
+    '0.0600',
+    '49',
+    '0.0400',
+    '49',
+    '-0.0200',
+    '0',
+    'ENDTAB'
+  );
+
+  lines.push('0', 'TABLE', '2', 'LAYER', '70', String(model.materials.length + symLayers.length));
   for (let i = 0; i < model.materials.length; i++) {
     const mat = model.materials[i];
     lines.push('0', 'LAYER', '2', sanitizeLayerName(mat.id), '70', '0', '62', String((i % 7) + 1), '6', 'CONTINUOUS');
+  }
+  for (const symLayer of symLayers) {
+    lines.push('0', 'LAYER', '2', symLayer, '70', '0', '62', '5', '6', 'DASHED');
   }
   lines.push('0', 'ENDTAB', '0', 'ENDSEC');
 
@@ -175,6 +280,10 @@ export function exportCadDxf(model: ModelIR): string {
   for (const prim of active) {
     const matId = matMap[prim.materialId]?.id ?? prim.materialId;
     lines.push(...emitPrimitiveEntities(prim, sanitizeLayerName(matId)));
+  }
+  for (const sym of activeSymbolic) {
+    const symLayer = sanitizeLayerName(sym.subcategory ?? 'SYMBOLIC', 'MG_SYM_');
+    lines.push(...emitSymbolicEntity(sym, symLayer));
   }
   lines.push('0', 'ENDSEC', '0', 'EOF');
 

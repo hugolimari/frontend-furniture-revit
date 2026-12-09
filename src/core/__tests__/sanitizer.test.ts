@@ -209,4 +209,98 @@ describe('sanitizer & geometry invariants', () => {
     expect(evalVisibilityParam('HideChair', { ShowChair: false }, out.derivedParams)).toBe(true);
     expect(computeBounds(out.primitives, () => true)).toEqual([0, 2, -0.52, 0.8, 0, 0.9]);
   });
+
+  it('validates subcategories and 2D symbolic lines without mutating activeBounds', () => {
+    const valid = validateModelIR(
+      makeModel({
+        primitives: [
+          {
+            kind: 'box',
+            id: 'frame',
+            x1: 0,
+            y1: 0,
+            x2: 1,
+            y2: 0.4,
+            zIni: 0,
+            zFin: 0.8,
+            materialId: 'mat1',
+            lod: LOD_ALL,
+            subcategory: '  Estructura  ',
+          },
+        ],
+        symbolicLines: [
+          {
+            kind: 'line',
+            id: 'swing_leaf',
+            x1: 0,
+            y1: 0,
+            x2: 0,
+            y2: -0.450000001,
+            subcategory: ' Abatimiento_2D ',
+          },
+          {
+            kind: 'arc',
+            id: 'swing_arc',
+            cx: 0,
+            cy: 0,
+            radius: 0.45,
+            angIni: -Math.PI / 2,
+            angFin: 0,
+            subcategory: 'Abatimiento_2D',
+          },
+        ],
+      })
+    );
+
+    expect(valid.primitives[0].subcategory).toBe('Estructura');
+    expect(valid.symbolicLines?.[0].subcategory).toBe('Abatimiento_2D');
+    expect(valid.symbolicLines?.[0].z).toBe(0);
+    if (valid.symbolicLines?.[0].kind === 'line') {
+      expect(valid.symbolicLines[0].y2).toBe(-0.45);
+    }
+    // Symbolic lines do not distort 3D solid bounds
+    expect(valid.activeBounds).toEqual([0, 1, 0, 0.4, 0, 0.8]);
+
+    // Rejects forbidden subcategory chars
+    expect(() =>
+      validateModelIR(
+        makeModel({
+          primitives: [
+            {
+              kind: 'box',
+              id: 'bad_sub',
+              x1: 0,
+              y1: 0,
+              x2: 0.5,
+              y2: 0.5,
+              zIni: 0,
+              zFin: 0.5,
+              materialId: 'mat1',
+              lod: LOD_ALL,
+              subcategory: 'Bad:Name',
+            },
+          ],
+        })
+      )
+    ).toThrow(GeometryValidationError);
+
+    // Rejects short symbolic lines and invalid arc sweeps
+    expect(() =>
+      validateModelIR(
+        makeModel({
+          symbolicLines: [{ kind: 'line', id: 'tiny', x1: 0, y1: 0, x2: 0.001, y2: 0 }],
+        })
+      )
+    ).toThrow(GeometryValidationError);
+
+    expect(() =>
+      validateModelIR(
+        makeModel({
+          symbolicLines: [
+            { kind: 'arc', id: 'bad_arc', cx: 0, cy: 0, radius: 0.3, angIni: 0, angFin: 0.01 },
+          ],
+        })
+      )
+    ).toThrow(GeometryValidationError);
+  });
 });

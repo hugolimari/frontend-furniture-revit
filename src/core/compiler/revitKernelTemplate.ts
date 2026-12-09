@@ -22,6 +22,7 @@ from Autodesk.Revit.DB import (
     FamilyElementVisibilityType,
     FilteredElementCollector,
     GenericForm,
+    GraphicsStyleType,
     GroupTypeId,
     Line,
     Material,
@@ -57,6 +58,23 @@ def get_or_create_material(doc, mat_spec):
     mat.Shininess = int(mat_spec.get("shininess", 60))
     mat.Smoothness = int(mat_spec.get("smoothness", 50))
     return mat_id
+
+
+def get_or_create_subcategory(doc, cache, name):
+    if not name:
+        return None
+    if name in cache:
+        return cache[name]
+    parent_cat = doc.OwnerFamily.FamilyCategory
+    if parent_cat is None:
+        return None
+    for existing in parent_cat.SubCategories:
+        if existing.Name == name:
+            cache[name] = existing
+            return existing
+    subcat = doc.Settings.Categories.NewSubcategory(parent_cat, name)
+    cache[name] = subcat
+    return subcat
 
 
 def get_or_create_sketch_plane(doc, cache, z_ini_m):
@@ -219,6 +237,27 @@ def configure_lod(element, lod):
     element.SetVisibility(vis)
 
 
+def build_symbolic_curve(sym, z_ft):
+    kind = sym["kind"]
+    if kind == "line":
+        p1 = XYZ(m_ft(sym["x1"]), m_ft(sym["y1"]), z_ft)
+        p2 = XYZ(m_ft(sym["x2"]), m_ft(sym["y2"]), z_ft)
+        return Line.CreateBound(p1, p2)
+    if kind == "arc":
+        c = XYZ(m_ft(sym["cx"]), m_ft(sym["cy"]), z_ft)
+        r = m_ft(sym["radius"])
+        return Arc.Create(c, r, float(sym["angIni"]), float(sym["angFin"]), XYZ.BasisX, XYZ.BasisY)
+    raise Exception("Linea simbolica no soportada: %s" % kind)
+
+
+def configure_symbolic_visibility(element, lod):
+    vis = FamilyElementVisibility(FamilyElementVisibilityType.ViewSpecific)
+    vis.IsShownInCoarse = bool(lod.get("coarse", True))
+    vis.IsShownInMedium = bool(lod.get("medium", True))
+    vis.IsShownInFine = bool(lod.get("fine", True))
+    element.SetVisibility(vis)
+
+
 def ensure_parameter(fm, name, group_id, spec_id, is_instance):
     for fp in fm.Parameters:
         if fp.Definition.Name == name:
@@ -304,6 +343,7 @@ def main():
             fam_vis_params[dp["id"]] = p_der
 
         sp_cache = {}
+        subcat_cache = {}
         for prim in payload["primitives"]:
             current_prim_id = prim["id"]
             current_prim_kind = prim["kind"]
@@ -318,11 +358,44 @@ def main():
             if p_mat is not None:
                 p_mat.Set(mat_map[prim["materialId"]])
 
+            subcat_name = prim.get("subcategory")
+            if subcat_name:
+                subcat = get_or_create_subcategory(doc, subcat_cache, subcat_name)
+                if subcat is not None:
+                    ext.Subcategory = subcat
+
             configure_lod(ext, prim["lod"])
 
             vis_id = prim.get("visibilityParamId")
             if vis_id and vis_id in fam_vis_params:
                 p_is_vis = ext.get_Parameter(BuiltInParameter.IS_VISIBLE_PARAM)
+                if p_is_vis is not None:
+                    fm.AssociateElementParameterToFamilyParameter(p_is_vis, fam_vis_params[vis_id])
+
+        sym_lines = payload.get("symbolicLines", [])
+        for sym in sym_lines:
+            current_prim_id = sym["id"]
+            current_prim_kind = "symbolic_%s" % sym["kind"]
+            z_m = float(sym.get("z", 0.0))
+            current_z_range = "%.4f" % z_m
+
+            sp, z_ft = get_or_create_sketch_plane(doc, sp_cache, z_m)
+            geom_curve = build_symbolic_curve(sym, z_ft)
+            sym_curve = doc.FamilyCreate.NewSymbolicCurve(geom_curve, sp)
+
+            subcat_name = sym.get("subcategory")
+            if subcat_name:
+                subcat = get_or_create_subcategory(doc, subcat_cache, subcat_name)
+                if subcat is not None:
+                    gs = subcat.GetGraphicsStyle(GraphicsStyleType.Projection)
+                    if gs is not None:
+                        sym_curve.LineStyle = gs
+
+            configure_symbolic_visibility(sym_curve, sym.get("lod") or {})
+
+            vis_id = sym.get("visibilityParamId")
+            if vis_id and vis_id in fam_vis_params:
+                p_is_vis = sym_curve.get_Parameter(BuiltInParameter.IS_VISIBLE_PARAM)
                 if p_is_vis is not None:
                     fm.AssociateElementParameterToFamilyParameter(p_is_vis, fam_vis_params[vis_id])
 
@@ -335,7 +408,13 @@ def main():
             fm.Set(p_comm, ident["typeComments"])
 
         t.Commit()
-        TaskDialog.Show("MuebleGen", u"Familia generada con éxito (%d sólidos)." % len(payload["primitives"]))
+        if len(sym_lines) > 0:
+            TaskDialog.Show(
+                "MuebleGen",
+                u"Familia generada con éxito (%d sólidos, %d líneas simbólicas 2D)." % (len(payload["primitives"]), len(sym_lines)),
+            )
+        else:
+            TaskDialog.Show("MuebleGen", u"Familia generada con éxito (%d sólidos)." % len(payload["primitives"]))
     except Exception as ex:
         t.RollBack()
         TaskDialog.Show(

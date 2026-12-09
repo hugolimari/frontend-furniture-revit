@@ -1,9 +1,6 @@
-import { Loop2D, MaterialSpec, ModelIR, SolidPrimitive } from '../types';
+import { Loop2D, MaterialSpec, ModelIR, SolidPrimitive, SymbolicLine2D } from '../types';
 
-/**
- * Returns only the primitives enabled by the current visibilityParams and derivedParams state.
- */
-export function filterActivePrimitives(model: ModelIR): SolidPrimitive[] {
+function buildVisibilityMap(model: ModelIR): Map<string, boolean> {
   const visMap = new Map<string, boolean>();
   for (const vp of model.visibilityParams) {
     visMap.set(vp.id, vp.defaultValue);
@@ -11,8 +8,29 @@ export function filterActivePrimitives(model: ModelIR): SolidPrimitive[] {
   for (const dp of model.derivedParams) {
     visMap.set(dp.id, dp.resolvedValue);
   }
+  return visMap;
+}
+
+/**
+ * Returns only the primitives enabled by the current visibilityParams and derivedParams state.
+ */
+export function filterActivePrimitives(model: ModelIR): SolidPrimitive[] {
+  const visMap = buildVisibilityMap(model);
   return model.primitives.filter((p) =>
     p.visibilityParamId ? (visMap.get(p.visibilityParamId) ?? true) : true
+  );
+}
+
+/**
+ * Returns only the 2D symbolic lines enabled by the current visibilityParams and derivedParams state.
+ */
+export function filterActiveSymbolicLines(model: ModelIR): SymbolicLine2D[] {
+  if (!model.symbolicLines || model.symbolicLines.length === 0) {
+    return [];
+  }
+  const visMap = buildVisibilityMap(model);
+  return model.symbolicLines.filter((s) =>
+    s.visibilityParamId ? (visMap.get(s.visibilityParamId) ?? true) : true
   );
 }
 

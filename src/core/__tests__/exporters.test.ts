@@ -182,4 +182,54 @@ describe('Core optional CAD / BOM exporters (CSV, SVG, DXF)', () => {
     expect(openCsv).not.toContain('gaveta_frente_cerrada');
     expect(openCsv).toContain('gaveta_bandeja_abierta');
   });
+
+  it('draws 2D symbolic lines and swing arcs in dashed style for SVG and DXF plan views', () => {
+    // 1. Estanteria with lower doors enabled -> door swing arcs + leaf lines
+    const shelfOpen = buildModelForTemplate(estanteriaTemplate.id, {
+      Mostrar_Puertas_Inferiores: true,
+    });
+    const shelfOpenSvg = exportDrawingSvg(shelfOpen);
+    expect(shelfOpenSvg).toContain('<g id="plan-symbolic">');
+    expect(shelfOpenSvg).toContain('stroke-dasharray="6 4"');
+    expect(shelfOpenSvg).toContain('<line ');
+    expect(shelfOpenSvg).toContain('<path d="M ');
+    expect(shelfOpenSvg).toContain(' A ');
+
+    const shelfOpenDxf = exportCadDxf(shelfOpen);
+    expect(shelfOpenDxf).toContain('MG_SYM_Abatimiento_2D');
+    expect(shelfOpenDxf).toContain('0\nLTYPE\n2\nDASHED');
+    expect(shelfOpenDxf).toContain('0\nLINE\n8\nMG_SYM_Abatimiento_2D\n6\nDASHED');
+    expect(shelfOpenDxf).toContain('0\nARC\n8\nMG_SYM_Abatimiento_2D\n6\nDASHED');
+
+    // Estanteria with lower doors hidden -> no symbolic lines active
+    const shelfClosed = buildModelForTemplate(estanteriaTemplate.id, {
+      Mostrar_Puertas_Inferiores: false,
+    });
+    const shelfClosedSvg = exportDrawingSvg(shelfClosed);
+    expect(shelfClosedSvg).not.toContain('<g id="plan-symbolic">');
+    const shelfClosedDxf = exportCadDxf(shelfClosed);
+    expect(shelfClosedDxf).not.toContain('0\nARC\n');
+
+    // 2. Mostrador Caja -> cash drawer clearance projection
+    const counter = buildModelForTemplate(mostradorCajaTemplate.id);
+    const counterSvg = exportDrawingSvg(counter);
+    expect(counterSvg).toContain('<g id="plan-symbolic">');
+    expect(counterSvg).toContain('stroke-dasharray="6 4"');
+    const counterDxf = exportCadDxf(counter);
+    expect(counterDxf).toContain('MG_SYM_Proyeccion_2D');
+    expect(counterDxf).toContain('0\nLINE\n8\nMG_SYM_Proyeccion_2D\n6\nDASHED');
+
+    // 3. Lavamanos -> recessed lower cabinet projection respects Mostrar_Gabinete_Inferior
+    const sinkWithCab = buildModelForTemplate('lavamanos', {
+      Mostrar_Gabinete_Inferior: true,
+    });
+    expect(exportDrawingSvg(sinkWithCab)).toContain('<g id="plan-symbolic">');
+    expect(exportCadDxf(sinkWithCab)).toContain('0\nLINE\n8\nMG_SYM_Proyeccion_2D');
+
+    const sinkNoCab = buildModelForTemplate('lavamanos', {
+      Mostrar_Gabinete_Inferior: false,
+    });
+    expect(exportDrawingSvg(sinkNoCab)).not.toContain('<g id="plan-symbolic">');
+    expect(exportCadDxf(sinkNoCab)).not.toContain('0\nLINE\n');
+  });
 });

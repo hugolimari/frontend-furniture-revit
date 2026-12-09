@@ -8,6 +8,7 @@ import {
   ParamValue,
   RevitCategoryId,
   SolidPrimitive,
+  SymbolicLine2D,
   TemplateDefinition,
 } from '../types';
 import { clampIntWithNotice, clampLengthWithNotice } from './helpers';
@@ -281,6 +282,7 @@ export const estanteriaTemplate: TemplateDefinition = {
     const backThick = 0.006;
     const yBodyMax = quantizeMeters(prof - backThick);
     const primitives: SolidPrimitive[] = [];
+    const symbolicLines: SymbolicLine2D[] = [];
 
     // Side gables extend down to Z = 0 so hiding Mostrar_Zocalo never floats the frame
     primitives.push({
@@ -295,6 +297,7 @@ export const estanteriaTemplate: TemplateDefinition = {
       materialId: 'estructura',
       lod: LOD_FULL,
       partRole: 'panel',
+      subcategory: 'Estructura',
     });
     primitives.push({
       kind: 'box',
@@ -308,6 +311,7 @@ export const estanteriaTemplate: TemplateDefinition = {
       materialId: 'estructura',
       lod: LOD_FULL,
       partRole: 'panel',
+      subcategory: 'Estructura',
     });
 
     // Horizontal boards (niveles + 1)
@@ -328,6 +332,7 @@ export const estanteriaTemplate: TemplateDefinition = {
         materialId: 'estructura',
         lod: LOD_FULL,
         partRole: 'panel',
+        subcategory: 'Estructura',
       });
     }
 
@@ -349,6 +354,7 @@ export const estanteriaTemplate: TemplateDefinition = {
         materialId: 'estructura',
         lod: LOD_FULL,
         partRole: 'panel',
+        subcategory: 'Estructura',
       });
     }
 
@@ -366,6 +372,7 @@ export const estanteriaTemplate: TemplateDefinition = {
       lod: LOD_FULL,
       visibilityParamId: 'Mostrar_Panel_Trasero',
       partRole: 'panel',
+      subcategory: 'Panel_Trasero',
     });
 
     // Recessed plinth rails (Yes/No)
@@ -382,6 +389,7 @@ export const estanteriaTemplate: TemplateDefinition = {
       lod: LOD_NO_PLAN,
       visibilityParamId: 'Mostrar_Zocalo',
       partRole: 'trim',
+      subcategory: 'Zocalo',
     });
     primitives.push({
       kind: 'box',
@@ -396,6 +404,7 @@ export const estanteriaTemplate: TemplateDefinition = {
       lod: LOD_NO_PLAN,
       visibilityParamId: 'Mostrar_Zocalo',
       partRole: 'trim',
+      subcategory: 'Zocalo',
     });
 
     // Lower doors on compartment level 0 (Yes/No)
@@ -409,6 +418,7 @@ export const estanteriaTemplate: TemplateDefinition = {
       if (bayW <= 0.55) {
         const x1 = bayX1 + 0.003;
         const x2 = bayX1 + bayW - 0.003;
+        const doorW = x2 - x1;
         primitives.push({
           kind: 'box',
           id: `puerta_col_${c}`,
@@ -422,6 +432,7 @@ export const estanteriaTemplate: TemplateDefinition = {
           lod: LOD_FULL,
           visibilityParamId: 'Mostrar_Puertas_Inferiores',
           partRole: 'panel',
+          subcategory: 'Puertas',
         });
         primitives.push({
           kind: 'cylinder',
@@ -435,13 +446,41 @@ export const estanteriaTemplate: TemplateDefinition = {
           lod: LOD_FULL,
           visibilityParamId: 'Mostrar_Puertas_Inferiores',
           partRole: 'hardware',
+          subcategory: 'Herrajes',
         });
+        symbolicLines.push(
+          {
+            kind: 'line',
+            id: `sym_hoja_col_${c}`,
+            x1,
+            y1: 0,
+            x2: x1,
+            y2: -doorW,
+            z: 0,
+            subcategory: 'Abatimiento_2D',
+            visibilityParamId: 'Mostrar_Puertas_Inferiores',
+          },
+          {
+            kind: 'arc',
+            id: `sym_arco_col_${c}`,
+            cx: x1,
+            cy: 0,
+            radius: doorW,
+            angIni: -Math.PI / 2,
+            angFin: 0,
+            z: 0,
+            subcategory: 'Abatimiento_2D',
+            visibilityParamId: 'Mostrar_Puertas_Inferiores',
+          }
+        );
       } else {
         const xMid = bayX1 + bayW * 0.5;
         const xLeft1 = bayX1 + 0.003;
         const xLeft2 = xMid - 0.0015;
         const xRight1 = xMid + 0.0015;
         const xRight2 = bayX1 + bayW - 0.003;
+        const leftW = xLeft2 - xLeft1;
+        const rightW = xRight2 - xRight1;
 
         primitives.push({
           kind: 'box',
@@ -456,6 +495,7 @@ export const estanteriaTemplate: TemplateDefinition = {
           lod: LOD_FULL,
           visibilityParamId: 'Mostrar_Puertas_Inferiores',
           partRole: 'panel',
+          subcategory: 'Puertas',
         });
         primitives.push({
           kind: 'cylinder',
@@ -469,6 +509,7 @@ export const estanteriaTemplate: TemplateDefinition = {
           lod: LOD_FULL,
           visibilityParamId: 'Mostrar_Puertas_Inferiores',
           partRole: 'hardware',
+          subcategory: 'Herrajes',
         });
 
         primitives.push({
@@ -484,6 +525,7 @@ export const estanteriaTemplate: TemplateDefinition = {
           lod: LOD_FULL,
           visibilityParamId: 'Mostrar_Puertas_Inferiores',
           partRole: 'panel',
+          subcategory: 'Puertas',
         });
         primitives.push({
           kind: 'cylinder',
@@ -497,7 +539,57 @@ export const estanteriaTemplate: TemplateDefinition = {
           lod: LOD_FULL,
           visibilityParamId: 'Mostrar_Puertas_Inferiores',
           partRole: 'hardware',
+          subcategory: 'Herrajes',
         });
+
+        symbolicLines.push(
+          {
+            kind: 'line',
+            id: `sym_hoja_col_${c}_izq`,
+            x1: xLeft1,
+            y1: 0,
+            x2: xLeft1,
+            y2: -leftW,
+            z: 0,
+            subcategory: 'Abatimiento_2D',
+            visibilityParamId: 'Mostrar_Puertas_Inferiores',
+          },
+          {
+            kind: 'arc',
+            id: `sym_arco_col_${c}_izq`,
+            cx: xLeft1,
+            cy: 0,
+            radius: leftW,
+            angIni: -Math.PI / 2,
+            angFin: 0,
+            z: 0,
+            subcategory: 'Abatimiento_2D',
+            visibilityParamId: 'Mostrar_Puertas_Inferiores',
+          },
+          {
+            kind: 'line',
+            id: `sym_hoja_col_${c}_der`,
+            x1: xRight2,
+            y1: 0,
+            x2: xRight2,
+            y2: -rightW,
+            z: 0,
+            subcategory: 'Abatimiento_2D',
+            visibilityParamId: 'Mostrar_Puertas_Inferiores',
+          },
+          {
+            kind: 'arc',
+            id: `sym_arco_col_${c}_der`,
+            cx: xRight2,
+            cy: 0,
+            radius: rightW,
+            angIni: -Math.PI,
+            angFin: -Math.PI / 2,
+            z: 0,
+            subcategory: 'Abatimiento_2D',
+            visibilityParamId: 'Mostrar_Puertas_Inferiores',
+          }
+        );
       }
     }
 
@@ -508,6 +600,7 @@ export const estanteriaTemplate: TemplateDefinition = {
       typeName: `Estantería Modular ${ancho.toFixed(2)}x${prof.toFixed(2)}x${alto.toFixed(2)}m (${cols}x${niveles})`,
       category: categoryOverride ?? this.defaultCategory,
       primitives,
+      symbolicLines,
       materials,
       infoParams: [
         { revitName: 'Info_Ancho_Total', meters: ancho },

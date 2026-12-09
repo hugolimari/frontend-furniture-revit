@@ -1,0 +1,299 @@
+# Plan Maestro "Next Level" — MuebleGen Revit Studio
+
+> **Propósito:** Definir la hoja de ruta completa para evolucionar **MuebleGen** de un generador web de scripts pyRevit a una plataforma integral de diseño paramétrico BIM, carpintería/fabricación y composición de espacios.
+>
+> **Reglas de arquitectura innegociables:**
+> 1. Mantener `frontend/src/core/` **100 % puro** en TypeScript (sin React, Three.js ni DOM, validado con `tsconfig.core.json` y `purity.test.ts`).
+> 2. Conservar el funcionamiento **100 % cliente / offline-friendly** para toda la aplicación web base; cualquier integración local (`revit-bridge/`) o en la nube (`cloud-rfa/`) vivirá desacoplada en su propia carpeta y será estrictamente opcional.
+> 3. Al cerrar cada parte, validar con:
+>    `npm run typecheck && npm test && npm run build` (y `npm run test:e2e` a partir de la Parte 1) dentro de `frontend/`.
+
+---
+
+## Estrategia de Ejecución: ¿Mismo chat o chats separados?
+
+**Recomendación firme: 1 chat nuevo y limpio por cada Parte** (y dividir en sub-chats `A/B` en las partes marcadas como *XL*).
+
+### Por qué NO hacerlo todo en un solo chat
+- Este plan abarca 12 bloques con dominios muy distintos (Playwright/CI, Revit API/IronPython, algoritmos de Nesting 2D, generación PDF, shaders/PBR, OpenBIM/IFC, geometría 3D avanzada, compilador de expresiones, compositor multi-mueble e IA).
+- En un solo chat el contexto se saturaría rápidamente, aumentando el riesgo de decisiones inconsistentes, diffs gigantes difíciles de revisar y regresiones cruzadas.
+- Ya comprobaste con `improvements_plan.md` (Partes 1 a 6 completadas con 82 tests en verde) que el flujo **1 Parte = 1 Chat = 1 Commit/PR limpio** mantiene la calidad alta.
+
+### Regla práctica de agrupación
+- **Partes S / M (1 chat cada una):** Partes 1, 2, 3, 5, 6, 7, 11, 12.
+- **Partes L / XL (1 chat o dividir en sub-partes A/B):**
+  - **Parte 4** (Puente Revit): `4A` protocolo + receptor pyRevit local / `4B` integración UI web.
+  - **Parte 8** (Motor 3D `sweep`/`revolve`/`void`): `8A` núcleo + sanitizer + Revit kernel / `8B` Three.js + exportadores + plantillas.
+  - **Parte 9** (Creador de plantillas propias): `9A` esquema `CustomTemplateSpecV1` + parser seguro + `repeat` / `9B` editor visual en UI.
+  - **Parte 10** (Compositor de ambientes): `10A` escena multi-mueble + muros + colisiones / `10B` exportación en lote `.zip` + BOM consolidado.
+
+---
+
+## Mapa General y Estado
+
+| Parte | Fase | Enfoque principal | Tamaño | Dependencias | Estado |
+| :--- | :--- | :--- | :---: | :--- | :--- |
+| **Parte 1** | Fase 1: Base & BIM Pro | Higiene del repo, `README.md`, `.gitattributes`, CI GitHub Actions y suite E2E Playwright | M | Ninguna | `[x] Completada` |
+| **Parte 2** | Fase 1: Base & BIM Pro | Revit 2024–2027 Pro: Parámetros de Material editables, Reference Planes fuertes y Punto de Inserción | M | Ninguna | `[ ] Pendiente` |
+| **Parte 3** | Fase 1: Base & BIM Pro | BIM Avanzado: Shared Parameters, Clasificación/Costo, Multi-Tipo y Conectores MEP | L | Parte 2 | `[ ] Pendiente` |
+| **Parte 4** | Fase 1: Base & BIM Pro | Puente Directo Web ↔ Revit ("Enviar a Revit en 1 clic" vía JSON `ModelIR` seguro) | L | Parte 2 | `[ ] Pendiente` |
+| **Parte 5** | Fase 2: Carpintería & Producto | Optimizador de Corte 2D (Nesting), Tapacantos, Herrajes y Presupuestador | L | Ninguna | `[ ] Pendiente` |
+| **Parte 6** | Fase 2: Carpintería & Producto | Ficha Técnica PDF Multipágina y Links Compartibles por URL sin backend | M | Parte 5 (opcional para incluir planchas) | `[ ] Pendiente` |
+| **Parte 7** | Fase 2: Carpintería & Producto | Catálogo Visual con miniaturas, Visor 3D Presentación (PBR procedural) y Export `.ifc` + `.usdz` | L | Ninguna | `[ ] Pendiente` |
+| **Parte 8** | Fase 3: Motor & Espacios | Motor 3D más allá del 2.5D: Rotaciones 3D, `sweep`, `revolve`, `blend` y `void` | XL | Parte 2 | `[ ] Pendiente` |
+| **Parte 9** | Fase 3: Motor & Espacios | Creador Visual de Plantillas Propias (`CustomTemplateSpecV1` + parser seguro + `repeat`) | XL | Ninguna (mejor tras Parte 8) | `[ ] Pendiente` |
+| **Parte 10** | Fase 3: Motor & Espacios | Compositor de Ambientes Multi-Mueble (muros, circulaciones, export `.zip` y BOM global) | XL | Parte 5 y Parte 7 recomendadas | `[ ] Pendiente` |
+| **Parte 11** | Fase 4: IA & Ecosistema | Copiloto de Diseño Paramétrico con IA (lenguaje natural → parámetros o `CustomTemplateSpecV1`) | L | Parte 9 recomendada | `[ ] Pendiente` |
+| **Parte 12** | Fase 4: IA & Ecosistema | *(Opcional SaaS)* Generador `.rfa` directo en la nube (Autodesk Platform Services) | XL | Parte 3 | `[ ] Pendiente` |
+
+---
+
+## Fase 1 — Consolidación, Calidad y BIM Profesional en Revit
+
+### Parte 1 — Higiene del Repositorio, Documentación, CI y Playwright E2E
+> *Cierra la Parte 7 pendiente de `improvements_plan.md` y deja la base blindada antes de crecer.*
+
+**Objetivo:** Eliminar deuda técnica operativa, evitar regresiones en navegador real y presentar el repositorio de forma profesional en GitHub.
+
+**Alcance:**
+- Revisar y commitear de forma ordenada los cambios locales pendientes (actualmente 26 archivos modificados).
+- Crear `frontend/.gitattributes` fijando `text=auto eol=lf` (crítico en Windows para diffs limpios y scripts `.py` en LF).
+- Crear `frontend/README.md` completo (propuesta de valor, arquitectura de capas, catálogo de 13 plantillas, guía rápida Revit, comandos de desarrollo y tests).
+- Sincronizar encabezados y estado en `frontend/docs/designs/improvements_plan.md` y `frontend/docs/designs/future_roadmap.md`.
+- Configurar `.github/workflows/ci.yml` ejecutando `npm ci`, `npm run typecheck`, `npm test`, `npm run build` y `npm run test:e2e`.
+- Instalar `@playwright/test` y crear `frontend/e2e/` con los 5 flujos críticos:
+  1. Smoke WebGL (`<canvas>` con tamaño > 0, cero `pageerror` / `console.error`).
+  2. Cambio entre plantillas y vistas (`Iso`, `Planta`, `Frente`, `Posterior`, `Lateral`, `Encuadrar`).
+  3. Edición manual libre + límites físicos con aviso de clamping + recarga (`localStorage`).
+  4. Ciclo completo de Preset `.json` + cambio de idioma `ES/EN` y unidades `m/mm`.
+  5. Inspección estructural del `.py` descargado (decodificación de `PAYLOAD_B64` a JSON válido) y descargas `.svg`/`.dxf`/`.csv`.
+
+**Criterios de aceptación:**
+1. `git status` limpio y `CI` en verde.
+2. Los 5 tests E2E corren de forma determinista sobre `vite preview`.
+
+---
+
+### Parte 2 — Revit 2024–2027 Pro: Parámetros de Material, Reference Planes Fuertes y Punto de Inserción
+
+**Objetivo:** Hacer que las familias `.rfa` generadas se comporten como familias nativas de estudio BIM moderno desde Revit 2024 hasta 2027.
+
+**Alcance:**
+- **Soporte oficial Revit 2024–2027:** Actualizar validación/mensajes en `revitKernelTemplate.ts`, `rftGuide.ts` y textos UI (la API 64-bit `SpecTypeId`, `GroupTypeId`, `ElementId.Value` cubre Revit 2024, 2025, 2026 y 2027).
+- **Parámetros de Material editables:** En `revitKernelTemplate.ts`, crear un `FamilyParameter` por cada `MaterialSpec` (`GroupTypeId.Materials`, `SpecTypeId.Reference.Material`, Tipo por defecto), asignar su material inicial en el tipo actual y asociar `MATERIAL_ID_PARAM` de cada extrusión mediante `fm.AssociateElementParameterToFamilyParameter(...)`.
+- **Planos de Referencia fuertes (`StrongReference`):** Crear `ReferencePlane` envolventes (Izquierda, Derecha, Frente, Fondo, Superior) a partir de `activeBounds` con `IsReference = StrongReference` para poder alinear (`AL`) y acotar (`DI`) el mueble en proyectos `.rvt`.
+- **Punto de Inserción (`originMode`):** Añadir opción en `WorkspacePresetV1` y `ModelIR` (`'corner' | 'back-center' | 'center'`) con desplazamiento determinista en `src/core/` (reflejado en el visor 3D respecto a la tríada `(0,0,0)`, en Revit, en DXF y en SVG).
+
+**Criterios de aceptación:**
+1. En el `.py` generado, toda extrusión enlaza `MATERIAL_ID_PARAM` a un parámetro de material de la familia.
+2. Existen `ReferencePlane` perimetrales con `StrongReference` sin duplicarse si se re-ejecuta.
+3. Cambiar `originMode` mueve el mueble respecto al origen `(0,0,0)` en WebGL, Revit y DXF con paridad exacta.
+
+---
+
+### Parte 3 — Estándar BIM Avanzado: Shared Parameters, Clasificación/Costo, Multi-Tipo y Conectores MEP
+
+**Objetivo:** Habilitar tablas de planificación (Schedules), variantes múltiples en un solo `.rfa` y coordinación MEP real.
+
+**Alcance:**
+- **Metadatos BIM extendidos:** Añadir `manufacturer`, `modelCode`, `keynote`, `classificationCode` (OmniClass/Uniclass), `unitCost` y `url` en `IdentityOverride` / `ModelIR` mapeados a sus `BuiltInParameter` en Revit (`ALL_MODEL_MANUFACTURER`, `ALL_MODEL_MODEL`, `KEYNOTE_PARAM`, `ALL_MODEL_COST`, `ALL_MODEL_URL`).
+- **Shared Parameters opcionales:** Generador puro `exportSharedParametersTxt()` con GUIDs deterministas por nombre de parámetro `MuebleGen_*` y modo opcional en el kernel para enlazar `Info_*` como Shared Parameters cuando el usuario suministra la ruta del archivo `.txt`.
+- **Multi-Tipo en un mismo `.rfa`:** Permitir guardar una lista de variantes de tipo (`typeVariants`: nombre de tipo + toggles `Yes/No` + acabados/materiales + identidad) para que el kernel cree todos los `FamilyType` en una sola ejecución.
+- **Conectores MEP (`MepConnectorSpec`):** Extender `ModelIR` con `connectors?: MepConnectorSpec[]` (`cold_water`, `hot_water`, `sanitary`, `electrical`, `data`, posición XYZ, normal y diámetro/voltaje). Emitirlos en `lavamanos`, `cocina_modular`, `isla_cocina` y `estacion_trabajo`; generar `ConnectorElement.CreatePipeConnector` / `CreateElectricalConnector` en Revit y mostrar marcadores opcionales en el visor 3D.
+
+**Criterios de aceptación:**
+1. Exportación determinista de `MuebleGen_SharedParameters.txt` y tests unitarios de multi-tipo y conectores.
+2. Los conectores MEP aparecen en los puntos exactos de desagüe/alimentación/tomas en el visor y en el kernel Python.
+
+---
+
+### Parte 4 — Puente Directo Web ↔ Revit ("Enviar a Revit en 1 clic")
+
+**Objetivo:** Eliminar la fricción manual de copiar/pegar `.py` permitiendo enviar y actualizar familias directamente en Revit con un botón.
+
+**Alcance:**
+- **Subproyecto desacoplado `revit-bridge/`:**
+  - Mini-extensión pyRevit (o Add-in C# ligero) con un botón **"MuebleGen Live Bridge"** que levanta un servidor HTTP local en `127.0.0.1:<puerto>` con token de sesión local y CORS restringido al origen autorizado.
+  - **Seguridad por diseño (cero RCE):** El puente **nunca** ejecuta Python recibido por red. Solo acepta JSON `ModelIR` validado contra esquema y ejecuta el kernel estático embebido localmente en Revit.
+  - Acciones soportadas:
+    1. Generar familia en documento `.rfa` activo.
+    2. Crear `.rfa` en segundo plano a partir de la `.rft` configurada, guardarlo en carpeta del proyecto y cargarlo/actualizarlo directamente en el `.rvt` abierto (`LoadFamily` con `IFamilyLoadOptions`).
+- **Integración UI en `frontend/`:**
+  - Indicador discreto de conexión en `TopBar` / `ExportModal` + botón **"Enviar a Revit"** (y configuración de puerto/token en modal).
+  - El flujo tradicional de descarga `.py` permanece intacto cuando el puente no está activo.
+
+**Criterios de aceptación:**
+1. Validación estricta del payload JSON en el puente (rechaza payloads malformados o tokens inválidos).
+2. La web detecta disponibilidad del puente sin errores molestos en consola cuando está apagado.
+
+---
+
+## Fase 2 — Carpintería, Fabricación y Experiencia de Producto
+
+### Parte 5 — Optimizador de Corte de Tableros (Nesting 2D), Tapacantos y Presupuestador
+
+**Objetivo:** Convertir MuebleGen en una herramienta indispensable también para carpinteros, fabricantes de mobiliario a medida y cotización rápida.
+
+**Alcance:**
+- **Núcleo puro `src/core/nesting/`:**
+  - Catálogo editable de planchas comerciales (ej. `2440×1220 mm`, `2750×1830 mm`, `2150×2440 mm`), espesor de disco (`kerf`, default `4 mm`), margen de refilado perimetral (`trim`, default `10 mm`) y respeto de dirección de veta por material.
+  - Algoritmo determinista de **Nesting 2D** (MaxRects / Guillotine) agrupando piezas de rol `panel` por material y espesor.
+  - Métricas calculadas: cantidad de planchas por material/espesor, % de aprovechamiento, % de desperdicio y coordenadas exactas de cada pieza en cada plancha.
+- **Tapacantos (Edge Banding) y Herrajes:**
+  - Inferir o declarar caras visibles con canto por plantilla/pieza (`edgeBanding`: largo 1/2, ancho 1/2 en `0.45 mm` o `2 mm`), sumando metros lineales totales + margen de merma.
+  - Conteo automático de herrajes desde los roles `hardware` y parámetros (tiradores, bisagras estimadas por puerta, correderas por cajón).
+- **Presupuestador rápido + Vista UI:**
+  - Nueva pestaña o modal **"Corte y Costos"** con precios unitarios editables (persistidos en `localStorage`), visualización SVG interactiva de las planchas cortadas y exportación CSV/SVG de plano de corte.
+
+**Criterios de aceptación:**
+1. Ninguna pieza se solapa ni se sale del área útil de la plancha (verificado por tests unitarios en `src/core/__tests__/nesting.test.ts`).
+2. Respeta rotación permitida/bloqueada según dirección de veta.
+
+---
+
+### Parte 6 — Ficha Técnica / Dossier PDF Multipágina y Links Compartibles por URL
+
+**Objetivo:** Permitir entregar documentación profesional lista para cliente/taller en 1 clic y compartir configuraciones por enlace sin backend.
+
+**Alcance:**
+- **Ficha Técnica PDF (`src/services/pdfDossier.ts`, carga diferida con `import()`):**
+  - Captura de alta resolución del visor 3D (vista isométrica limpia).
+  - Inserción vectorial/HD de planta y alzados acotados desde `exportDrawingSvg.ts`.
+  - Tabla de identidad BIM, lista de acabados (con muestra de color), resumen de despiece BOM y resumen de planchas (si Parte 5 está activa).
+  - Cajetín/membrete configurable (nombre del estudio, proyecto, código de mueble, fecha, notas).
+- **Links compartibles sin backend (`src/services/urlShare.ts`):**
+  - Botón **"Copiar enlace"** en `TopBar` que serializa únicamente la plantilla activa (parámetros, materiales, categoría, identidad) comprimida en base64url en el hash `#s=...`.
+  - Hidratación segura al abrir el enlace pasando por las mismas validaciones de `presets.ts` y `resolveParams()`, con aviso visual *"Configuración cargada desde enlace compartido"*.
+
+**Criterios de aceptación:**
+1. El PDF se genera 100 % en el navegador sin afectar el bundle inicial (lazy-loaded).
+2. Abrir un enlace compartido restaura exactamente el diseño en un navegador limpio y rechaza sin crashear hashes corruptos.
+
+---
+
+### Parte 7 — Catálogo Visual, Visor 3D de Presentación y Exportación `.ifc` + `.usdz`
+
+**Objetivo:** Elevar el acabado visual y la interoperabilidad más allá de Revit (Archicad, BlenderBIM, clientes en iPhone/iPad).
+
+**Alcance:**
+- **Catálogo Visual de Plantillas:**
+  - Reemplazar el `<select>` simple en `TopBar.tsx` por un selector visual (modal/drawer) con búsqueda en vivo, filtros por ambiente (`Cocina`, `Baño`, `Oficina`, `Comercio`, `Hogar`) y miniaturas vectoriales generadas automáticamente desde la proyección de cada plantilla.
+- **Modo Presentación en Visor 3D (`CAD` vs `Presentación`):**
+  - Generador offline de texturas procedurales ligeras en `<canvas>` (veta madera, mármol, metal cepillado, textil) aplicadas según el acabado arquitectónico.
+  - Sombras de contacto suaves (`ContactShadows`) e iluminación de estudio opcional sin perder el modo CAD técnico de alto contraste.
+- **Nuevos exportadores (lazy-loaded):**
+  - **`.usdz`** mediante `USDZExporter` de `three` para Realidad Aumentada 1:1 en iOS/iPadOS.
+  - **`.ifc` (OpenBIM IFC4)** mediante `web-ifc` (carga diferida) mapeando entidades (`IfcFurniture`, `IfcSanitaryTerminal`, `IfcBuildingElementProxy`), geometría B-Rep/mesh, materiales y `PropertySets` con `Info_*` e identidad.
+
+**Criterios de aceptación:**
+1. El catálogo escala cómodamente a 20+ plantillas y permite filtrar en < 2 clics.
+2. El bundle inicial no crece por `web-ifc` ni `USDZExporter` (ambos lazy-loaded).
+3. El `.ifc` generado valida su cabecera/entidades en tests automatizados.
+
+---
+
+## Fase 3 — Motor Geométrico 3D, Plantillas Propias y Compositor de Espacios
+
+### Parte 8 — Expansión del Motor Geométrico (Rotaciones 3D, `sweep`, `revolve`, `blend` y `void`)
+
+**Objetivo:** Superar el límite de extrusiones ortogonales 2.5D para diseñar mobiliario real con formas orgánicas, inclinadas y vaciados.
+
+**Alcance:**
+- **Contratos en `src/core/types.ts` y `sanitizer.ts`:**
+  - Soporte opcional de transformación local (`rotation?: [rx, ry, rz]`, `pivot?: [x, y, z]`) en primitivas.
+  - Nuevas primitivas:
+    - `revolve` (perfil 2D + eje + ángulo de revolución → patas torneadas, bases cónicas, lavabos redondos).
+    - `sweep` (perfil 2D + trayectoria 3D de líneas/arcos → grifería cuello de cisne, barandas, cantos moldurados).
+    - `blend` (perfil inferior + perfil superior → patas ahusadas, mesas cónicas).
+    - `void` (`isVoid?: boolean`, `cutTargetIds?: string[]` → ranuras, rebajes, jaladores integrados, huecos en caras laterales).
+- **Paridad multi-target:**
+  - `revitKernelTemplate.ts`: `NewRevolution`, `NewSweep`, `NewBlend`, `NewExtrusion(False, ...)` + `CombineElements` / `InstanceVoidCutUtils` y `ElementTransformUtils.RotateElement`.
+  - `src/viewport/primitiveGeometry.ts`: `LatheGeometry`, `TubeGeometry` / extrusión por trayectoria, geometría `blend` y previsualización limpia de vacíos (CSG ligero o representación diferenciada).
+  - Actualización de `exportBomCsv.ts`, `exportCadDxf.ts` y `exportDrawingSvg.ts`.
+- **Validación en plantillas reales:** Mejorar al menos 2–3 plantillas existentes (ej. grifería curva en `lavamanos`/`cocina_modular`, patas inclinadas en `mesa_reuniones`, respaldo inclinado en `booth_restaurante`).
+
+**Criterios de aceptación:**
+1. Toda nueva primitiva pasa validación B-Rep preventiva en `sanitizer.ts` (`>= 0.003 m`, ángulos válidos, sin auto-intersecciones obvias).
+2. Paridad dimensional verificada entre Three.js y el kernel Python de Revit.
+
+---
+
+### Parte 9 — Creador Visual de Plantillas Propias (`CustomTemplateSpecV1`)
+
+**Objetivo:** Permitir que arquitectos y carpinteros creen sus propias familias paramétricas reutilizables sin escribir código TypeScript ni Python.
+
+**Alcance:**
+- **Sub-parte 9A — Motor declarativo (`src/core/custom/`):**
+  - Esquema JSON versionado `CustomTemplateSpecV1` (parámetros `number`/`boolean`/`enum`, materiales, piezas geométricas, líneas simbólicas y reglas de clamping).
+  - Parser y evaluador de expresiones aritméticas **100 % seguro sin `eval()` ni `Function()`** (`+`, `-`, `*`, `/`, paréntesis, `min`, `max`, `floor`, `ceil`, `round`, `clamp`, `if(cond, a, b)`).
+  - Bloques repetidores `repeat: { varName, countExpr, startExpr, stepExpr }` para generar listones, repisas o módulos dinámicamente.
+  - Adaptador `compileCustomTemplate(spec): TemplateDefinition` para que cualquier plantilla del usuario funcione de forma idéntica a las 13 nativas (mismos exportadores, presets, nesting y Revit).
+- **Sub-parte 9B — Editor Visual (`src/ui/customBuilder/`):**
+  - UI para crear/duplicar/editar plantillas propias: panel de parámetros, lista de piezas, editor de fórmulas con autocompletado de variables y validación en vivo.
+  - Selección directa por clic 3D en el visor, resaltado en rojo solo de la pieza con error B-Rep (sin tumbar el visor) y exportación/importación `.json` para compartir plantillas dentro de un estudio.
+
+**Criterios de aceptación:**
+1. El parser rechaza sintaxis inválida, referencias circulares y divisiones por cero con mensajes claros.
+2. Una plantilla creada por el usuario se exporta a `.py`, `.glb`, `.dxf`, `.svg` y `.csv` igual que una nativa.
+
+---
+
+### Parte 10 — Compositor de Ambientes (Multi-Mueble / Room Composer)
+
+**Objetivo:** Pasar de configurar muebles aislados a diseñar, validar y documentar un espacio completo (cocina, oficina, recepción o baño).
+
+**Alcance:**
+- **Sub-parte 10A — Escena y validación espacial (`src/core/room/` + `src/viewport/`):**
+  - Nuevo modo **Ambiente / Sala** con definición de envolvente (muros, altura de techo, puertas y ventanas con abatimiento).
+  - Colocación de múltiples instancias de muebles (nativos o personalizados) con posición `(x, y, z)`, rotación, arrastre con snap a muros/esquinas/otros muebles y cotas dinámicas de separación.
+  - Detector en vivo de **colisiones** (mueble–mueble y mueble–muro) y alerta de **circulaciones mínimas** (`< 0.90 m` / accesibilidad).
+- **Sub-parte 10B — Exportación por lote del ambiente:**
+  - Exportar un paquete `.zip` (100 % cliente) con:
+    - Cada mueble en su `.py` individual + un script maestro de colocación/ensamblaje en proyecto Revit.
+    - Escena unificada en `.glb` / `.ifc` / `.dxf` / planta SVG completa del ambiente.
+    - **BOM y Nesting 2D consolidados** sumando las planchas y presupuesto de todos los muebles del proyecto.
+
+**Criterios de aceptación:**
+1. Editar un mueble dentro del ambiente actualiza colisiones, BOM global y vista 3D en tiempo real.
+2. El `.zip` exportado contiene todos los archivos nombrados de forma consistente y sin colisiones.
+
+---
+
+## Fase 4 — Inteligencia Artificial y Ecosistema Cloud Opcional
+
+### Parte 11 — Copiloto de Diseño Paramétrico con IA (Opcional / BYOK)
+
+**Objetivo:** Aprovechar que el motor es 100 % declarativo y validado para acelerar el diseño desde lenguaje natural.
+
+**Alcance:**
+- Panel lateral colapsable de **Asistente IA** (desactivado por defecto; el usuario puede conectar su propia API key o un endpoint compatible OpenAI/Gemini sin depender de servidor propio obligatorio).
+- **Modo 1 — Configurar plantilla existente:** Prompt en español/inglés (*"cocina en L de 3.20 × 2.10 m en nogal con alacena y tarja doble"*) → tool-calling estructurado contra el catálogo y `ParamDescriptor[]` → vista previa de cambios con botón **Aplicar / Deshacer**.
+- **Modo 2 — Generar plantilla nueva:** Prompt → genera JSON `CustomTemplateSpecV1` → pasa por `validateModelIR()` con auto-reparación si hay violaciones B-Rep antes de mostrarse al usuario.
+- **Modo 3 — Asistente de espacio** (si Parte 10 está activa): proponer distribución de muebles dentro de las dimensiones de la sala.
+
+**Criterios de aceptación:**
+1. La app sigue funcionando 100 % offline cuando el módulo IA no está configurado.
+2. Ninguna salida de la IA puede inyectar código ni producir geometría inválida (todo pasa por esquemas estrictos y `validateModelIR`).
+
+---
+
+### Parte 12 — *(Opcional / Visión SaaS)* Generador `.rfa` Directo en la Nube (Autodesk Platform Services)
+
+**Objetivo:** Permitir descargar archivos `.rfa` binarios listos para arrastrar a Revit sin tener pyRevit ni Revit instalado en la máquina del usuario.
+
+**Alcance:**
+- Servicio backend independiente (`cloud-rfa/`) usando **Autodesk Platform Services (APS) — Design Automation API for Revit**.
+- AppBundle C# que consume el mismo `ModelIR` JSON y genera el `.rfa` en el worker cloud de Autodesk, devolviendo un enlace de descarga temporal.
+- Integración opcional en `ExportModal.tsx` (solo visible cuando se configura la URL del servicio cloud), con control de cuotas y cola de estado.
+
+**Criterios de aceptación:**
+1. Cero acoplamiento con el frontend estático (si no hay endpoint configurado, la UI funciona igual que hoy).
+2. El `.rfa` descargado abre limpiamente en Revit 2024–2027 con los mismos parámetros, materiales y LOD que el script `.py`.
+
+---
+
+## Cómo ejecutar este plan en nuevos chats
+
+Al abrir un chat nuevo para cualquier parte, usa un prompt como este:
+
+> *"Lee `frontend/docs/designs/next_level_plan.md` y ejecuta únicamente la **Parte X** (o **Parte XA**). Respeta la pureza de `src/core/`, corre `npm run typecheck && npm test && npm run build` en `frontend/` al terminar y actualiza la tabla de estado en `next_level_plan.md`."*

@@ -1,6 +1,6 @@
 # Roadmap de Evolución — MuebleGen Revit 2027 Studio
 
-> **Estado:** Planificación futura (sin implementación en código por ahora; pendiente validación manual en Autodesk Revit 2027).
+> **Estado:** Actualizado — las 10 nuevas plantillas, los 6 formatos de exportación cliente (`.glb`, `.csv`, `.svg`, `.dxf`, `.stl`, `.obj`) y la suite E2E Playwright ya están implementados. La evolución siguiente continúa en [`next_level_plan.md`](./next_level_plan.md).
 
 Este documento recoge las líneas de evolución planificadas sobre la arquitectura actual (`src/core/` puro en TypeScript, visor Three.js/R3F en `src/viewport/`, interfaz CAD en `src/ui/` y compilador IronPython 2.7 `compileRevit2027`).
 
@@ -25,9 +25,9 @@ El motor geométrico ya soporta 5 primitivas extruidas en `Z-up` (`box`, `cylind
 
 ---
 
-## 2. Plan de Pruebas End-to-End (E2E) con Playwright
+## 2. Plan de Pruebas End-to-End (E2E) con Playwright *(Implementado)*
 
-Las pruebas actuales con Vitest cubren lógica pura, compilación, `localStorage`, presets y `ErrorBoundary` bajo `jsdom`. La capa E2E verificará la aplicación completa en navegador real Chromium:
+Las pruebas unitarias con Vitest cubren lógica pura, compilación, `localStorage`, presets y `ErrorBoundary` bajo `jsdom`. La capa E2E en `frontend/e2e/` verifica la aplicación completa en navegador real Chromium:
 
 1. **Smoke de arranque y WebGL**
    - Iniciar `vite preview` y comprobar que `<canvas>` renderiza con dimensiones > `0`, sin `pageerror`, sin `console.error` y sin `[role="alert"]`.
@@ -77,7 +77,6 @@ Partiendo del `ModelIR` existente y las utilidades incluidas en `three@0.174.0`:
 | **OpenBIM (`.ifc`)** | Medio-Alto | Requiere librería externa (`web-ifc`) y mapeo `IfcFurniture` / `IfcSanitaryTerminal` | Entidades BIM y *Property Sets* | Solo si se requiere BIM abierto sin pasar por Revit |
 | **`.rfa` / `.dwg` nativo sin Revit** | No viable en cliente | Formatos propietarios binarios cerrados | N/A | Requiere Autodesk Revit API local (flujo `.py` actual) o servicios en la nube (APS) |
 
-### Prioridad sugerida tras validar Revit 2027
-1. **`.glb`** (visualización y renders externos en minutos usando `GLTFExporter` ya instalado).
-2. **`.csv` (despiece/BOM)** + **`.svg` (ficha planta/alzado)**.
-3. **`.dxf`** (enlace directo con flujos CAD 2D/3D tradicionales).
+### Estado de formatos cliente
+1. **Implementados:** `.glb`, `.csv` (despiece/BOM agrupado), `.svg` (planta/alzados + líneas simbólicas), `.dxf` (3DFACE + líneas simbólicas), `.stl` y `.obj`.
+2. **Planificados en [`next_level_plan.md`](./next_level_plan.md):** `.usdz` (AR iOS), `.ifc` (OpenBIM) y generación `.rfa` vía puente local / APS.

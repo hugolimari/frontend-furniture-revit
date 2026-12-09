@@ -17,7 +17,7 @@
 | **Parte 4** | Biblioteca rápida de acabados arquitectónicos (brillo/rugosidad) y despiece CSV agrupado por rol/cantidad | Ninguna | `[x] Completada` |
 | **Parte 5** | Revit 2027 avanzado: Subcategorías de familia y líneas simbólicas 2D en planta (Revit + SVG/DXF) | Recomendado probar `.py` actual en Revit 2027 primero | `[x] Completada` |
 | **Parte 6** | Nuevas plantillas (`cocina_modular`, `closet_vestidor`, `recepcion_curva`) — opcionalmente 1 chat por plantilla | Ninguna | `[x] Completada` |
-| **Parte 7** | Pruebas E2E con Playwright y limpieza general (`backend/`, sincronización de docs) | Partes 1–4 recomendadas | `[ ] Pendiente` |
+| **Parte 7** | Pruebas E2E con Playwright y limpieza general (`backend/`, sincronización de docs) | Partes 1–4 recomendadas | `[x] Completada` |
 
 ---
 

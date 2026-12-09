@@ -152,7 +152,7 @@ describe('Part 1 UI enhancements', () => {
       );
     });
 
-    expect(container.textContent).toContain('Resumen de familia lista para Revit 2027');
+    expect(container.textContent).toContain('Resumen de familia lista para Revit 2024–2027');
     expect(container.textContent).toContain(model.typeName);
     expect(container.textContent).toContain('1. Descarga o copia el .py');
 

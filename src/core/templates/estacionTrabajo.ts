@@ -629,6 +629,7 @@ export const estacionTrabajoTemplate: TemplateDefinition = {
       templateId: this.id,
       typeName: `Estación ${modo === 'doble' ? 'Isla Doble' : 'Lineal'} ${nPuestos}x (${totalX.toFixed(2)}x${totalY.toFixed(2)}m)`,
       category: categoryOverride ?? this.defaultCategory,
+      frontSideLabel: this.viewportHint.frontSideLabel,
       primitives,
       symbolicLines,
       materials,
@@ -657,7 +658,7 @@ export const estacionTrabajoTemplate: TemplateDefinition = {
       derivedParams: derivedList,
       identity: {
         description: `Estación operativa ${modo} de ${nPuestos} puesto(s) (${totalX.toFixed(2)}x${totalY.toFixed(2)}m)`,
-        typeComments: 'Generado por MuebleGen para Revit 2027 (dimensiones horneadas)',
+        typeComments: 'Generado por MuebleGen para Revit 2024–2027 (dimensiones horneadas)',
       },
       fullBounds: computeBounds(primitives),
       activeBounds,

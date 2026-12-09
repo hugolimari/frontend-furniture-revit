@@ -8,13 +8,13 @@ export interface RftGuideSection {
 export const RFT_GUIDE: Record<Language, RftGuideSection[]> = {
   es: [
     {
-      title: '1. Plantilla de Familia (.rft) recomendada en Revit 2027',
+      title: '1. Plantilla de Familia (.rft) recomendada en Revit 2024–2027',
       items: [
         'Abre Archivo -> Nuevo -> Familia y selecciona una plantilla métrica NO hospedada (sin muro ni cara):',
         'Mobiliario / Mostradores: "Metric Furniture.rft" (o "Muebles métricos.rft").',
         'Lavamanos / Sanitarios: "Metric Plumbing Fixture.rft" (o "Aparatos sanitarios métricos.rft") — evita las variantes "wall based".',
         'Alternativa universal: "Metric Generic Model.rft" ("Modelo genérico métrico.rft"); el script reasigna automáticamente la categoría elegida.',
-        'No ejecutes el script dentro de un proyecto (.rvt); el kernel abortará de forma segura con un aviso.',
+        'Compatible oficialmente con Revit 2024, 2025, 2026 y 2027 (API 64-bit SpecTypeId / GroupTypeId). No ejecutes el script dentro de un proyecto (.rvt).',
       ],
     },
     {
@@ -26,23 +26,25 @@ export const RFT_GUIDE: Record<Language, RftGuideSection[]> = {
       ],
     },
     {
-      title: '3. Comportamiento dentro de Revit 2027',
+      title: '3. Comportamiento dentro de Revit 2024–2027',
       items: [
-        'Los parámetros Info_* aparecen bloqueados con su valor en milímetros enteros ("1600 mm") dentro de Propiedades de Tipo (no son editables ni se tabulan en schedules de proyecto en v1).',
-        'Los toggles Yes/No (p. ej. Mostrar_Panel_Trasero, Mostrar_Zocalo, Mostrar_Puertas_Inferiores) son parámetros de Instancia activos vinculados a IS_VISIBLE_PARAM.',
+        'Cada material crea un parámetro de Tipo editable (Mat_*, GroupTypeId.Materials) vinculado a MATERIAL_ID_PARAM en todas las extrusiones.',
+        'Se generan 5 Planos de Referencia fuertes (MG_Ref_Izquierda, Derecha, Frente, Fondo, Superior) con StrongReference para alinear (AL) y acotar (DI) en proyectos .rvt sin duplicarse al re-ejecutar.',
+        'El Punto de Inserción (Esquina, Centro posterior o Centro) posiciona la geometría respecto al origen (0,0,0) de la familia.',
+        'Los parámetros Info_* aparecen bloqueados con su valor en milímetros enteros ("1600 mm") dentro de Propiedades de Tipo; los toggles Yes/No son parámetros de Instancia vinculados a IS_VISIBLE_PARAM.',
         'Cada sólido respeta su nivel de detalle (Coarse / Medium / Fine / Plan) mediante FamilyElementVisibility.',
       ],
     },
   ],
   en: [
     {
-      title: '1. Recommended Family Template (.rft) in Revit 2027',
+      title: '1. Recommended Family Template (.rft) in Revit 2024–2027',
       items: [
         'Open File -> New -> Family and choose a NON-hosted metric template (no wall or face host):',
         'Furniture / Counters: "Metric Furniture.rft".',
         'Sinks / Plumbing: "Metric Plumbing Fixture.rft" — avoid "wall based" variants.',
         'Universal fallback: "Metric Generic Model.rft"; the script reassigns the selected BuiltInCategory automatically.',
-        'Do not run the script inside a project (.rvt) document; preflight validation will abort cleanly.',
+        'Officially supports Revit 2024, 2025, 2026, and 2027 (64-bit SpecTypeId / GroupTypeId API). Do not run inside a project (.rvt) document.',
       ],
     },
     {
@@ -54,10 +56,12 @@ export const RFT_GUIDE: Record<Language, RftGuideSection[]> = {
       ],
     },
     {
-      title: '3. Behavior inside Revit 2027',
+      title: '3. Behavior inside Revit 2024–2027',
       items: [
-        'Info_* parameters are formula-locked in integer millimeters ("1600 mm") inside Type Properties (read-only metadata; not project-schedulable Shared Parameters in v1).',
-        'Yes/No toggles (e.g. Mostrar_Panel_Trasero, Mostrar_Zocalo, Mostrar_Puertas_Inferiores) are live Instance parameters bound to IS_VISIBLE_PARAM.',
+        'Each material generates an editable Type parameter (Mat_*, GroupTypeId.Materials) associated to MATERIAL_ID_PARAM across all extrusions.',
+        'Five perimeter Strong Reference Planes (MG_Ref_Izquierda, Derecha, Frente, Fondo, Superior) are generated with StrongReference for snapping, aligning (AL), and dimensioning (DI) in .rvt projects without duplicating on re-run.',
+        'The Insertion Point (Corner, Back center, or Center) shifts all geometry deterministically relative to the family origin (0,0,0).',
+        'Info_* parameters are formula-locked in integer millimeters ("1600 mm") inside Type Properties; Yes/No toggles are live Instance parameters bound to IS_VISIBLE_PARAM.',
         'Each solid honors Coarse / Medium / Fine / Plan visibility via FamilyElementVisibility.',
       ],
     },

@@ -38,6 +38,13 @@ export type UiMessageKey =
   | 'inspector.materialShininess'
   | 'inspector.materialSmoothness'
   | 'inspector.categoryLabel'
+  | 'inspector.originModeTitle'
+  | 'inspector.originModeHint'
+  | 'inspector.originMode.corner'
+  | 'inspector.originMode.back-center'
+  | 'inspector.originMode.center'
+  | 'inspector.materialParamsTitle'
+  | 'inspector.materialParamsScope'
   | 'inspector.identityTitle'
   | 'inspector.identityReset'
   | 'inspector.identityCustomBadge'
@@ -62,6 +69,7 @@ export type UiMessageKey =
   | 'export.guideToggle'
   | 'export.summaryTitle'
   | 'export.familyType'
+  | 'export.originMode'
   | 'export.step1Title'
   | 'export.step1Body'
   | 'export.step2Title'
@@ -107,7 +115,7 @@ export type UiMessageKey =
 
 const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
   es: {
-    'app.title': 'MUEBLEGEN // REVIT 2027',
+    'app.title': 'MUEBLEGEN // REVIT 2024–2027',
     'topbar.template': 'Plantilla',
     'topbar.view.iso': 'Iso',
     'topbar.view.plan': 'Planta',
@@ -146,6 +154,14 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'inspector.materialShininess': 'Brillo (Shininess)',
     'inspector.materialSmoothness': 'Suavidad (Smoothness)',
     'inspector.categoryLabel': 'Categoría Revit (BuiltInCategory)',
+    'inspector.originModeTitle': 'Punto de inserción (Origen 0,0,0)',
+    'inspector.originModeHint':
+      'Desplaza el mueble respecto a la tríada (0,0,0) en visor 3D, Revit, DXF y SVG.',
+    'inspector.originMode.corner': 'Esquina',
+    'inspector.originMode.back-center': 'Centro posterior',
+    'inspector.originMode.center': 'Centro',
+    'inspector.materialParamsTitle': 'Parámetros de material editables (Tipo)',
+    'inspector.materialParamsScope': 'Tipo -> GroupTypeId.Materials (MATERIAL_ID_PARAM)',
     'inspector.identityTitle': 'Identidad de Tipo BIM (Revit)',
     'inspector.identityReset': 'Restablecer auto',
     'inspector.identityCustomBadge': 'Editado',
@@ -155,14 +171,14 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'inspector.descriptionLabel': 'Descripción (ALL_MODEL_DESCRIPTION)',
     'inspector.typeCommentsLabel': 'Comentarios de Tipo (ALL_MODEL_TYPE_COMMENTS)',
     'inspector.revitNotice':
-      'La edición dimensional ocurre en la web; Revit 2027 recibe geometría horneada con cotas Info_* bloqueadas por fórmula y controles Yes/No dinámicos.',
+      'La edición dimensional ocurre en la web; Revit 2024–2027 recibe geometría horneada con materiales editables (Mat_*), Reference Planes fuertes, cotas Info_* y controles Yes/No dinámicos.',
     'inspector.infoParamsTitle': 'Parámetros informativos (solo lectura en Tipo)',
     'inspector.yesNoParamsTitle': 'Parámetros dinámicos Yes/No (Instancia)',
     'inspector.derivedParamsTitle': 'Fórmulas derivadas (not)',
     'inspector.noParams': 'Sin parámetros en este grupo.',
     'inspector.lockedFormula': 'Fórmula constante bloqueada',
     'inspector.instanceScope': 'Instancia -> IS_VISIBLE_PARAM',
-    'export.title': 'Exportar script para Revit 2027 (pyRevit)',
+    'export.title': 'Exportar script para Revit 2024–2027 (pyRevit)',
     'export.subtitle':
       'Script Python único autocontenido (PAYLOAD_B64 + núcleo IronPython 2.7). Ejecútalo manualmente en el Editor de Familias.',
     'export.copy': 'Copiar script',
@@ -171,12 +187,13 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'export.download': 'Descargar .py',
     'export.close': 'Cerrar',
     'export.guideToggle': 'Guía detallada de plantillas .rft y ejecución en pyRevit',
-    'export.summaryTitle': 'Resumen de familia lista para Revit 2027',
+    'export.summaryTitle': 'Resumen de familia lista para Revit 2024–2027',
     'export.familyType': 'Tipo',
+    'export.originMode': 'Origen',
     'export.step1Title': '1. Descarga o copia el .py',
     'export.step1Body': 'Guarda el archivo o cópialo al portapapeles.',
     'export.step2Title': '2. Abre una .rft métrica',
-    'export.step2Body': 'Usa una plantilla métrica no hospedada en Revit 2027.',
+    'export.step2Body': 'Usa una plantilla métrica no hospedada en Revit 2024–2027.',
     'export.step3Title': '3. Ejecuta en pyRevit',
     'export.step3Body': 'Corre el script con motor IronPython 2.7 (#! python2).',
     'export.codeToggle': 'Ver código fuente Python (.py)',
@@ -186,7 +203,7 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'export.primitivesCount': 'Sólidos',
     'export.otherFormatsTitle': 'Otros formatos opcionales (solo sólidos visibles activos)',
     'export.otherFormatsHint':
-      'Exporta el estado actual sin alterar el script principal de Revit 2027.',
+      'Exporta el estado actual sin alterar el script principal de Revit 2024–2027.',
     'export.formatGlb': 'Malla PBR 3D (Blender / Rhino)',
     'export.formatDxf': 'CAD 3D por capas (AutoCAD)',
     'export.formatSvg': 'Plano 2D Planta + Elevación',
@@ -221,7 +238,7 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'viewport.shortcutsHint': '1–5 Vistas · F Encuadrar',
   },
   en: {
-    'app.title': 'MUEBLEGEN // REVIT 2027',
+    'app.title': 'MUEBLEGEN // REVIT 2024–2027',
     'topbar.template': 'Template',
     'topbar.view.iso': 'Iso',
     'topbar.view.plan': 'Plan',
@@ -260,6 +277,14 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'inspector.materialShininess': 'Shininess',
     'inspector.materialSmoothness': 'Smoothness',
     'inspector.categoryLabel': 'Revit Category (BuiltInCategory)',
+    'inspector.originModeTitle': 'Insertion Point (Origin 0,0,0)',
+    'inspector.originModeHint':
+      'Shifts furniture relative to the (0,0,0) triad across 3D viewport, Revit, DXF, and SVG.',
+    'inspector.originMode.corner': 'Corner',
+    'inspector.originMode.back-center': 'Back center',
+    'inspector.originMode.center': 'Center',
+    'inspector.materialParamsTitle': 'Editable material parameters (Type)',
+    'inspector.materialParamsScope': 'Type -> GroupTypeId.Materials (MATERIAL_ID_PARAM)',
     'inspector.identityTitle': 'BIM Type Identity (Revit)',
     'inspector.identityReset': 'Reset auto',
     'inspector.identityCustomBadge': 'Custom',
@@ -269,14 +294,14 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'inspector.descriptionLabel': 'Description (ALL_MODEL_DESCRIPTION)',
     'inspector.typeCommentsLabel': 'Type Comments (ALL_MODEL_TYPE_COMMENTS)',
     'inspector.revitNotice':
-      'Dimensional flexing happens in the web designer; Revit 2027 receives baked geometry with formula-locked Info_* metadata and live Yes/No switches.',
+      'Dimensional flexing happens in the web designer; Revit 2024–2027 receives baked geometry with editable material parameters (Mat_*), Strong Reference Planes, Info_* metadata, and live Yes/No switches.',
     'inspector.infoParamsTitle': 'Informative parameters (read-only in Type Properties)',
     'inspector.yesNoParamsTitle': 'Dynamic Yes/No parameters (Instance)',
     'inspector.derivedParamsTitle': 'Derived formulas (not)',
     'inspector.noParams': 'No parameters in this group.',
     'inspector.lockedFormula': 'Constant formula locked',
     'inspector.instanceScope': 'Instance -> IS_VISIBLE_PARAM',
-    'export.title': 'Export script for Revit 2027 (pyRevit)',
+    'export.title': 'Export script for Revit 2024–2027 (pyRevit)',
     'export.subtitle':
       'Self-contained Python script (PAYLOAD_B64 + static IronPython 2.7 kernel). Run manually inside the Family Editor.',
     'export.copy': 'Copy script',
@@ -285,12 +310,13 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'export.download': 'Download .py',
     'export.close': 'Close',
     'export.guideToggle': 'Detailed .rft templates & pyRevit execution guide',
-    'export.summaryTitle': 'Revit 2027 family summary',
+    'export.summaryTitle': 'Revit 2024–2027 family summary',
     'export.familyType': 'Type',
+    'export.originMode': 'Origin',
     'export.step1Title': '1. Download or copy .py',
     'export.step1Body': 'Save the script file or copy it to clipboard.',
     'export.step2Title': '2. Open metric .rft',
-    'export.step2Body': 'Use an unhosted metric family template in Revit 2027.',
+    'export.step2Body': 'Use an unhosted metric family template in Revit 2024–2027.',
     'export.step3Title': '3. Run via pyRevit',
     'export.step3Body': 'Execute with the IronPython 2.7 engine (#! python2).',
     'export.codeToggle': 'View Python source code (.py)',
@@ -300,7 +326,7 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'export.primitivesCount': 'Solids',
     'export.otherFormatsTitle': 'Other optional formats (currently visible solids)',
     'export.otherFormatsHint':
-      'Exports the active configuration alongside the main Revit 2027 script.',
+      'Exports the active configuration alongside the main Revit 2024–2027 script.',
     'export.formatGlb': 'PBR 3D Mesh (Blender / Rhino)',
     'export.formatDxf': 'Layered 3D CAD (AutoCAD)',
     'export.formatSvg': '2D Plan + Elevation Sheet',

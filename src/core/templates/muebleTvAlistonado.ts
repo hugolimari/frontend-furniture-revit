@@ -496,6 +496,7 @@ export const muebleTvAlistonadoTemplate: TemplateDefinition = {
       templateId: this.id,
       typeName: `Mueble TV Alistonado ${ancho.toFixed(2)}x${alto.toFixed(2)}m`,
       category: categoryOverride ?? this.defaultCategory,
+      frontSideLabel: this.viewportHint.frontSideLabel,
       primitives,
       symbolicLines,
       materials,
@@ -529,7 +530,7 @@ export const muebleTvAlistonadoTemplate: TemplateDefinition = {
       derivedParams: [],
       identity: {
         description: `Mueble TV alistonado ${ancho.toFixed(2)}x${prof.toFixed(2)}x${alto.toFixed(2)}m`,
-        typeComments: 'Generado por MuebleGen para Revit 2027 (dimensiones horneadas)',
+        typeComments: 'Generado por MuebleGen para Revit 2024–2027 (dimensiones horneadas)',
       },
       fullBounds: computeBounds(primitives),
       activeBounds: computeBounds(primitives, (p) =>

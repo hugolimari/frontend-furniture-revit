@@ -979,6 +979,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
       templateId: this.id,
       typeName: `Mostrador Caja ${xTot.toFixed(2)}x${yTot.toFixed(2)}m (Caja ${largoCaja.toFixed(2)}m)`,
       category: categoryOverride ?? this.defaultCategory,
+      frontSideLabel: this.viewportHint.frontSideLabel,
       primitives,
       symbolicLines,
       materials,
@@ -1022,7 +1023,7 @@ export const mostradorCajaTemplate: TemplateDefinition = {
       ],
       identity: {
         description: `Mostrador comercial con módulo de caja ${xTot.toFixed(2)}x${yTot.toFixed(2)}m`,
-        typeComments: 'Generado por MuebleGen para Revit 2027 (dimensiones horneadas)',
+        typeComments: 'Generado por MuebleGen para Revit 2024–2027 (dimensiones horneadas)',
       },
       fullBounds: computeBounds(primitives),
       activeBounds: computeBounds(primitives, (p) =>

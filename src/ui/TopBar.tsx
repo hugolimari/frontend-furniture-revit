@@ -87,7 +87,7 @@ export function TopBar({
       <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         <span className="font-mono-cad shrink-0 text-xs font-semibold tracking-wider text-[#E5E7EB]">
           MUEBLEGEN
-          <span className="hidden xl:inline"> // REVIT 2027</span>
+          <span className="hidden xl:inline"> // REVIT 2024–2027</span>
         </span>
 
         <div className="flex min-w-0 items-center gap-1.5 border-l border-[#2A2F38] pl-2 sm:pl-3">

@@ -576,6 +576,7 @@ export const recepcionCurvaTemplate: TemplateDefinition = {
       templateId: this.id,
       typeName: `Recepción Curva R${rExt.toFixed(2)}m (${sweepDeg}°)`,
       category: categoryOverride ?? this.defaultCategory,
+      frontSideLabel: this.viewportHint.frontSideLabel,
       primitives,
       symbolicLines,
       materials,
@@ -605,7 +606,7 @@ export const recepcionCurvaTemplate: TemplateDefinition = {
       derivedParams: [],
       identity: {
         description: `Mostrador de recepción curvo R=${rExt.toFixed(2)}m, barrido ${sweepDeg}°`,
-        typeComments: 'Generado por MuebleGen para Revit 2027 (dimensiones horneadas)',
+        typeComments: 'Generado por MuebleGen para Revit 2024–2027 (dimensiones horneadas)',
       },
       fullBounds: computeBounds(primitives),
       activeBounds: computeBounds(primitives, (p) =>

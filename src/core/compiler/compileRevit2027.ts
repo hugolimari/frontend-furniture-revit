@@ -69,7 +69,11 @@ export function compileRevit2027(model: ModelIR, options?: { typeName?: string }
       );
     }
   }
-  const payload: ModelIR = { ...validated, typeName: rawTypeName };
+  const payload: ModelIR = {
+    ...validated,
+    typeName: rawTypeName,
+    originMode: validated.originMode ?? 'corner',
+  };
 
   const jsonStr = JSON.stringify(payload);
   const b64 = utf8ToBase64(jsonStr);

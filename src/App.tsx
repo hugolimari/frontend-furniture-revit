@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, RotateCcw, X } from 'lucide-react';
 import {
   applyIdentityOverride,
+  applyOriginMode,
   ArchitecturalFinishPreset,
   clampShininess,
   clampSmoothness,
@@ -11,6 +12,7 @@ import {
   listTemplates,
   MaterialFinishOverride,
   MaterialSpec,
+  OriginMode,
   ParamValue,
   RevitCategoryId,
   StudioPreset,
@@ -142,11 +144,21 @@ export default function App() {
   );
 
   const activeIdentityOverride = workspace.identityOverrides?.[activeTemplate.id];
+  const activeOriginMode: OriginMode = workspace.originMode ?? 'corner';
 
-  const model = useMemo(
-    () => applyIdentityOverride(fallbackModel, activeIdentityOverride),
-    [fallbackModel, activeIdentityOverride]
-  );
+  const model = useMemo(() => {
+    const withIdentity = applyIdentityOverride(fallbackModel, activeIdentityOverride);
+    return applyOriginMode(
+      withIdentity,
+      activeOriginMode,
+      activeTemplate.viewportHint.frontSideLabel
+    );
+  }, [
+    fallbackModel,
+    activeIdentityOverride,
+    activeOriginMode,
+    activeTemplate.viewportHint.frontSideLabel,
+  ]);
 
   const studioPresets = useMemo(
     () => getStudioPresetsForTemplate(activeTemplate.id),
@@ -252,6 +264,14 @@ export default function App() {
         [activeTemplate.id]: cat,
       },
     }));
+  };
+
+  const handleChangeOriginMode = (originMode: OriginMode) => {
+    setWorkspace((prev) => ({
+      ...prev,
+      originMode,
+    }));
+    setFitTrigger((v) => v + 1);
   };
 
   const handleChangeIdentity = (field: keyof IdentityOverride, value: string | undefined) => {
@@ -479,6 +499,7 @@ export default function App() {
             model={model}
             materialsMap={materialsMap}
             category={activeCategory}
+            originMode={activeOriginMode}
             studioPresets={studioPresets}
             autoIdentity={{
               typeName: fallbackModel.typeName,
@@ -495,6 +516,7 @@ export default function App() {
             onApplyMaterialPreset={handleApplyMaterialPreset}
             onResetMaterials={handleResetMaterials}
             onChangeCategory={handleChangeCategory}
+            onChangeOriginMode={handleChangeOriginMode}
             onChangeIdentity={handleChangeIdentity}
             onResetIdentity={handleResetIdentity}
           />

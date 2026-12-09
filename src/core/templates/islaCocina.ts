@@ -629,6 +629,7 @@ export const islaCocinaTemplate: TemplateDefinition = {
       templateId: this.id,
       typeName: `Isla Cocina ${largo.toFixed(2)}x${ancho.toFixed(2)}m (${equipo})`,
       category: categoryOverride ?? this.defaultCategory,
+      frontSideLabel: this.viewportHint.frontSideLabel,
       primitives,
       symbolicLines,
       materials,
@@ -657,7 +658,7 @@ export const islaCocinaTemplate: TemplateDefinition = {
       derivedParams: [],
       identity: {
         description: `Isla de cocina ${largo.toFixed(2)}x${ancho.toFixed(2)}m con voladizo ${voladizo.toFixed(2)}m`,
-        typeComments: 'Generado por MuebleGen para Revit 2027 (dimensiones horneadas)',
+        typeComments: 'Generado por MuebleGen para Revit 2024–2027 (dimensiones horneadas)',
       },
       fullBounds: computeBounds(primitives),
       activeBounds: computeBounds(primitives, (p) =>

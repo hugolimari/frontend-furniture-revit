@@ -1,5 +1,6 @@
 export type Language = 'es' | 'en';
 export type UnitMode = 'm' | 'mm';
+export type OriginMode = 'corner' | 'back-center' | 'center';
 export type RevitCategoryId =
   | 'OST_Furniture'
   | 'OST_Casework'
@@ -149,6 +150,7 @@ export type SymbolicLine2D =
 export interface MaterialSpec {
   id: string;
   revitName: string;
+  paramName?: string;
   label: Record<Language, string>;
   rgb: [number, number, number];
   shininess: number;
@@ -205,6 +207,8 @@ export interface ModelIR {
   templateId: string;
   typeName: string;
   category: RevitCategoryId;
+  originMode?: OriginMode;
+  frontSideLabel?: '+Y' | '-Y' | '+X' | '-X';
   primitives: SolidPrimitive[];
   symbolicLines?: SymbolicLine2D[];
   materials: MaterialSpec[];
@@ -267,12 +271,28 @@ export interface WorkspacePresetV1 {
   schemaVersion: 1;
   language: Language;
   unitMode: UnitMode;
+  originMode?: OriginMode;
   activeTemplateId: string;
   categoryOverrides: Partial<Record<string, RevitCategoryId>>;
   identityOverrides?: Partial<Record<string, IdentityOverride>>;
   paramsByTemplate: Record<string, Record<string, ParamValue>>;
   materialsByTemplate: Record<string, Record<string, [number, number, number]>>;
   materialFinishesByTemplate?: Partial<Record<string, Record<string, MaterialFinishOverride>>>;
+}
+
+/**
+ * Derives a deterministic, Revit-safe FamilyParameter name (GroupTypeId.Materials)
+ * from a material's internal identifier (e.g. "frente_curvo" -> "Mat_Frente_Curvo").
+ */
+export function buildMaterialParamName(materialId: string): string {
+  const tokens = materialId
+    .trim()
+    .replace(/[^A-Za-z0-9]+/g, '_')
+    .split('_')
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1));
+  const suffix = tokens.join('_') || 'Default';
+  return `Mat_${suffix}`;
 }
 
 /**

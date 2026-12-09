@@ -675,6 +675,7 @@ export const lavamanosTemplate: TemplateDefinition = {
           ? `Lavamanos en L ${anchoX.toFixed(2)}x${largoY.toFixed(2)}x${altura.toFixed(2)}m (${count})`
           : `Lavamanos Recto ${anchoX.toFixed(2)}x${prof.toFixed(2)}x${altura.toFixed(2)}m (${count})`,
       category: categoryOverride ?? this.defaultCategory,
+      frontSideLabel: this.viewportHint.frontSideLabel,
       primitives,
       symbolicLines,
       materials,
@@ -694,7 +695,7 @@ export const lavamanosTemplate: TemplateDefinition = {
       derivedParams: [],
       identity: {
         description: `Lavamanos público ${modo === 'L' ? 'en L' : 'recto'} con ${count} bacha(s) ovalada(s)`,
-        typeComments: 'Generado por MuebleGen para Revit 2027 (dimensiones horneadas)',
+        typeComments: 'Generado por MuebleGen para Revit 2024–2027 (dimensiones horneadas)',
       },
       fullBounds: computeBounds(primitives),
       activeBounds: computeBounds(primitives, (p) =>

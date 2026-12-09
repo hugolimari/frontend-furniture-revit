@@ -473,6 +473,7 @@ export const mesaReunionesTemplate: TemplateDefinition = {
       templateId: this.id,
       typeName: `Mesa Reuniones ${forma === 'capsula' ? 'Cápsula' : 'Rect'} ${largo.toFixed(2)}x${ancho.toFixed(2)}m`,
       category: categoryOverride ?? this.defaultCategory,
+      frontSideLabel: this.viewportHint.frontSideLabel,
       primitives,
       symbolicLines,
       materials,
@@ -496,7 +497,7 @@ export const mesaReunionesTemplate: TemplateDefinition = {
       derivedParams: [],
       identity: {
         description: `Mesa de juntas ${forma} ${largo.toFixed(2)}x${ancho.toFixed(2)}m con ${nPed} pedestales`,
-        typeComments: 'Generado por MuebleGen para Revit 2027 (dimensiones horneadas)',
+        typeComments: 'Generado por MuebleGen para Revit 2024–2027 (dimensiones horneadas)',
       },
       fullBounds: computeBounds(primitives),
       activeBounds: computeBounds(primitives, (p) =>

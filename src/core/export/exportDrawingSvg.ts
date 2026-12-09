@@ -178,7 +178,12 @@ export function exportDrawingSvg(model: ModelIR): string {
   const matMap = buildMaterialMap(model);
   const [minX, maxX, minY, maxY, minZ, maxZ] = model.activeBounds;
 
-  const planBounds: [number, number, number, number] = [minX, maxX, minY, maxY];
+  const planBounds: [number, number, number, number] = [
+    Math.min(minX, 0),
+    Math.max(maxX, 0),
+    Math.min(minY, 0),
+    Math.max(maxY, 0),
+  ];
   for (const sym of activeSymbolic) {
     expandBoundsForSymbolicLine(planBounds, sym);
   }
@@ -240,6 +245,22 @@ export function exportDrawingSvg(model: ModelIR): string {
     );
   }
 
+  const originMode = model.originMode ?? 'corner';
+  const originPlanX = mapPlanX(0);
+  const originPlanY = mapPlanY(0);
+  const originElevX = mapElevX(0);
+  const originElevZ = mapElevZ(0);
+  const originPlanMarker = `<g id="origin-marker-plan" data-origin-mode="${escapeXml(originMode)}" data-origin-x="${originPlanX.toFixed(2)}" data-origin-y="${originPlanY.toFixed(2)}">
+    <circle cx="${originPlanX.toFixed(2)}" cy="${originPlanY.toFixed(2)}" r="5.5" fill="none" stroke="#DC2626" stroke-width="1.5" />
+    <line x1="${(originPlanX - 9).toFixed(2)}" y1="${originPlanY.toFixed(2)}" x2="${(originPlanX + 9).toFixed(2)}" y2="${originPlanY.toFixed(2)}" stroke="#DC2626" stroke-width="1.5" />
+    <line x1="${originPlanX.toFixed(2)}" y1="${(originPlanY - 9).toFixed(2)}" x2="${originPlanX.toFixed(2)}" y2="${(originPlanY + 9).toFixed(2)}" stroke="#DC2626" stroke-width="1.5" />
+  </g>`;
+  const originElevMarker = `<g id="origin-marker-elev" data-origin-mode="${escapeXml(originMode)}" data-origin-x="${originElevX.toFixed(2)}" data-origin-z="${originElevZ.toFixed(2)}">
+    <circle cx="${originElevX.toFixed(2)}" cy="${originElevZ.toFixed(2)}" r="5" fill="none" stroke="#DC2626" stroke-width="1.4" />
+    <line x1="${(originElevX - 8).toFixed(2)}" y1="${originElevZ.toFixed(2)}" x2="${(originElevX + 8).toFixed(2)}" y2="${originElevZ.toFixed(2)}" stroke="#DC2626" stroke-width="1.4" />
+    <line x1="${originElevX.toFixed(2)}" y1="${(originElevZ - 8).toFixed(2)}" x2="${originElevX.toFixed(2)}" y2="${(originElevZ + 8).toFixed(2)}" stroke="#DC2626" stroke-width="1.4" />
+  </g>`;
+
   const dimXMm = Math.round(spanX * 1000);
   const dimYMm = Math.round(spanY * 1000);
   const dimZMm = Math.round(spanZ * 1000);
@@ -254,17 +275,19 @@ export function exportDrawingSvg(model: ModelIR): string {
   <rect x="16" y="16" width="${viewBoxW - 32}" height="${viewBoxH - 32}" fill="none" stroke="#CBD5E1" stroke-width="1.5" />
 
   <text x="${pad}" y="48" font-family="monospace" font-size="16" font-weight="700" fill="#0F172A">${escapeXml(model.typeName)}</text>
-  <text x="${pad}" y="68" font-family="monospace" font-size="12" fill="#475569">${escapeXml(model.category)} | Active solids: ${active.length} | ${dimXMm} x ${dimYMm} x ${dimZMm} mm</text>
+  <text x="${pad}" y="68" font-family="monospace" font-size="12" fill="#475569">${escapeXml(model.category)} | Active solids: ${active.length} | ${dimXMm} x ${dimYMm} x ${dimZMm} mm | Origin: ${escapeXml(originMode)}</text>
 
   <text x="${planOriginX.toFixed(1)}" y="${pad + 26}" font-family="monospace" font-size="12" font-weight="700" fill="#1E293B">PLANTA (XY) — ${dimXMm} x ${dimYMm} mm</text>
   <g id="plan-view">
     ${planShapes.join('\n    ')}
   </g>${symbolicGroup}
+  ${originPlanMarker}
 
   <text x="${elevOriginX.toFixed(1)}" y="${pad + 26}" font-family="monospace" font-size="12" font-weight="700" fill="#1E293B">ELEVACIÓN FRENTE (XZ) — ${dimXMm} x ${dimZMm} mm</text>
   <g id="front-elevation">
     ${elevShapes.join('\n    ')}
   </g>
+  ${originElevMarker}
 
   <text x="${pad}" y="${viewBoxH - 28}" font-family="monospace" font-size="11" fill="#64748B">MuebleGen CAD 2D Sheet (Z-up, mm) — ${escapeXml(model.identity.description)}</text>
 </svg>

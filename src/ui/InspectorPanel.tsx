@@ -3,6 +3,7 @@ import { AlertTriangle, Info, RotateCcw } from 'lucide-react';
 import {
   ARCHITECTURAL_FINISHES,
   ArchitecturalFinishPreset,
+  buildMaterialParamName,
   ClampNotice,
   hasForbiddenRevitChars,
   IdentityOverride,
@@ -10,6 +11,7 @@ import {
   MaterialFinishOverride,
   MaterialSpec,
   ModelIR,
+  OriginMode,
   ParamDescriptor,
   ParamValue,
   RevitCategoryId,
@@ -30,6 +32,7 @@ interface InspectorPanelProps {
   model: ModelIR;
   materialsMap: Record<string, MaterialSpec>;
   category: RevitCategoryId;
+  originMode?: OriginMode;
   studioPresets: StudioPreset[];
   autoIdentity: { typeName: string; description: string; typeComments: string };
   identityOverride?: IdentityOverride;
@@ -42,9 +45,12 @@ interface InspectorPanelProps {
   onApplyMaterialPreset?: (materialId: string, preset: ArchitecturalFinishPreset) => void;
   onResetMaterials: () => void;
   onChangeCategory: (category: RevitCategoryId) => void;
+  onChangeOriginMode?: (mode: OriginMode) => void;
   onChangeIdentity: (field: keyof IdentityOverride, value: string | undefined) => void;
   onResetIdentity: () => void;
 }
+
+const ORIGIN_MODES: OriginMode[] = ['corner', 'back-center', 'center'];
 
 const REVIT_CATEGORIES: RevitCategoryId[] = [
   'OST_Furniture',
@@ -98,6 +104,7 @@ export function InspectorPanel({
   model,
   materialsMap,
   category,
+  originMode = 'corner',
   studioPresets,
   autoIdentity,
   identityOverride,
@@ -110,6 +117,7 @@ export function InspectorPanel({
   onApplyMaterialPreset,
   onResetMaterials,
   onChangeCategory,
+  onChangeOriginMode,
   onChangeIdentity,
   onResetIdentity,
 }: InspectorPanelProps) {
@@ -482,6 +490,40 @@ export function InspectorPanel({
               </select>
             </div>
 
+            <div className="border border-[#2A2F38] bg-[#0E1013]/50 p-2.5">
+              <div className="font-mono-cad text-[11px] font-semibold text-[#9CA3AF]">
+                {translate(language, 'inspector.originModeTitle')}
+              </div>
+              <div
+                role="group"
+                aria-label={translate(language, 'inspector.originModeTitle')}
+                className="mt-1.5 grid grid-cols-3 gap-1"
+              >
+                {ORIGIN_MODES.map((mode) => {
+                  const active = originMode === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      data-testid={`origin-mode-${mode}`}
+                      aria-pressed={active}
+                      onClick={() => onChangeOriginMode?.(mode)}
+                      className={`border px-1.5 py-1.5 text-center font-mono-cad text-[10px] leading-tight transition-colors ${
+                        active
+                          ? 'border-[#2563EB] bg-[#2563EB]/20 text-[#DBEAFE]'
+                          : 'border-[#2A2F38] bg-[#141619] text-[#D1D5DB] hover:border-[#2563EB]'
+                      }`}
+                    >
+                      {translate(language, `inspector.originMode.${mode}`)}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-1.5 text-[10px] leading-relaxed text-[#6B7280]">
+                {translate(language, 'inspector.originModeHint')}
+              </p>
+            </div>
+
             <div className="space-y-2.5 border border-[#2A2F38] bg-[#0E1013]/50 p-2.5">
               <div className="flex items-center justify-between gap-2 border-b border-[#2A2F38] pb-1.5">
                 <div className="flex items-center gap-1.5">
@@ -607,6 +649,30 @@ export function InspectorPanel({
                   className="mt-1 w-full resize-y border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
                 />
               </div>
+            </div>
+
+            <div
+              data-testid="revit-material-params-card"
+              className="border border-[#2A2F38] bg-[#0E1013]/50 p-2.5"
+            >
+              <h3 className="mb-1.5 font-mono-cad text-[11px] font-semibold text-[#9CA3AF]">
+                {translate(language, 'inspector.materialParamsTitle')}
+              </h3>
+              <ul className="space-y-1 font-mono-cad text-[11px]">
+                {model.materials.map((mat) => (
+                  <li key={mat.id} className="flex items-center justify-between gap-2 text-[#D1D5DB]">
+                    <span className="shrink-0 text-[#93C5FD]">
+                      {mat.paramName ?? buildMaterialParamName(mat.id)}
+                    </span>
+                    <span className="truncate text-[10px] text-[#9CA3AF]" title={mat.revitName}>
+                      {mat.revitName}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 font-mono-cad text-[10px] text-[#6B7280]">
+                {translate(language, 'inspector.materialParamsScope')}
+              </p>
             </div>
 
             <div className="border border-[#2A2F38] bg-[#0E1013]/50 p-2.5">

@@ -599,6 +599,7 @@ export const estanteriaTemplate: TemplateDefinition = {
       templateId: this.id,
       typeName: `Estantería Modular ${ancho.toFixed(2)}x${prof.toFixed(2)}x${alto.toFixed(2)}m (${cols}x${niveles})`,
       category: categoryOverride ?? this.defaultCategory,
+      frontSideLabel: this.viewportHint.frontSideLabel,
       primitives,
       symbolicLines,
       materials,
@@ -627,7 +628,7 @@ export const estanteriaTemplate: TemplateDefinition = {
       derivedParams: [],
       identity: {
         description: `Estantería modular ${ancho.toFixed(2)}x${prof.toFixed(2)}x${alto.toFixed(2)}m`,
-        typeComments: 'Generado por MuebleGen para Revit 2027 (dimensiones horneadas)',
+        typeComments: 'Generado por MuebleGen para Revit 2024–2027 (dimensiones horneadas)',
       },
       fullBounds: computeBounds(primitives),
       activeBounds: computeBounds(primitives, (p) =>

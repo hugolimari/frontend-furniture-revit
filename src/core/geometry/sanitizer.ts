@@ -1,8 +1,10 @@
 import {
   Bounds3D,
+  buildMaterialParamName,
   Loop2D,
   MIN_CURVE_METERS,
   ModelIR,
+  OriginMode,
   QUANTIZE_STEP,
   REVIT_NAME_REGEX,
   SolidPrimitive,
@@ -526,7 +528,17 @@ export function computeBounds(
   return [minX, maxX, minY, maxY, minZ, maxZ];
 }
 
+const VALID_ORIGIN_MODES = new Set<OriginMode>(['corner', 'back-center', 'center']);
+
 export function validateModelIR(model: ModelIR): ModelIR {
+  if (model.originMode !== undefined && !VALID_ORIGIN_MODES.has(model.originMode)) {
+    throw new GeometryValidationError(
+      'originMode',
+      'INVALID_ORIGIN_MODE',
+      `Invalid originMode "${String(model.originMode)}"`
+    );
+  }
+
   const matIds = new Set(model.materials.map((m) => m.id));
   const visIds = new Set<string>([
     ...model.visibilityParams.map((v) => v.id),
@@ -534,6 +546,25 @@ export function validateModelIR(model: ModelIR): ModelIR {
   ]);
 
   const usedNames = new Set<string>();
+  const normalizedMaterials = model.materials.map((mat) => {
+    const paramName = (mat.paramName ?? buildMaterialParamName(mat.id)).trim();
+    if (!REVIT_NAME_REGEX.test(paramName)) {
+      throw new GeometryValidationError(
+        mat.id,
+        'INVALID_REVIT_NAME',
+        `Invalid material paramName "${paramName}" on material "${mat.id}"`
+      );
+    }
+    if (usedNames.has(paramName)) {
+      throw new GeometryValidationError(
+        mat.id,
+        'DUPLICATE_REVIT_NAME',
+        `Duplicate material paramName "${paramName}"`
+      );
+    }
+    usedNames.add(paramName);
+    return { ...mat, paramName };
+  });
   for (const ip of model.infoParams) {
     if (!REVIT_NAME_REGEX.test(ip.revitName)) {
       throw new GeometryValidationError(ip.revitName, 'INVALID_REVIT_NAME', `Invalid revitName "${ip.revitName}"`);
@@ -612,6 +643,7 @@ export function validateModelIR(model: ModelIR): ModelIR {
 
   return {
     ...model,
+    materials: normalizedMaterials,
     primitives: normalizedPrimitives,
     ...(normalizedSymbolicLines !== undefined ? { symbolicLines: normalizedSymbolicLines } : {}),
     fullBounds,

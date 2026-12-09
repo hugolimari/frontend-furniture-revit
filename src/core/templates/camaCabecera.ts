@@ -436,6 +436,7 @@ export const camaCabeceraTemplate: TemplateDefinition = {
       templateId: this.id,
       typeName: `Cama ${ancho.toFixed(2)}x${largo.toFixed(2)}m`,
       category: categoryOverride ?? this.defaultCategory,
+      frontSideLabel: this.viewportHint.frontSideLabel,
       primitives,
       symbolicLines,
       materials,
@@ -459,7 +460,7 @@ export const camaCabeceraTemplate: TemplateDefinition = {
       derivedParams: [],
       identity: {
         description: `Cama paramétrica ${ancho.toFixed(2)}x${largo.toFixed(2)}m con cabecera y burós`,
-        typeComments: 'Generado por MuebleGen para Revit 2027 (dimensiones horneadas)',
+        typeComments: 'Generado por MuebleGen para Revit 2024–2027 (dimensiones horneadas)',
       },
       fullBounds: computeBounds(primitives),
       activeBounds: computeBounds(primitives, (p) =>

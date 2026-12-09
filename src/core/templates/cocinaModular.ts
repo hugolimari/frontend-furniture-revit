@@ -1213,6 +1213,7 @@ export const cocinaModularTemplate: TemplateDefinition = {
           ? `Cocina en L ${anchoX.toFixed(2)}x${largoY.toFixed(2)}m (Tarja ${tipoTarja})`
           : `Cocina Recta ${anchoX.toFixed(2)}x${prof.toFixed(2)}m (Tarja ${tipoTarja})`,
       category: categoryOverride ?? this.defaultCategory,
+      frontSideLabel: this.viewportHint.frontSideLabel,
       primitives,
       symbolicLines,
       materials,
@@ -1237,7 +1238,7 @@ export const cocinaModularTemplate: TemplateDefinition = {
       derivedParams: [],
       identity: {
         description: `Cocina integral modular ${modo === 'L' ? 'en L' : 'lineal'} con tarja ${tipoTarja}`,
-        typeComments: 'Generado por MuebleGen para Revit 2027 (dimensiones horneadas)',
+        typeComments: 'Generado por MuebleGen para Revit 2024–2027 (dimensiones horneadas)',
       },
       fullBounds: computeBounds(primitives),
       activeBounds: computeBounds(primitives, (p) =>

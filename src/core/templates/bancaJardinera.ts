@@ -460,6 +460,7 @@ export const bancaJardineraTemplate: TemplateDefinition = {
       templateId: this.id,
       typeName: `Banca Jardinera ${largo.toFixed(2)}x${prof.toFixed(2)}m`,
       category: categoryOverride ?? this.defaultCategory,
+      frontSideLabel: this.viewportHint.frontSideLabel,
       primitives,
       symbolicLines,
       materials,
@@ -483,7 +484,7 @@ export const bancaJardineraTemplate: TemplateDefinition = {
       derivedParams: [],
       identity: {
         description: `Banca urbana ${largo.toFixed(2)}x${prof.toFixed(2)}m con ${nListones} listones y jardinera lateral`,
-        typeComments: 'Generado por MuebleGen para Revit 2027 (dimensiones horneadas)',
+        typeComments: 'Generado por MuebleGen para Revit 2024–2027 (dimensiones horneadas)',
       },
       fullBounds: computeBounds(primitives),
       activeBounds: computeBounds(primitives, (p) =>

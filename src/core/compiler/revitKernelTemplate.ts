@@ -8,7 +8,7 @@ import math
 import sys
 
 if sys.version_info[0] != 2:
-    raise Exception("Este script requiere el motor IronPython 2.7 (#! python2) dentro de pyRevit en Revit 2027.")
+    raise Exception("Este script requiere el motor IronPython 2.7 (#! python2) dentro de pyRevit en Revit 2024-2027.")
 
 from Autodesk.Revit.DB import (
     Arc,
@@ -27,9 +27,12 @@ from Autodesk.Revit.DB import (
     Line,
     Material,
     Plane,
+    ReferencePlane,
     SketchPlane,
     SpecTypeId,
     Transaction,
+    View,
+    ViewType,
     XYZ,
 )
 from Autodesk.Revit.UI import (
@@ -39,6 +42,14 @@ from Autodesk.Revit.UI import (
 )
 
 M_TO_FT = 1.0 / 0.3048
+RP_IS_REFERENCE_STRONG = 13
+ENVELOPE_REF_PLANE_NAMES = (
+    "MG_Ref_Izquierda",
+    "MG_Ref_Derecha",
+    "MG_Ref_Frente",
+    "MG_Ref_Fondo",
+    "MG_Ref_Superior",
+)
 `;
 
 export const REVIT_2027_KERNEL_BODY = `
@@ -296,6 +307,126 @@ def ensure_parameter(fm, name, group_id, spec_id, is_instance):
     return fm.AddParameter(name, group_id, spec_id, is_instance)
 
 
+def find_view_for_cut_vec(doc, cut_vec):
+    preferred_types = (
+        ViewType.FloorPlan,
+        ViewType.Elevation,
+        ViewType.Section,
+        ViewType.CeilingPlan,
+    )
+    for vtype in preferred_types:
+        for v in FilteredElementCollector(doc).OfClass(View):
+            if v.IsTemplate or v.ViewType != vtype:
+                continue
+            try:
+                vdir = v.ViewDirection
+                if vdir is not None and abs(vdir.DotProduct(cut_vec)) > 0.99:
+                    return v
+            except Exception:
+                continue
+    return None
+
+
+def create_strong_reference_plane(doc, name, bubble_end, free_end, cut_vec, view):
+    if view is None:
+        return None
+    rp = doc.FamilyCreate.NewReferencePlane(bubble_end, free_end, cut_vec, view)
+    if rp is None:
+        return None
+    rp.Name = name
+    p_ref = rp.get_Parameter(BuiltInParameter.ELEM_REFERENCE_NAME)
+    if p_ref is not None and not p_ref.IsReadOnly:
+        p_ref.Set(RP_IS_REFERENCE_STRONG)
+    return rp
+
+
+def sync_envelope_reference_planes(doc, payload):
+    bounds = payload.get("activeBounds") or payload.get("fullBounds")
+    if not bounds or len(bounds) != 6:
+        return 0
+
+    min_x, max_x, min_y, max_y, min_z, max_z = [float(v) for v in bounds]
+    if (max_x - min_x) < 0.003 or (max_y - min_y) < 0.003 or (max_z - min_z) < 0.003:
+        return 0
+
+    target_lower = set([n.lower() for n in ENVELOPE_REF_PLANE_NAMES])
+    existing_ids = []
+    for rp in FilteredElementCollector(doc).OfClass(ReferencePlane):
+        try:
+            rp_name = (rp.Name or "").strip().lower()
+        except Exception:
+            rp_name = ""
+        if rp_name in target_lower:
+            existing_ids.append(rp.Id)
+    for eid in existing_ids:
+        try:
+            doc.Delete(eid)
+        except Exception:
+            pass
+
+    pad_ft = m_ft(0.15)
+    x1 = m_ft(min_x)
+    x2 = m_ft(max_x)
+    y1 = m_ft(min_y)
+    y2 = m_ft(max_y)
+    z2 = m_ft(max_z)
+    cx = (x1 + x2) * 0.5
+    cy = (y1 + y2) * 0.5
+
+    front_side = payload.get("frontSideLabel", "-Y")
+    if front_side == "+Y":
+        y_front = y2
+        y_back = y1
+    else:
+        y_front = y1
+        y_back = y2
+
+    created = 0
+    plan_view = find_view_for_cut_vec(doc, XYZ.BasisZ)
+    if plan_view is not None:
+        specs_xy = (
+            ("MG_Ref_Izquierda", XYZ(x1, y1 - pad_ft, 0.0), XYZ(x1, y2 + pad_ft, 0.0)),
+            ("MG_Ref_Derecha", XYZ(x2, y1 - pad_ft, 0.0), XYZ(x2, y2 + pad_ft, 0.0)),
+            ("MG_Ref_Frente", XYZ(x1 - pad_ft, y_front, 0.0), XYZ(x2 + pad_ft, y_front, 0.0)),
+            ("MG_Ref_Fondo", XYZ(x1 - pad_ft, y_back, 0.0), XYZ(x2 + pad_ft, y_back, 0.0)),
+        )
+        for rp_name, p_bubble, p_free in specs_xy:
+            if create_strong_reference_plane(doc, rp_name, p_bubble, p_free, XYZ.BasisZ, plan_view) is not None:
+                created += 1
+
+    elev_y_view = find_view_for_cut_vec(doc, XYZ.BasisY)
+    if elev_y_view is not None:
+        if (
+            create_strong_reference_plane(
+                doc,
+                "MG_Ref_Superior",
+                XYZ(x1 - pad_ft, cy, z2),
+                XYZ(x2 + pad_ft, cy, z2),
+                XYZ.BasisY,
+                elev_y_view,
+            )
+            is not None
+        ):
+            created += 1
+    else:
+        elev_x_view = find_view_for_cut_vec(doc, XYZ.BasisX)
+        if elev_x_view is not None:
+            if (
+                create_strong_reference_plane(
+                    doc,
+                    "MG_Ref_Superior",
+                    XYZ(cx, y1 - pad_ft, z2),
+                    XYZ(cx, y2 + pad_ft, z2),
+                    XYZ.BasisX,
+                    elev_x_view,
+                )
+                is not None
+            ):
+                created += 1
+
+    return created
+
+
 def get_active_revit_doc():
     uiapp = None
     try:
@@ -311,14 +442,26 @@ def get_active_revit_doc():
             uiapp = None
 
     if uiapp is None or uiapp.ActiveUIDocument is None:
-        raise Exception(u"No se encontró un documento activo de Revit 2027 (__revit__).")
+        raise Exception(u"No se encontró un documento activo de Revit 2024-2027 (__revit__).")
+
+    try:
+        revit_ver = int(uiapp.Application.VersionNumber)
+    except Exception:
+        revit_ver = None
+
+    if revit_ver is not None and revit_ver < 2024:
+        raise Exception(
+            u"MuebleGen requiere Revit 2024-2027 (API 64-bit SpecTypeId/GroupTypeId). Versión detectada: Revit %d."
+            % revit_ver
+        )
+
     return uiapp.ActiveUIDocument.Document
 
 
 def main():
     doc = get_active_revit_doc()
     if not doc.IsFamilyDocument:
-        TaskDialog.Show("MuebleGen", u"Abre una plantilla de Familia (.rft / .rfa) en Revit 2027 antes de ejecutar el script.")
+        TaskDialog.Show("MuebleGen", u"Abre una plantilla de Familia (.rft / .rfa) en Revit 2024-2027 antes de ejecutar el script.")
         return
 
     existing_forms = FilteredElementCollector(doc).OfClass(GenericForm).GetElementCount()
@@ -371,6 +514,19 @@ def main():
                 except Exception:
                     fm.NewType(desired_type_name)
 
+        fam_mat_params = {}
+        for mspec in payload["materials"]:
+            mat_param_name = mspec.get("paramName") or ("Mat_%s" % mspec["id"])
+            p_mat_fam = ensure_parameter(
+                fm,
+                mat_param_name,
+                GroupTypeId.Materials,
+                SpecTypeId.Reference.Material,
+                False,
+            )
+            fm.Set(p_mat_fam, mat_map[mspec["id"]])
+            fam_mat_params[mspec["id"]] = p_mat_fam
+
         for ip in payload.get("infoParams", []):
             p_info = ensure_parameter(fm, ip["revitName"], GroupTypeId.IdentityData, SpecTypeId.Length, False)
             mm_int = int(round(float(ip["meters"]) * 1000.0))
@@ -415,7 +571,11 @@ def main():
 
             p_mat = ext.get_Parameter(BuiltInParameter.MATERIAL_ID_PARAM)
             if p_mat is not None:
-                p_mat.Set(mat_map[prim["materialId"]])
+                mat_fp = fam_mat_params.get(prim["materialId"])
+                if mat_fp is not None:
+                    fm.AssociateElementParameterToFamilyParameter(p_mat, mat_fp)
+                else:
+                    p_mat.Set(mat_map[prim["materialId"]])
 
             subcat_name = prim.get("subcategory")
             if subcat_name:
@@ -458,6 +618,11 @@ def main():
                 if p_is_vis is not None:
                     fm.AssociateElementParameterToFamilyParameter(p_is_vis, fam_vis_params[vis_id])
 
+        current_prim_id = "<reference_planes>"
+        current_prim_kind = "reference_plane"
+        current_z_range = "envelope"
+        ref_planes_count = sync_envelope_reference_planes(doc, payload)
+
         ident = payload.get("identity", {})
         p_desc = fm.get_Parameter(BuiltInParameter.ALL_MODEL_DESCRIPTION)
         if p_desc is not None and ident.get("description"):
@@ -470,10 +635,15 @@ def main():
         if len(sym_lines) > 0:
             TaskDialog.Show(
                 "MuebleGen",
-                u"Familia generada con éxito (%d sólidos, %d líneas simbólicas 2D)." % (len(payload["primitives"]), len(sym_lines)),
+                u"Familia generada con éxito (%d sólidos, %d líneas simbólicas 2D, %d parámetros de material, %d planos de referencia fuertes)."
+                % (len(payload["primitives"]), len(sym_lines), len(fam_mat_params), ref_planes_count),
             )
         else:
-            TaskDialog.Show("MuebleGen", u"Familia generada con éxito (%d sólidos)." % len(payload["primitives"]))
+            TaskDialog.Show(
+                "MuebleGen",
+                u"Familia generada con éxito (%d sólidos, %d parámetros de material, %d planos de referencia fuertes)."
+                % (len(payload["primitives"]), len(fam_mat_params), ref_planes_count),
+            )
     except Exception as ex:
         t.RollBack()
         try:

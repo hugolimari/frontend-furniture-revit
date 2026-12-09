@@ -204,6 +204,12 @@ export function ExportModal({ isOpen, onClose, model, language }: ExportModalPro
                     </span>
                     <span>{model.category}</span>
                     <span>
+                      {translate(language, 'export.originMode')}:{' '}
+                      <strong className="font-medium text-[#E5E7EB]">
+                        {translate(language, `inspector.originMode.${model.originMode ?? 'corner'}`)}
+                      </strong>
+                    </span>
+                    <span>
                       {translate(language, 'export.primitivesCount')}: {model.primitives.length}
                     </span>
                     <span>

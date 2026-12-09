@@ -475,6 +475,7 @@ export const boothRestauranteTemplate: TemplateDefinition = {
       templateId: this.id,
       typeName: `Booth ${cfg === 'doble_cara' ? 'Doble' : 'Simple'} ${ancho.toFixed(2)}x${totalY.toFixed(2)}m`,
       category: categoryOverride ?? this.defaultCategory,
+      frontSideLabel: this.viewportHint.frontSideLabel,
       primitives,
       symbolicLines,
       materials,
@@ -509,7 +510,7 @@ export const boothRestauranteTemplate: TemplateDefinition = {
       derivedParams: derivedList,
       identity: {
         description: `Booth acústico ${cfg === 'doble_cara' ? 'doble cara' : 'simple'} ${ancho.toFixed(2)}x${totalY.toFixed(2)}m`,
-        typeComments: 'Generado por MuebleGen para Revit 2027 (dimensiones horneadas)',
+        typeComments: 'Generado por MuebleGen para Revit 2024–2027 (dimensiones horneadas)',
       },
       fullBounds: computeBounds(primitives),
       activeBounds: computeBounds(primitives, (p) =>

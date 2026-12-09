@@ -5,6 +5,7 @@ import {
   IdentityOverride,
   listTemplates,
   MaterialFinishOverride,
+  OriginMode,
   ParamValue,
   RevitCategoryId,
   TemplateDefinition,
@@ -12,6 +13,8 @@ import {
 } from '../core';
 
 export const WORKSPACE_STORAGE_KEY = 'mueblegen:workspace:v1';
+
+const VALID_ORIGIN_MODES = new Set<OriginMode>(['corner', 'back-center', 'center']);
 
 const VALID_CATEGORIES = new Set<RevitCategoryId>([
   'OST_Furniture',
@@ -53,6 +56,7 @@ export function createDefaultWorkspaceState(): WorkspacePresetV1 {
     schemaVersion: 1,
     language: 'es',
     unitMode: 'm',
+    originMode: 'corner',
     activeTemplateId: first.id,
     categoryOverrides: {},
     identityOverrides: {},
@@ -82,6 +86,10 @@ export function sanitizeWorkspacePreset(raw: unknown): WorkspacePresetV1 | null 
   const defaults = createDefaultWorkspaceState();
   const language = obj.language === 'en' ? 'en' : 'es';
   const unitMode = obj.unitMode === 'mm' ? 'mm' : 'm';
+  const originMode: OriginMode =
+    typeof obj.originMode === 'string' && VALID_ORIGIN_MODES.has(obj.originMode as OriginMode)
+      ? (obj.originMode as OriginMode)
+      : 'corner';
 
   const activeTemplateId =
     typeof obj.activeTemplateId === 'string' && getTemplateById(obj.activeTemplateId)
@@ -240,6 +248,7 @@ export function sanitizeWorkspacePreset(raw: unknown): WorkspacePresetV1 | null 
     schemaVersion: 1,
     language,
     unitMode,
+    originMode,
     activeTemplateId,
     categoryOverrides,
     identityOverrides,

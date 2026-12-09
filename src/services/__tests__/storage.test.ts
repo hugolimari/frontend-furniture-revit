@@ -22,6 +22,7 @@ describe('workspace localStorage persistence', () => {
       ...def,
       language: 'en' as const,
       unitMode: 'mm' as const,
+      originMode: 'center' as const,
       paramsByTemplate: {
         ...def.paramsByTemplate,
         estanteria: {
@@ -36,6 +37,7 @@ describe('workspace localStorage persistence', () => {
     const loaded = loadWorkspaceState();
     expect(loaded.language).toBe('en');
     expect(loaded.unitMode).toBe('mm');
+    expect(loaded.originMode).toBe('center');
     expect(loaded.paramsByTemplate.estanteria.ancho_total).toBe(2.2);
     expect(loaded.paramsByTemplate.estanteria.Mostrar_Puertas_Inferiores).toBe(true);
   });
@@ -56,6 +58,7 @@ describe('workspace localStorage persistence', () => {
       schemaVersion: 1,
       language: 'fr',
       unitMode: 'in',
+      originMode: 'floating-mars',
       activeTemplateId: 'does_not_exist',
       categoryOverrides: { estanteria: 'OST_Walls', bad: 'OST_Furniture' },
       paramsByTemplate: {
@@ -76,6 +79,7 @@ describe('workspace localStorage persistence', () => {
     expect(sanitized).not.toBeNull();
     expect(sanitized!.language).toBe('es');
     expect(sanitized!.unitMode).toBe('m');
+    expect(sanitized!.originMode).toBe('corner');
     expect(sanitized!.activeTemplateId).toBe('estanteria');
     expect(sanitized!.categoryOverrides).toEqual({});
     expect(sanitized!.paramsByTemplate.estanteria.ancho_total).toBe(1.6);

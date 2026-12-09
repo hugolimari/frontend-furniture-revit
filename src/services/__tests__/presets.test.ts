@@ -11,6 +11,7 @@ describe('JSON preset export / import service', () => {
     initial.activeTemplateId = 'mostrador_caja';
     initial.language = 'en';
     initial.unitMode = 'mm';
+    initial.originMode = 'back-center';
     initial.categoryOverrides.mostrador_caja = 'OST_Casework';
     initial.paramsByTemplate.mostrador_caja = {
       ...initial.paramsByTemplate.mostrador_caja,
@@ -33,6 +34,7 @@ describe('JSON preset export / import service', () => {
       expect(parsed.preset.activeTemplateId).toBe('mostrador_caja');
       expect(parsed.preset.language).toBe('en');
       expect(parsed.preset.unitMode).toBe('mm');
+      expect(parsed.preset.originMode).toBe('back-center');
       expect(parsed.preset.categoryOverrides.mostrador_caja).toBe('OST_Casework');
       expect(parsed.preset.paramsByTemplate.mostrador_caja.largo_total_x).toBe(4.8);
       expect(parsed.preset.paramsByTemplate.mostrador_caja.Abrir_Gaveta_Dinero).toBe(true);
@@ -100,6 +102,7 @@ describe('JSON preset export / import service', () => {
     expect(legacyParsed.ok).toBe(true);
     if (legacyParsed.ok) {
       expect(legacyParsed.preset.identityOverrides).toEqual({});
+      expect(legacyParsed.preset.originMode).toBe('corner');
       expect(legacyParsed.preset.paramsByTemplate.estanteria.ancho_total).toBe(2.0);
     }
 

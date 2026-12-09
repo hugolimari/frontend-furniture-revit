@@ -910,6 +910,7 @@ export const closetVestidorTemplate: TemplateDefinition = {
       templateId: this.id,
       typeName: `Clóset Vestidor ${ancho.toFixed(2)}x${prof.toFixed(2)}x${alto.toFixed(2)}m (${cuerpos} cuerpos)`,
       category: categoryOverride ?? this.defaultCategory,
+      frontSideLabel: this.viewportHint.frontSideLabel,
       primitives,
       symbolicLines,
       materials,
@@ -951,7 +952,7 @@ export const closetVestidorTemplate: TemplateDefinition = {
       ],
       identity: {
         description: `Clóset vestidor modular ${ancho.toFixed(2)}x${prof.toFixed(2)}x${alto.toFixed(2)}m con ${cuerpos} cuerpo(s)`,
-        typeComments: 'Generado por MuebleGen para Revit 2027 (dimensiones horneadas)',
+        typeComments: 'Generado por MuebleGen para Revit 2024–2027 (dimensiones horneadas)',
       },
       fullBounds: computeBounds(primitives),
       activeBounds: computeBounds(primitives, (p) =>

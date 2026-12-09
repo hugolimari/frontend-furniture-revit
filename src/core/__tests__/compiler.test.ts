@@ -196,26 +196,32 @@ function assertStaticIronPython27(pySource: string): void {
   expect(pySource).not.toMatch(/\bdef\s+\w+\([^)]*:\s*[A-Za-z_]/);
   expect(pySource).not.toMatch(/\)\s*->\s*[A-Za-z_]/);
 
-  // Exclusive Revit 2027 API (no legacy 2018-2023 tokens or SubTransaction/ViewPlan)
+  // Exclusive Revit 2024–2027 64-bit API (no legacy 2018-2023 tokens or SubTransaction/ViewPlan)
   expect(pySource).not.toContain('ParameterType');
   expect(pySource).not.toContain('BuiltInParameterGroup');
   expect(pySource).not.toContain('DisplayUnitType');
   expect(pySource).not.toContain('.IntegerValue');
   expect(pySource).not.toContain('SubTransaction');
   expect(pySource).not.toContain('ViewPlan');
-  expect(pySource).not.toContain('NewReferencePlane');
 
   // Must not reject .NETStandard / .NET Core IronPython 2.7 builds where sys.version omits "IronPython"
   expect(pySource).not.toContain('"IronPython" not in sys.version');
   expect(pySource).toContain('sys.version_info[0] != 2');
 
+  // Official Revit 2024–2027 version check & messages
+  expect(pySource).toContain('Revit 2024-2027');
+  expect(pySource).toContain('uiapp.Application.VersionNumber');
+  expect(pySource).toContain('revit_ver < 2024');
+
   // Must invoke main() unconditionally so interactive RevitPythonShell / pyRevit consoles run it
   expect(pySource).not.toContain('if __name__ == "__main__":');
   expect(pySource.trimEnd().endsWith('main()')).toBe(true);
 
-  // Required Revit 2027 API & safety guards
+  // Required Revit 2024–2027 API & safety guards
   expect(pySource).toContain('SpecTypeId');
+  expect(pySource).toContain('SpecTypeId.Reference.Material');
   expect(pySource).toContain('GroupTypeId');
+  expect(pySource).toContain('GroupTypeId.Materials');
   expect(pySource).toContain('Category.GetCategory');
   expect(pySource).toContain('GenericForm');
   expect(pySource).toContain('M_TO_FT = 1.0 / 0.3048');
@@ -226,6 +232,18 @@ function assertStaticIronPython27(pySource: string): void {
   expect(pySource).toContain('NewSymbolicCurve');
   expect(pySource).toContain('AssociateElementParameterToFamilyParameter');
   expect(pySource).toContain('"%d mm" % mm_int');
+
+  // Strong perimeter Reference Planes without duplication on re-execution
+  expect(pySource).toContain('ReferencePlane');
+  expect(pySource).toContain('NewReferencePlane');
+  expect(pySource).toContain('RP_IS_REFERENCE_STRONG = 13');
+  expect(pySource).toContain('BuiltInParameter.ELEM_REFERENCE_NAME');
+  expect(pySource).toContain('"MG_Ref_Izquierda"');
+  expect(pySource).toContain('"MG_Ref_Derecha"');
+  expect(pySource).toContain('"MG_Ref_Frente"');
+  expect(pySource).toContain('"MG_Ref_Fondo"');
+  expect(pySource).toContain('"MG_Ref_Superior"');
+  expect(pySource).toContain('doc.Delete(eid)');
 }
 
 describe('compileRevit2027 & IronPython 2.7 kernel', () => {
@@ -254,6 +272,8 @@ describe('compileRevit2027 & IronPython 2.7 kernel', () => {
     expect(parsed.symbolicLines).toHaveLength(2);
     expect(parsed.symbolicLines?.[0].subcategory).toBe('Abatimiento_2D');
     expect(parsed.materials[0].revitName).toBe('Madera Roble — Especial');
+    expect(parsed.materials[0].paramName).toBe('Mat_Wood');
+    expect(parsed.originMode).toBe('corner');
     expect(parsed.infoParams[0]).toEqual({ revitName: 'Info_Width', meters: 1.25 });
     expect(parsed.derivedParams[0]).toMatchObject({
       revitName: 'Closed_Flag',
@@ -296,5 +316,66 @@ describe('compileRevit2027 & IronPython 2.7 kernel', () => {
     expect(py).toContain('fm.RenameCurrentType(desired_type_name)');
     expect(py).toContain('if m.Name.lower() == name.lower():');
     expect(py).toContain('if dp.get("op") == "and" and dp.get("sourceRevitNames"):');
+  });
+
+  it('creates editable Type Material FamilyParameters and binds every extrusion MATERIAL_ID_PARAM', () => {
+    const { resolved } = syntheticDummyTemplate.resolveParams({});
+    const matMap = Object.fromEntries(
+      syntheticDummyTemplate.defaultMaterials.map((m) => [m.id, m])
+    );
+    const ir = syntheticDummyTemplate.buildModel(resolved, matMap);
+    const py = compileRevit2027(ir);
+
+    // Type parameter creation (is_instance = False) under GroupTypeId.Materials + SpecTypeId.Reference.Material
+    expect(py).toMatch(
+      /ensure_parameter\(\s*fm,\s*mat_param_name,\s*GroupTypeId\.Materials,\s*SpecTypeId\.Reference\.Material,\s*False,\s*\)/
+    );
+    expect(py).toContain('fm.Set(p_mat_fam, mat_map[mspec["id"]])');
+    expect(py).toContain('p_mat = ext.get_Parameter(BuiltInParameter.MATERIAL_ID_PARAM)');
+    expect(py).toContain('fm.AssociateElementParameterToFamilyParameter(p_mat, mat_fp)');
+
+    // Rejects colliding or invalid material paramName
+    expect(() =>
+      validateModelIR({
+        ...ir,
+        materials: [{ ...ir.materials[0], paramName: 'Info_Width' }],
+      })
+    ).toThrow(/Duplicate/);
+    expect(() =>
+      validateModelIR({
+        ...ir,
+        materials: [{ ...ir.materials[0], paramName: '123 Bad Name' }],
+      })
+    ).toThrow(/Invalid material paramName/);
+  });
+
+  it('emits StrongReference envelope ReferencePlanes with idempotent cleanup and frontSideLabel support', () => {
+    const { resolved } = syntheticDummyTemplate.resolveParams({});
+    const matMap = Object.fromEntries(
+      syntheticDummyTemplate.defaultMaterials.map((m) => [m.id, m])
+    );
+    const ir = syntheticDummyTemplate.buildModel(resolved, matMap);
+    const py = compileRevit2027(ir);
+
+    const syncMatch = py.match(/def sync_envelope_reference_planes[\s\S]*?(?=\ndef\s)/);
+    expect(syncMatch).not.toBeNull();
+    const syncFn = syncMatch![0];
+    // Deletes old MG_Ref_* planes before recreating to avoid duplicates on re-run
+    expect(syncFn).toContain('FilteredElementCollector(doc).OfClass(ReferencePlane)');
+    expect(syncFn).toContain('doc.Delete(eid)');
+    // Uses activeBounds & respects frontSideLabel
+    expect(syncFn).toContain('payload.get("activeBounds")');
+    expect(syncFn).toContain('payload.get("frontSideLabel", "-Y")');
+    // Creates all 5 strong reference planes
+    for (const name of [
+      'MG_Ref_Izquierda',
+      'MG_Ref_Derecha',
+      'MG_Ref_Frente',
+      'MG_Ref_Fondo',
+      'MG_Ref_Superior',
+    ]) {
+      expect(syncFn).toContain(`"${name}"`);
+    }
+    expect(py).toContain('p_ref.Set(RP_IS_REFERENCE_STRONG)');
   });
 });

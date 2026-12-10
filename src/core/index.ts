@@ -5,8 +5,14 @@ export * from './compiler/compileRevit2027';
 export * from './bridge/protocol';
 export * from './nesting';
 export { filterActivePrimitives, filterActiveSymbolicLines } from './export/shared';
-export { exportBomCsv } from './export/exportBomCsv';
-export { exportDrawingSvg } from './export/exportDrawingSvg';
+export { computeBomSummary, exportBomCsv } from './export/exportBomCsv';
+export type { BomRow, BomSummary } from './export/exportBomCsv';
+export { exportDrawingSvg, exportSingleViewSvg } from './export/exportDrawingSvg';
+export type {
+  DrawingViewKind,
+  ExportDrawingSvgOptions,
+  ExportSingleViewSvgOptions,
+} from './export/exportDrawingSvg';
 export { exportCadDxf } from './export/exportCadDxf';
 export {
   collectSharedParameterEntries,

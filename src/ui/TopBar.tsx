@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Check,
   ChevronDown,
   Code2,
   FolderOpen,
+  Link2,
   Maximize2,
   PanelRightClose,
   PanelRightOpen,
@@ -35,6 +37,9 @@ interface TopBarProps {
   onExportJson: () => void;
   onOpenExport: () => void;
   onOpenCutting?: () => void;
+  onCopyShareLink?: () => void | Promise<void>;
+  shareCopyState?: 'idle' | 'copied' | 'failed';
+  shareAnnouncement?: string;
   bridgeStatus?: BridgeConnectionStatus;
   bridgeRevitVersion?: string;
   onOpenBridge?: () => void;
@@ -65,6 +70,9 @@ export function TopBar({
   onExportJson,
   onOpenExport,
   onOpenCutting,
+  onCopyShareLink,
+  shareCopyState = 'idle',
+  shareAnnouncement = '',
   bridgeStatus = 'offline',
   bridgeRevitVersion,
   onOpenBridge,
@@ -366,6 +374,41 @@ export function TopBar({
               : 'Bridge'}
           </span>
         </button>
+
+        {onCopyShareLink && (
+          <span className="relative inline-flex items-center">
+            <button
+              type="button"
+              data-testid="topbar-share-link-btn"
+              data-copy-state={shareCopyState}
+              onClick={() => void onCopyShareLink()}
+              title={translate(language, 'topbar.copyLink')}
+              className={`flex min-h-[26px] min-w-[26px] items-center gap-1 border px-2 py-1 font-mono-cad text-[11px] transition-colors ${
+                shareCopyState === 'copied'
+                  ? 'border-[#22C55E]/70 bg-[#22C55E]/15 text-[#86EFAC]'
+                  : shareCopyState === 'failed'
+                    ? 'border-[#EF4444]/70 bg-[#EF4444]/15 text-[#FCA5A5]'
+                    : 'border-[#2A2F38] bg-[#0E1013] text-[#E5E7EB] hover:border-[#2563EB]'
+              }`}
+            >
+              {shareCopyState === 'copied' ? (
+                <Check aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#4ADE80]" />
+              ) : (
+                <Link2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
+              )}
+              <span className="hidden md:inline">
+                {shareCopyState === 'copied'
+                  ? translate(language, 'topbar.linkCopied')
+                  : shareCopyState === 'failed'
+                    ? translate(language, 'topbar.linkCopyFailed')
+                    : translate(language, 'topbar.copyLink')}
+              </span>
+            </button>
+            <span className="sr-only" role="status" aria-live="polite">
+              {shareAnnouncement}
+            </span>
+          </span>
+        )}
 
         {onOpenCutting && (
           <button

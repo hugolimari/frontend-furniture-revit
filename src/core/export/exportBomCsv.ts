@@ -89,7 +89,7 @@ function computePrimitiveMetrics(
   const areaM2 = dz <= Math.max(dx, dy) ? profileArea : (lengthMm / 1000) * (widthMm / 1000);
   return { areaM2, volumeM3 };
 }
-interface BomGroup {
+export interface BomRow {
   role: PartRole;
   quantity: number;
   partName: string;
@@ -99,14 +99,25 @@ interface BomGroup {
   thicknessMm: number;
   areaM2: number;
   volumeM3: number;
+}
+
+export interface BomSummary {
+  rows: BomRow[];
+  totalPieces: number;
+  totalAreaM2: number;
+  totalVolumeM3: number;
+  countsByRole: Record<PartRole, number>;
+}
+
+interface BomGroup extends BomRow {
   orderIndex: number;
 }
 
 /**
- * Generates a UTF-8 BOM cut-list / BOM CSV grouped by identical part dimensions,
- * separating carpentry panels/trims from hardware and sanitary/equipment fixtures.
+ * Computes a deterministic, grouped Bill of Materials (BOM) summary for active primitives,
+ * separating carpentry panels/trims from hardware and fixtures.
  */
-export function exportBomCsv(model: ModelIR): string {
+export function computeBomSummary(model: ModelIR): BomSummary {
   const active = filterActivePrimitives(model);
   const matMap = buildMaterialMap(model);
 
@@ -163,11 +174,55 @@ export function exportBomCsv(model: ModelIR): string {
     (a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.orderIndex - b.orderIndex
   );
 
+  const countsByRole: Record<PartRole, number> = {
+    panel: 0,
+    trim: 0,
+    hardware: 0,
+    fixture: 0,
+  };
+  let totalPieces = 0;
+  let totalAreaM2 = 0;
+  let totalVolumeM3 = 0;
+
+  const rows: BomRow[] = sortedGroups.map((g) => {
+    countsByRole[g.role] += g.quantity;
+    totalPieces += g.quantity;
+    totalAreaM2 += g.areaM2;
+    totalVolumeM3 += g.volumeM3;
+    return {
+      role: g.role,
+      quantity: g.quantity,
+      partName: g.partName,
+      material: g.material,
+      lengthMm: g.lengthMm,
+      widthMm: g.widthMm,
+      thicknessMm: g.thicknessMm,
+      areaM2: g.areaM2,
+      volumeM3: g.volumeM3,
+    };
+  });
+
+  return {
+    rows,
+    totalPieces,
+    totalAreaM2,
+    totalVolumeM3,
+    countsByRole,
+  };
+}
+
+/**
+ * Generates a UTF-8 BOM cut-list / BOM CSV grouped by identical part dimensions,
+ * separating carpentry panels/trims from hardware and sanitary/equipment fixtures.
+ */
+export function exportBomCsv(model: ModelIR): string {
+  const { rows } = computeBomSummary(model);
+
   const lines: string[] = [
     'role,quantity,part_name,material,length_mm,width_mm,thickness_mm,area_m2,volume_m3',
   ];
 
-  for (const g of sortedGroups) {
+  for (const g of rows) {
     lines.push(
       [
         csvEscape(g.role),

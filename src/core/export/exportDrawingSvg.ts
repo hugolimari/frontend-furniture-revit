@@ -1,5 +1,5 @@
 import { computePrimitiveBounds } from '../geometry/sanitizer';
-import { ModelIR, SolidPrimitive, SymbolicLine2D } from '../types';
+import { Language, ModelIR, SolidPrimitive, SymbolicLine2D, UnitMode } from '../types';
 import {
   buildMaterialMap,
   filterActivePrimitives,
@@ -8,6 +8,80 @@ import {
   sampleLoopPoints,
   sampleStadiumPoints,
 } from './shared';
+
+export type DrawingViewKind = 'plan' | 'front' | 'side';
+
+export interface ExportDrawingSvgOptions {
+  language?: Language;
+  unitMode?: UnitMode;
+  includeSideElevation?: boolean;
+  showDimensions?: boolean;
+}
+
+export interface ExportSingleViewSvgOptions {
+  language?: Language;
+  unitMode?: UnitMode;
+  width?: number;
+  height?: number;
+  showHeader?: boolean;
+}
+
+function formatDimLabel(meters: number, unitMode: UnitMode): string {
+  if (unitMode === 'm') {
+    return `${meters.toFixed(2)} m`;
+  }
+  return `${Math.round(meters * 1000)} mm`;
+}
+
+function renderHorizontalDimLine(
+  x1: number,
+  x2: number,
+  yRef: number,
+  yDim: number,
+  label: string
+): string {
+  const left = Math.min(x1, x2);
+  const right = Math.max(x1, x2);
+  const mid = (left + right) * 0.5;
+  const tick = 4.5;
+  const dir = yDim >= yRef ? 1 : -1;
+  const extStart = yRef + dir * 4;
+  const extEnd = yDim + dir * 5;
+  const textY = yDim + (dir > 0 ? 13 : -6);
+  return [
+    `<line x1="${left.toFixed(2)}" y1="${extStart.toFixed(2)}" x2="${left.toFixed(2)}" y2="${extEnd.toFixed(2)}" stroke="#64748B" stroke-width="0.85" />`,
+    `<line x1="${right.toFixed(2)}" y1="${extStart.toFixed(2)}" x2="${right.toFixed(2)}" y2="${extEnd.toFixed(2)}" stroke="#64748B" stroke-width="0.85" />`,
+    `<line x1="${left.toFixed(2)}" y1="${yDim.toFixed(2)}" x2="${right.toFixed(2)}" y2="${yDim.toFixed(2)}" stroke="#2563EB" stroke-width="1.1" />`,
+    `<line x1="${(left - tick * 0.65).toFixed(2)}" y1="${(yDim + tick * 0.65).toFixed(2)}" x2="${(left + tick * 0.65).toFixed(2)}" y2="${(yDim - tick * 0.65).toFixed(2)}" stroke="#2563EB" stroke-width="1.25" />`,
+    `<line x1="${(right - tick * 0.65).toFixed(2)}" y1="${(yDim + tick * 0.65).toFixed(2)}" x2="${(right + tick * 0.65).toFixed(2)}" y2="${(yDim - tick * 0.65).toFixed(2)}" stroke="#2563EB" stroke-width="1.25" />`,
+    `<text x="${mid.toFixed(2)}" y="${textY.toFixed(2)}" text-anchor="middle" font-family="monospace" font-size="10.5" font-weight="700" fill="#1D4ED8">${escapeXml(label)}</text>`,
+  ].join('\n    ');
+}
+
+function renderVerticalDimLine(
+  y1: number,
+  y2: number,
+  xRef: number,
+  xDim: number,
+  label: string
+): string {
+  const top = Math.min(y1, y2);
+  const bottom = Math.max(y1, y2);
+  const mid = (top + bottom) * 0.5;
+  const tick = 4.5;
+  const dir = xDim >= xRef ? 1 : -1;
+  const extStart = xRef + dir * 4;
+  const extEnd = xDim + dir * 5;
+  const textX = xDim + dir * 12;
+  return [
+    `<line x1="${extStart.toFixed(2)}" y1="${top.toFixed(2)}" x2="${extEnd.toFixed(2)}" y2="${top.toFixed(2)}" stroke="#64748B" stroke-width="0.85" />`,
+    `<line x1="${extStart.toFixed(2)}" y1="${bottom.toFixed(2)}" x2="${extEnd.toFixed(2)}" y2="${bottom.toFixed(2)}" stroke="#64748B" stroke-width="0.85" />`,
+    `<line x1="${xDim.toFixed(2)}" y1="${top.toFixed(2)}" x2="${xDim.toFixed(2)}" y2="${bottom.toFixed(2)}" stroke="#2563EB" stroke-width="1.1" />`,
+    `<line x1="${(xDim - tick * 0.65).toFixed(2)}" y1="${(top + tick * 0.65).toFixed(2)}" x2="${(xDim + tick * 0.65).toFixed(2)}" y2="${(top - tick * 0.65).toFixed(2)}" stroke="#2563EB" stroke-width="1.25" />`,
+    `<line x1="${(xDim - tick * 0.65).toFixed(2)}" y1="${(bottom + tick * 0.65).toFixed(2)}" x2="${(xDim + tick * 0.65).toFixed(2)}" y2="${(bottom - tick * 0.65).toFixed(2)}" stroke="#2563EB" stroke-width="1.25" />`,
+    `<text x="${textX.toFixed(2)}" y="${mid.toFixed(2)}" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 ${textX.toFixed(2)} ${mid.toFixed(2)})" font-family="monospace" font-size="10.5" font-weight="700" fill="#1D4ED8">${escapeXml(label)}</text>`,
+  ].join('\n    ');
+}
 
 function escapeXml(str: string): string {
   return str
@@ -170,9 +244,15 @@ function renderSymbolicPlanLine(
 }
 
 /**
- * Generates an architectural 2D SVG technical drawing (Plan XY + Front Elevation XZ + overall dims).
+ * Generates an architectural 2D SVG technical drawing (Plan XY + Front Elevation XZ +
+ * Side Elevation YZ + CAD dimension lines).
  */
-export function exportDrawingSvg(model: ModelIR): string {
+export function exportDrawingSvg(model: ModelIR, options?: ExportDrawingSvgOptions): string {
+  const language: Language = options?.language ?? 'es';
+  const unitMode: UnitMode = options?.unitMode ?? 'mm';
+  const includeSideElevation = options?.includeSideElevation ?? true;
+  const showDimensions = options?.showDimensions ?? true;
+
   const active = filterActivePrimitives(model);
   const activeSymbolic = filterActiveSymbolicLines(model);
   const matMap = buildMaterialMap(model);
@@ -195,31 +275,59 @@ export function exportDrawingSvg(model: ModelIR): string {
   const planSpanX = Math.max(0.2, planMaxX - planMinX);
   const planSpanY = Math.max(0.2, planMaxY - planMinY);
 
-  const viewBoxW = 1200;
+  const viewBoxW = includeSideElevation ? 1480 : 1200;
   const viewBoxH = 740;
-  const pad = 60;
-  const colW = (viewBoxW - pad * 3) * 0.5;
-  const drawH = viewBoxH - pad * 2 - 90;
+  const pad = 64;
+  const dimMargin = showDimensions ? 42 : 12;
+  const drawTop = pad + 54;
+  const drawH = viewBoxH - drawTop - pad - dimMargin;
 
-  const scale = Math.min(colW / Math.max(spanX, planSpanX), drawH / Math.max(planSpanY, spanZ));
+  // Layout columns: Plan (XY), Front Elevation (XZ), optional Side Elevation (YZ)
+  const totalDrawableW = viewBoxW - pad * (includeSideElevation ? 4 : 3) - dimMargin * (includeSideElevation ? 3 : 2);
+  const planColW = includeSideElevation ? totalDrawableW * 0.37 : totalDrawableW * 0.5;
+  const frontColW = includeSideElevation ? totalDrawableW * 0.37 : totalDrawableW * 0.5;
+  const sideColW = includeSideElevation ? totalDrawableW * 0.26 : 0;
 
-  const planOriginX = pad + (colW - planSpanX * scale) * 0.5;
-  const planOriginY = pad + 40 + (drawH - planSpanY * scale) * 0.5;
+  const scaleCandidates = [
+    planColW / planSpanX,
+    drawH / planSpanY,
+    frontColW / spanX,
+    drawH / spanZ,
+  ];
+  if (includeSideElevation) {
+    scaleCandidates.push(sideColW / spanY);
+  }
+  const scale = Math.max(1, Math.min(...scaleCandidates));
+
+  const planColStart = pad;
+  const planOriginX = planColStart + (planColW - planSpanX * scale) * 0.5;
+  const planOriginY = drawTop + (drawH - planSpanY * scale) * 0.5;
   const mapPlanX = (x: number) => planOriginX + (x - planMinX) * scale;
   const mapPlanY = (y: number) => planOriginY + (planMaxY - y) * scale;
 
-  const elevOriginX = pad * 2 + colW + (colW - spanX * scale) * 0.5;
-  const elevOriginY = pad + 40 + (drawH - spanZ * scale) * 0.5;
+  const frontColStart = planColStart + planColW + dimMargin + pad;
+  const elevOriginX = frontColStart + (frontColW - spanX * scale) * 0.5;
+  const elevOriginY = drawTop + (drawH - spanZ * scale) * 0.5;
   const mapElevX = (x: number) => elevOriginX + (x - minX) * scale;
   const mapElevZ = (z: number) => elevOriginY + (maxZ - z) * scale;
+
+  const sideColStart = frontColStart + frontColW + dimMargin + pad;
+  const sideOriginX = sideColStart + (sideColW - spanY * scale) * 0.5;
+  const sideOriginY = drawTop + (drawH - spanZ * scale) * 0.5;
+  const mapSideY = (y: number) => sideOriginX + (y - minY) * scale;
+  const mapSideZ = (z: number) => sideOriginY + (maxZ - z) * scale;
 
   const planShapes: string[] = [];
   const symbolicShapes: string[] = [];
   const elevShapes: string[] = [];
+  const sideShapes: string[] = [];
 
   // Sort back-to-front for elevation clarity
-  const sortedElev = [...active].sort(
+  const sortedFront = [...active].sort(
     (a, b) => computePrimitiveBounds(b)[3] - computePrimitiveBounds(a)[3]
+  );
+  const sortedSide = [...active].sort(
+    (a, b) => computePrimitiveBounds(b)[1] - computePrimitiveBounds(a)[1]
   );
 
   for (const prim of active) {
@@ -232,7 +340,7 @@ export function exportDrawingSvg(model: ModelIR): string {
     symbolicShapes.push(renderSymbolicPlanLine(sym, mapPlanX, mapPlanY, scale));
   }
 
-  for (const prim of sortedElev) {
+  for (const prim of sortedFront) {
     const [x1, x2, , , z1, z2] = computePrimitiveBounds(prim);
     const rgb = matMap[prim.materialId]?.rgb ?? [200, 200, 200];
     const fill = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
@@ -243,6 +351,21 @@ export function exportDrawingSvg(model: ModelIR): string {
     elevShapes.push(
       `<rect x="${rx.toFixed(2)}" y="${ry.toFixed(2)}" width="${rw.toFixed(2)}" height="${rh.toFixed(2)}" fill="${fill}" fill-opacity="0.72" stroke="#111827" stroke-width="1" />`
     );
+  }
+
+  if (includeSideElevation) {
+    for (const prim of sortedSide) {
+      const [, , y1, y2, z1, z2] = computePrimitiveBounds(prim);
+      const rgb = matMap[prim.materialId]?.rgb ?? [200, 200, 200];
+      const fill = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+      const rx = mapSideY(y1);
+      const ry = mapSideZ(z2);
+      const rw = Math.max(0.5, mapSideY(y2) - mapSideY(y1));
+      const rh = Math.max(0.5, mapSideZ(z1) - mapSideZ(z2));
+      sideShapes.push(
+        `<rect x="${rx.toFixed(2)}" y="${ry.toFixed(2)}" width="${rw.toFixed(2)}" height="${rh.toFixed(2)}" fill="${fill}" fill-opacity="0.72" stroke="#111827" stroke-width="1" />`
+      );
+    }
   }
 
   const originMode = model.originMode ?? 'corner';
@@ -264,10 +387,83 @@ export function exportDrawingSvg(model: ModelIR): string {
   const dimXMm = Math.round(spanX * 1000);
   const dimYMm = Math.round(spanY * 1000);
   const dimZMm = Math.round(spanZ * 1000);
+  const dimLabelX = formatDimLabel(spanX, unitMode);
+  const dimLabelY = formatDimLabel(spanY, unitMode);
+  const dimLabelZ = formatDimLabel(spanZ, unitMode);
+
+  const planDims = showDimensions
+    ? `\n  <g id="dimensions-plan">\n    ${renderHorizontalDimLine(
+        mapPlanX(minX),
+        mapPlanX(maxX),
+        mapPlanY(planMinY),
+        mapPlanY(planMinY) + 22,
+        dimLabelX
+      )}\n    ${renderVerticalDimLine(
+        mapPlanY(maxY),
+        mapPlanY(minY),
+        mapPlanX(planMaxX),
+        mapPlanX(planMaxX) + 22,
+        dimLabelY
+      )}\n  </g>`
+    : '';
+
+  const frontDims = showDimensions
+    ? `\n  <g id="dimensions-front">\n    ${renderHorizontalDimLine(
+        mapElevX(minX),
+        mapElevX(maxX),
+        mapElevZ(minZ),
+        mapElevZ(minZ) + 22,
+        dimLabelX
+      )}\n    ${renderVerticalDimLine(
+        mapElevZ(maxZ),
+        mapElevZ(minZ),
+        mapElevX(maxX),
+        mapElevX(maxX) + 22,
+        dimLabelZ
+      )}\n  </g>`
+    : '';
+
+  const sideDims =
+    includeSideElevation && showDimensions
+      ? `\n  <g id="dimensions-side">\n    ${renderHorizontalDimLine(
+          mapSideY(minY),
+          mapSideY(maxY),
+          mapSideZ(minZ),
+          mapSideZ(minZ) + 22,
+          dimLabelY
+        )}\n    ${renderVerticalDimLine(
+          mapSideZ(maxZ),
+          mapSideZ(minZ),
+          mapSideY(maxY),
+          mapSideY(maxY) + 22,
+          dimLabelZ
+        )}\n  </g>`
+      : '';
+
+  const planTitle =
+    language === 'en'
+      ? `PLAN (XY) — ${dimLabelX} × ${dimLabelY}`
+      : `PLANTA (XY) — ${dimXMm} x ${dimYMm} mm`;
+  const frontTitle =
+    language === 'en'
+      ? `FRONT ELEVATION (XZ) — ${dimLabelX} × ${dimLabelZ}`
+      : `ELEVACIÓN FRENTE (XZ) — ${dimXMm} x ${dimZMm} mm`;
+  const sideTitle =
+    language === 'en'
+      ? `SIDE ELEVATION (YZ) — ${dimLabelY} × ${dimLabelZ}`
+      : `ELEVACIÓN LATERAL (YZ) — ${dimYMm} x ${dimZMm} mm`;
+
   const symbolicGroup =
     symbolicShapes.length > 0
       ? `\n  <g id="plan-symbolic">\n    ${symbolicShapes.join('\n    ')}\n  </g>`
       : '';
+
+  const sideSection = includeSideElevation
+    ? `\n  <text x="${sideColStart.toFixed(1)}" y="${drawTop - 16}" font-family="monospace" font-size="12" font-weight="700" fill="#1E293B">${escapeXml(sideTitle)}</text>
+  <g id="side-elevation">
+    ${sideShapes.join('\n    ')}
+  </g>${sideDims}`
+    : '';
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewBoxW} ${viewBoxH}" width="${viewBoxW}" height="${viewBoxH}">
@@ -277,19 +473,216 @@ export function exportDrawingSvg(model: ModelIR): string {
   <text x="${pad}" y="48" font-family="monospace" font-size="16" font-weight="700" fill="#0F172A">${escapeXml(model.typeName)}</text>
   <text x="${pad}" y="68" font-family="monospace" font-size="12" fill="#475569">${escapeXml(model.category)} | Active solids: ${active.length} | ${dimXMm} x ${dimYMm} x ${dimZMm} mm | Origin: ${escapeXml(originMode)}</text>
 
-  <text x="${planOriginX.toFixed(1)}" y="${pad + 26}" font-family="monospace" font-size="12" font-weight="700" fill="#1E293B">PLANTA (XY) — ${dimXMm} x ${dimYMm} mm</text>
+  <text x="${planColStart.toFixed(1)}" y="${drawTop - 16}" font-family="monospace" font-size="12" font-weight="700" fill="#1E293B">${escapeXml(planTitle)}</text>
   <g id="plan-view">
     ${planShapes.join('\n    ')}
   </g>${symbolicGroup}
-  ${originPlanMarker}
+  ${originPlanMarker}${planDims}
 
-  <text x="${elevOriginX.toFixed(1)}" y="${pad + 26}" font-family="monospace" font-size="12" font-weight="700" fill="#1E293B">ELEVACIÓN FRENTE (XZ) — ${dimXMm} x ${dimZMm} mm</text>
+  <text x="${frontColStart.toFixed(1)}" y="${drawTop - 16}" font-family="monospace" font-size="12" font-weight="700" fill="#1E293B">${escapeXml(frontTitle)}</text>
   <g id="front-elevation">
     ${elevShapes.join('\n    ')}
   </g>
-  ${originElevMarker}
+  ${originElevMarker}${frontDims}${sideSection}
 
-  <text x="${pad}" y="${viewBoxH - 28}" font-family="monospace" font-size="11" fill="#64748B">MuebleGen CAD 2D Sheet (Z-up, mm) — ${escapeXml(model.identity.description)}</text>
+  <text x="${pad}" y="${viewBoxH - 28}" font-family="monospace" font-size="11" fill="#64748B">MuebleGen CAD 2D Sheet (Z-up, ${unitMode}) — ${escapeXml(model.identity.description)}</text>
+</svg>
+`;
+}
+
+/**
+ * Generates a standalone dimensioned 2D orthographic SVG for a single view
+ * ('plan' | 'front' | 'side'), intended for crisp embedding in technical dossiers.
+ */
+export function exportSingleViewSvg(
+  model: ModelIR,
+  view: DrawingViewKind,
+  options?: ExportSingleViewSvgOptions
+): string {
+  const language: Language = options?.language ?? 'es';
+  const unitMode: UnitMode = options?.unitMode ?? 'mm';
+  const viewBoxW = Math.max(320, Math.round(options?.width ?? 760));
+  const viewBoxH = Math.max(240, Math.round(options?.height ?? 520));
+  const showHeader = options?.showHeader ?? true;
+
+  const active = filterActivePrimitives(model);
+  const activeSymbolic = filterActiveSymbolicLines(model);
+  const matMap = buildMaterialMap(model);
+  const [minX, maxX, minY, maxY, minZ, maxZ] = model.activeBounds;
+
+  const spanX = Math.max(0.2, maxX - minX);
+  const spanY = Math.max(0.2, maxY - minY);
+  const spanZ = Math.max(0.2, maxZ - minZ);
+  const originMode = model.originMode ?? 'corner';
+
+  const padLeft = 36;
+  const padRight = 62;
+  const padTop = showHeader ? 46 : 24;
+  const padBottom = 52;
+  const availW = Math.max(80, viewBoxW - padLeft - padRight);
+  const availH = Math.max(80, viewBoxH - padTop - padBottom);
+
+  const labelX = formatDimLabel(spanX, unitMode);
+  const labelY = formatDimLabel(spanY, unitMode);
+  const labelZ = formatDimLabel(spanZ, unitMode);
+
+  let title = '';
+  let shapes = '';
+  let dims = '';
+  let marker = '';
+
+  if (view === 'plan') {
+    const planBounds: [number, number, number, number] = [
+      Math.min(minX, 0),
+      Math.max(maxX, 0),
+      Math.min(minY, 0),
+      Math.max(maxY, 0),
+    ];
+    for (const sym of activeSymbolic) {
+      expandBoundsForSymbolicLine(planBounds, sym);
+    }
+    const [pMinX, pMaxX, pMinY, pMaxY] = planBounds;
+    const pSpanX = Math.max(0.2, pMaxX - pMinX);
+    const pSpanY = Math.max(0.2, pMaxY - pMinY);
+    const scale = Math.max(1, Math.min(availW / pSpanX, availH / pSpanY));
+    const ox = padLeft + (availW - pSpanX * scale) * 0.5;
+    const oy = padTop + (availH - pSpanY * scale) * 0.5;
+    const mapX = (x: number) => ox + (x - pMinX) * scale;
+    const mapY = (y: number) => oy + (pMaxY - y) * scale;
+
+    const planList = active.map((prim) => {
+      const rgb = matMap[prim.materialId]?.rgb ?? [200, 200, 200];
+      return renderPlanPrimitive(prim, `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`, mapX, mapY);
+    });
+    const symList = activeSymbolic.map((sym) => renderSymbolicPlanLine(sym, mapX, mapY, scale));
+    shapes = `<g id="plan-view">\n    ${planList.join('\n    ')}\n  </g>${
+      symList.length > 0 ? `\n  <g id="plan-symbolic">\n    ${symList.join('\n    ')}\n  </g>` : ''
+    }`;
+
+    const opX = mapX(0);
+    const opY = mapY(0);
+    marker = `<g id="origin-marker-plan" data-origin-mode="${escapeXml(originMode)}" data-origin-x="${opX.toFixed(2)}" data-origin-y="${opY.toFixed(2)}">
+    <circle cx="${opX.toFixed(2)}" cy="${opY.toFixed(2)}" r="5" fill="none" stroke="#DC2626" stroke-width="1.4" />
+    <line x1="${(opX - 8).toFixed(2)}" y1="${opY.toFixed(2)}" x2="${(opX + 8).toFixed(2)}" y2="${opY.toFixed(2)}" stroke="#DC2626" stroke-width="1.4" />
+    <line x1="${opX.toFixed(2)}" y1="${(opY - 8).toFixed(2)}" x2="${opX.toFixed(2)}" y2="${(opY + 8).toFixed(2)}" stroke="#DC2626" stroke-width="1.4" />
+  </g>`;
+
+    dims = `<g id="dimensions-plan">\n    ${renderHorizontalDimLine(
+      mapX(minX),
+      mapX(maxX),
+      mapY(pMinY),
+      mapY(pMinY) + 22,
+      labelX
+    )}\n    ${renderVerticalDimLine(
+      mapY(maxY),
+      mapY(minY),
+      mapX(pMaxX),
+      mapX(pMaxX) + 22,
+      labelY
+    )}\n  </g>`;
+
+    title =
+      language === 'en'
+        ? `PLAN (XY) — ${labelX} × ${labelY}`
+        : `PLANTA (XY) — ${labelX} × ${labelY}`;
+  } else if (view === 'front') {
+    const scale = Math.max(1, Math.min(availW / spanX, availH / spanZ));
+    const ox = padLeft + (availW - spanX * scale) * 0.5;
+    const oy = padTop + (availH - spanZ * scale) * 0.5;
+    const mapX = (x: number) => ox + (x - minX) * scale;
+    const mapZ = (z: number) => oy + (maxZ - z) * scale;
+
+    const sorted = [...active].sort(
+      (a, b) => computePrimitiveBounds(b)[3] - computePrimitiveBounds(a)[3]
+    );
+    const rects = sorted.map((prim) => {
+      const [x1, x2, , , z1, z2] = computePrimitiveBounds(prim);
+      const rgb = matMap[prim.materialId]?.rgb ?? [200, 200, 200];
+      const rx = mapX(x1);
+      const ry = mapZ(z2);
+      const rw = Math.max(0.5, mapX(x2) - mapX(x1));
+      const rh = Math.max(0.5, mapZ(z1) - mapZ(z2));
+      return `<rect x="${rx.toFixed(2)}" y="${ry.toFixed(2)}" width="${rw.toFixed(2)}" height="${rh.toFixed(2)}" fill="rgb(${rgb[0]},${rgb[1]},${rgb[2]})" fill-opacity="0.72" stroke="#111827" stroke-width="1" />`;
+    });
+    shapes = `<g id="front-elevation">\n    ${rects.join('\n    ')}\n  </g>`;
+    const oeX = mapX(0);
+    const oeZ = mapZ(0);
+    marker = `<g id="origin-marker-elev" data-origin-mode="${escapeXml(originMode)}" data-origin-x="${oeX.toFixed(2)}" data-origin-z="${oeZ.toFixed(2)}">
+    <circle cx="${oeX.toFixed(2)}" cy="${oeZ.toFixed(2)}" r="4.5" fill="none" stroke="#DC2626" stroke-width="1.3" />
+    <line x1="${(oeX - 7).toFixed(2)}" y1="${oeZ.toFixed(2)}" x2="${(oeX + 7).toFixed(2)}" y2="${oeZ.toFixed(2)}" stroke="#DC2626" stroke-width="1.3" />
+    <line x1="${oeX.toFixed(2)}" y1="${(oeZ - 7).toFixed(2)}" x2="${oeX.toFixed(2)}" y2="${(oeZ + 7).toFixed(2)}" stroke="#DC2626" stroke-width="1.3" />
+  </g>`;
+
+    dims = `<g id="dimensions-front">\n    ${renderHorizontalDimLine(
+      mapX(minX),
+      mapX(maxX),
+      mapZ(minZ),
+      mapZ(minZ) + 22,
+      labelX
+    )}\n    ${renderVerticalDimLine(
+      mapZ(maxZ),
+      mapZ(minZ),
+      mapX(maxX),
+      mapX(maxX) + 22,
+      labelZ
+    )}\n  </g>`;
+
+    title =
+      language === 'en'
+        ? `FRONT ELEVATION (XZ) — ${labelX} × ${labelZ}`
+        : `ALZADO FRONTAL (XZ) — ${labelX} × ${labelZ}`;
+  } else {
+    const scale = Math.max(1, Math.min(availW / spanY, availH / spanZ));
+    const ox = padLeft + (availW - spanY * scale) * 0.5;
+    const oy = padTop + (availH - spanZ * scale) * 0.5;
+    const mapY = (y: number) => ox + (y - minY) * scale;
+    const mapZ = (z: number) => oy + (maxZ - z) * scale;
+
+    const sorted = [...active].sort(
+      (a, b) => computePrimitiveBounds(b)[1] - computePrimitiveBounds(a)[1]
+    );
+    const rects = sorted.map((prim) => {
+      const [, , y1, y2, z1, z2] = computePrimitiveBounds(prim);
+      const rgb = matMap[prim.materialId]?.rgb ?? [200, 200, 200];
+      const rx = mapY(y1);
+      const ry = mapZ(z2);
+      const rw = Math.max(0.5, mapY(y2) - mapY(y1));
+      const rh = Math.max(0.5, mapZ(z1) - mapZ(z2));
+      return `<rect x="${rx.toFixed(2)}" y="${ry.toFixed(2)}" width="${rw.toFixed(2)}" height="${rh.toFixed(2)}" fill="rgb(${rgb[0]},${rgb[1]},${rgb[2]})" fill-opacity="0.72" stroke="#111827" stroke-width="1" />`;
+    });
+    shapes = `<g id="side-elevation">\n    ${rects.join('\n    ')}\n  </g>`;
+
+    dims = `<g id="dimensions-side">\n    ${renderHorizontalDimLine(
+      mapY(minY),
+      mapY(maxY),
+      mapZ(minZ),
+      mapZ(minZ) + 22,
+      labelY
+    )}\n    ${renderVerticalDimLine(
+      mapZ(maxZ),
+      mapZ(minZ),
+      mapY(maxY),
+      mapY(maxY) + 22,
+      labelZ
+    )}\n  </g>`;
+
+    title =
+      language === 'en'
+        ? `SIDE ELEVATION (YZ) — ${labelY} × ${labelZ}`
+        : `ALZADO LATERAL (YZ) — ${labelY} × ${labelZ}`;
+  }
+
+  const headerXml = showHeader
+    ? `\n  <text x="18" y="26" font-family="monospace" font-size="13" font-weight="700" fill="#0F172A">${escapeXml(title)}</text>`
+    : '';
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewBoxW} ${viewBoxH}" width="${viewBoxW}" height="${viewBoxH}">
+  <rect width="100%" height="100%" fill="#FFFFFF" />
+  <rect x="4" y="4" width="${viewBoxW - 8}" height="${viewBoxH - 8}" fill="none" stroke="#CBD5E1" stroke-width="1.2" />${headerXml}
+  ${shapes}
+  ${marker}
+  ${dims}
 </svg>
 `;
 }

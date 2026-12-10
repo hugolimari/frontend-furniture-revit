@@ -19,6 +19,34 @@ export type UiMessageKey =
   | 'topbar.toggleInspector'
   | 'topbar.bridgeStatus'
   | 'topbar.cuttingCosts'
+  | 'topbar.copyLink'
+  | 'topbar.linkCopied'
+  | 'topbar.linkCopyFailed'
+  | 'share.loadedNotice'
+  | 'share.loadedClampedNotice'
+  | 'share.invalidLink'
+  | 'share.unknownTemplate'
+  | 'share.tooLarge'
+  | 'share.copiedBanner'
+  | 'share.copyFailedBanner'
+  | 'pdf.title'
+  | 'pdf.subtitle'
+  | 'pdf.downloadBtn'
+  | 'pdf.generating'
+  | 'pdf.settingsToggle'
+  | 'pdf.studioLabel'
+  | 'pdf.studioPlaceholder'
+  | 'pdf.projectLabel'
+  | 'pdf.projectPlaceholder'
+  | 'pdf.codeLabel'
+  | 'pdf.codePlaceholder'
+  | 'pdf.dateLabel'
+  | 'pdf.notesLabel'
+  | 'pdf.notesPlaceholder'
+  | 'pdf.includeNestingLabel'
+  | 'pdf.resetTitleBlock'
+  | 'pdf.generatedSuccess'
+  | 'pdf.generatedError'
   | 'cutting.title'
   | 'cutting.subtitle'
   | 'cutting.close'
@@ -280,6 +308,39 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'topbar.toggleInspector': 'Mostrar u ocultar panel lateral',
     'topbar.bridgeStatus': 'Puente Revit',
     'topbar.cuttingCosts': 'Corte y Costos',
+    'topbar.copyLink': 'Copiar enlace',
+    'topbar.linkCopied': 'Enlace copiado',
+    'topbar.linkCopyFailed': 'Error al copiar',
+    'share.loadedNotice': 'Configuración cargada desde enlace compartido.',
+    'share.loadedClampedNotice':
+      'Configuración cargada desde enlace compartido ({count} parámetro(s) ajustado(s) al rango permitido).',
+    'share.invalidLink':
+      'El enlace compartido es inválido o está corrupto. Se mantuvo tu configuración local.',
+    'share.unknownTemplate':
+      'El enlace compartido apunta a una plantilla desconocida. Se mantuvo tu configuración local.',
+    'share.tooLarge':
+      'El enlace compartido excede el tamaño máximo permitido. Se mantuvo tu configuración local.',
+    'share.copiedBanner': 'Enlace compartible copiado al portapapeles.',
+    'share.copyFailedBanner': 'No se pudo copiar el enlace al portapapeles.',
+    'pdf.title': 'Ficha Técnica / Dossier PDF Multipágina',
+    'pdf.subtitle':
+      'Captura 3D limpia, planta y alzados acotados, identidad BIM, acabados con muestra de color, BOM y planchas/costos (carga diferida).',
+    'pdf.downloadBtn': 'Descargar Ficha PDF',
+    'pdf.generating': 'Generando PDF...',
+    'pdf.settingsToggle': 'Membrete / Cajetín',
+    'pdf.studioLabel': 'Estudio / Empresa',
+    'pdf.studioPlaceholder': 'Ej. MuebleGen Studio',
+    'pdf.projectLabel': 'Proyecto / Obra',
+    'pdf.projectPlaceholder': 'Ej. Residencia Norte',
+    'pdf.codeLabel': 'Código de mueble',
+    'pdf.codePlaceholder': 'Auto (SKU o código plantilla)',
+    'pdf.dateLabel': 'Fecha',
+    'pdf.notesLabel': 'Notas técnicas (opcional)',
+    'pdf.notesPlaceholder': 'Observaciones de instalación, herrajes o acabados...',
+    'pdf.includeNestingLabel': 'Incluir resumen de planchas, tapacantos y costos (Parte 5)',
+    'pdf.resetTitleBlock': 'Restablecer membrete',
+    'pdf.generatedSuccess': 'Ficha Técnica PDF generada ({pages} páginas).',
+    'pdf.generatedError': 'No se pudo generar la Ficha Técnica PDF.',
     'cutting.title': 'Corte y Costos — Nesting 2D, Tapacantos y Presupuestador',
     'cutting.subtitle':
       'Optimización determinista de planchas comerciales por material/espesor, metros de tapacanto, herrajes y cotización offline.',
@@ -563,6 +624,39 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'topbar.toggleInspector': 'Show or hide inspector panel',
     'topbar.bridgeStatus': 'Revit Bridge',
     'topbar.cuttingCosts': 'Cutting & Costs',
+    'topbar.copyLink': 'Copy link',
+    'topbar.linkCopied': 'Link copied',
+    'topbar.linkCopyFailed': 'Copy failed',
+    'share.loadedNotice': 'Configuration loaded from shared link.',
+    'share.loadedClampedNotice':
+      'Configuration loaded from shared link ({count} parameter(s) clamped to valid bounds).',
+    'share.invalidLink':
+      'The shared link is invalid or corrupted. Your local configuration was preserved.',
+    'share.unknownTemplate':
+      'The shared link references an unknown template. Your local configuration was preserved.',
+    'share.tooLarge':
+      'The shared link exceeds the maximum allowed size. Your local configuration was preserved.',
+    'share.copiedBanner': 'Shareable link copied to clipboard.',
+    'share.copyFailedBanner': 'Could not copy the shareable link to clipboard.',
+    'pdf.title': 'Multi-Page Technical Dossier (PDF)',
+    'pdf.subtitle':
+      'Clean 3D capture, dimensioned plan & elevations, BIM identity, finishes with color swatches, BOM, and cutting sheets/costs (lazy-loaded).',
+    'pdf.downloadBtn': 'Download PDF Dossier',
+    'pdf.generating': 'Generating PDF...',
+    'pdf.settingsToggle': 'Title Block',
+    'pdf.studioLabel': 'Studio / Company',
+    'pdf.studioPlaceholder': 'e.g. MuebleGen Studio',
+    'pdf.projectLabel': 'Project',
+    'pdf.projectPlaceholder': 'e.g. North Residence',
+    'pdf.codeLabel': 'Furniture Code',
+    'pdf.codePlaceholder': 'Auto (SKU or template code)',
+    'pdf.dateLabel': 'Date',
+    'pdf.notesLabel': 'Technical notes (optional)',
+    'pdf.notesPlaceholder': 'Installation, hardware, or finish remarks...',
+    'pdf.includeNestingLabel': 'Include cutting sheets, edge banding & cost summary (Part 5)',
+    'pdf.resetTitleBlock': 'Reset title block',
+    'pdf.generatedSuccess': 'Technical Dossier PDF generated ({pages} pages).',
+    'pdf.generatedError': 'Could not generate the Technical Dossier PDF.',
     'cutting.title': 'Cutting & Costs — 2D Nesting, Edge Banding & Estimator',
     'cutting.subtitle':
       'Deterministic commercial sheet nesting grouped by material/thickness, edge banding meters, hardware counts, and offline costing.',

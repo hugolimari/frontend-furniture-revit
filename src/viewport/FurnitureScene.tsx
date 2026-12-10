@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
   Bounds3D,
@@ -25,6 +25,12 @@ import {
 import { ViewportHud } from './ViewportHud';
 import { WebGLErrorBoundary } from './WebGLErrorBoundary';
 
+export interface ViewportCaptureResult {
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
 interface FurnitureSceneProps {
   model: ModelIR;
   resolvedParams: Record<string, ParamValue>;
@@ -34,6 +40,7 @@ interface FurnitureSceneProps {
   fitTrigger: number;
   language: Language;
   unitMode?: UnitMode;
+  onRegisterCapture?: (captureFn: (() => ViewportCaptureResult | null) | null) => void;
 }
 
 const NOOP_RAYCAST: THREE.Object3D['raycast'] = () => {};
@@ -444,6 +451,119 @@ function OriginTriad() {
   );
 }
 
+function ViewportCaptureBridge({
+  activeBounds,
+  usageDirection,
+  gridGroupRef,
+  overlaysGroupRef,
+  furnitureGroupRef,
+  onRegisterCapture,
+}: {
+  activeBounds: Bounds3D;
+  usageDirection: [number, number, number];
+  gridGroupRef: RefObject<THREE.Group | null>;
+  overlaysGroupRef: RefObject<THREE.Group | null>;
+  furnitureGroupRef: RefObject<THREE.Group | null>;
+  onRegisterCapture?: (captureFn: (() => ViewportCaptureResult | null) | null) => void;
+}) {
+  const { gl, scene, camera } = useThree();
+
+  useEffect(() => {
+    if (!onRegisterCapture) return;
+
+    const captureCleanIsometric = (): ViewportCaptureResult | null => {
+      const canvas = gl.domElement;
+      if (!canvas || canvas.width === 0 || canvas.height === 0) {
+        return null;
+      }
+
+      const prevBackground = scene.background;
+      const gridGroup = gridGroupRef.current;
+      const overlaysGroup = overlaysGroupRef.current;
+      const furnitureGroup = furnitureGroupRef.current;
+      const prevGridVisible = gridGroup ? gridGroup.visible : true;
+      const prevOverlaysVisible = overlaysGroup ? overlaysGroup.visible : true;
+
+      const savedEmissives: Array<{ mat: THREE.MeshStandardMaterial; intensity: number }> = [];
+      if (furnitureGroup) {
+        furnitureGroup.traverse((obj) => {
+          if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+            if (obj.material.emissiveIntensity !== 0) {
+              savedEmissives.push({ mat: obj.material, intensity: obj.material.emissiveIntensity });
+              obj.material.emissiveIntensity = 0;
+            }
+          }
+        });
+      }
+
+      try {
+        if (gridGroup) gridGroup.visible = false;
+        if (overlaysGroup) overlaysGroup.visible = false;
+        scene.background = new THREE.Color('#F8FAFC');
+
+        const [minX, maxX, minY, maxY, minZ, maxZ] = activeBounds;
+        const cx = (minX + maxX) * 0.5;
+        const cy = (minZ + maxZ) * 0.5;
+        const cz = -(minY + maxY) * 0.5;
+        const spanX = Math.max(0.3, maxX - minX);
+        const spanY = Math.max(0.3, maxZ - minZ);
+        const spanZ = Math.max(0.3, maxY - minY);
+        const radius = Math.max(0.45, Math.hypot(spanX, spanY, spanZ) * 0.5);
+
+        const dir = new THREE.Vector3(
+          usageDirection[0],
+          usageDirection[2],
+          -usageDirection[1]
+        );
+        if (dir.lengthSq() < 1e-6) {
+          dir.set(1, 0.7, 1);
+        }
+        dir.normalize();
+
+        const aspect = canvas.width / canvas.height;
+        const isoCam = new THREE.PerspectiveCamera(40, aspect, 0.05, Math.max(120, radius * 14));
+        const target = new THREE.Vector3(cx, cy, cz);
+        isoCam.up.set(0, 1, 0);
+        isoCam.position.copy(target).addScaledVector(dir, radius * 2.55);
+        isoCam.lookAt(target);
+        isoCam.updateProjectionMatrix();
+
+        gl.render(scene, isoCam);
+        const dataUrl = canvas.toDataURL('image/png');
+        if (!dataUrl || !dataUrl.startsWith('data:image/png;base64,')) {
+          return null;
+        }
+        return { dataUrl, width: canvas.width, height: canvas.height };
+      } catch {
+        return null;
+      } finally {
+        scene.background = prevBackground;
+        if (gridGroup) gridGroup.visible = prevGridVisible;
+        if (overlaysGroup) overlaysGroup.visible = prevOverlaysVisible;
+        for (const item of savedEmissives) {
+          item.mat.emissiveIntensity = item.intensity;
+        }
+        gl.render(scene, camera);
+      }
+    };
+
+    onRegisterCapture(captureCleanIsometric);
+    return () => onRegisterCapture(null);
+  }, [
+    gl,
+    scene,
+    camera,
+    activeBounds,
+    usageDirection,
+    gridGroupRef,
+    overlaysGroupRef,
+    furnitureGroupRef,
+    onRegisterCapture,
+  ]);
+
+  return null;
+}
+
 export function FurnitureScene({
   model,
   resolvedParams,
@@ -453,7 +573,11 @@ export function FurnitureScene({
   fitTrigger,
   language,
   unitMode = 'm',
+  onRegisterCapture,
 }: FurnitureSceneProps) {
+  const gridGroupRef = useRef<THREE.Group | null>(null);
+  const overlaysGroupRef = useRef<THREE.Group | null>(null);
+  const furnitureGroupRef = useRef<THREE.Group | null>(null);
   const [contextLost, setContextLost] = useState(false);
   const [showBounds, setShowBounds] = useState(true);
   const [lodMode, setLodMode] = useState<LodSimulationMode>('all');
@@ -585,48 +709,63 @@ export function FurnitureScene({
           <directionalLight position={[5, 8, 6]} intensity={1.15} castShadow />
           <directionalLight position={[-4, 4, -5]} intensity={0.45} />
 
-          <gridHelper
-            args={[14, 28, '#2A2F38', '#1A1E24']}
-            position={[gridCenter[0], -0.001, gridCenter[2]]}
-          />
+          <group ref={gridGroupRef}>
+            <gridHelper
+              args={[14, 28, '#2A2F38', '#1A1E24']}
+              position={[gridCenter[0], -0.001, gridCenter[2]]}
+            />
+          </group>
 
           {/* Root rotation -90 deg on X keeps 1:1 parity with Revit Z-up coordinates */}
           <group rotation={[-Math.PI / 2, 0, 0]}>
-            <OriginTriad />
-            <FloorOrientationMarkers
-              bounds={model.fullBounds}
-              frontSideLabel={frontSideLabel}
-              language={language}
-            />
-            {showBounds && (
-              <ActiveBoundsOverlay3D bounds={model.activeBounds} unitMode={unitMode} />
-            )}
-            {showWall && (
-              <WallReferenceMesh bounds={model.fullBounds} frontSideLabel={frontSideLabel} />
-            )}
-            {showHuman && (
-              <HumanScaleSilhouette bounds={model.fullBounds} frontSideLabel={frontSideLabel} />
-            )}
-            {showMep && activeConnectors.length > 0 && (
-              <MepConnectorMarkers connectors={activeConnectors} />
-            )}
-            {primitiveVisibility.entries.map(({ primitive, visible }) => {
-              const mat = materialMap[primitive.materialId] ?? model.materials[0];
-              return (
-                <PrimitiveMesh
-                  key={primitive.id}
-                  primitive={primitive}
-                  material={mat}
-                  visible={visible}
-                  isSelected={selectedPrimitive?.id === primitive.id}
-                  onSelect={(id) =>
-                    setSelectedPrimitiveId((prev) => (prev === id ? null : id))
-                  }
-                  onHoverChange={handleHoverChange}
-                />
-              );
-            })}
+            <group ref={overlaysGroupRef}>
+              <OriginTriad />
+              <FloorOrientationMarkers
+                bounds={model.fullBounds}
+                frontSideLabel={frontSideLabel}
+                language={language}
+              />
+              {showBounds && (
+                <ActiveBoundsOverlay3D bounds={model.activeBounds} unitMode={unitMode} />
+              )}
+              {showWall && (
+                <WallReferenceMesh bounds={model.fullBounds} frontSideLabel={frontSideLabel} />
+              )}
+              {showHuman && (
+                <HumanScaleSilhouette bounds={model.fullBounds} frontSideLabel={frontSideLabel} />
+              )}
+              {showMep && activeConnectors.length > 0 && (
+                <MepConnectorMarkers connectors={activeConnectors} />
+              )}
+            </group>
+            <group ref={furnitureGroupRef}>
+              {primitiveVisibility.entries.map(({ primitive, visible }) => {
+                const mat = materialMap[primitive.materialId] ?? model.materials[0];
+                return (
+                  <PrimitiveMesh
+                    key={primitive.id}
+                    primitive={primitive}
+                    material={mat}
+                    visible={visible}
+                    isSelected={selectedPrimitive?.id === primitive.id}
+                    onSelect={(id) =>
+                      setSelectedPrimitiveId((prev) => (prev === id ? null : id))
+                    }
+                    onHoverChange={handleHoverChange}
+                  />
+                );
+              })}
+            </group>
           </group>
+
+          <ViewportCaptureBridge
+            activeBounds={model.activeBounds}
+            usageDirection={usageDirection}
+            gridGroupRef={gridGroupRef}
+            overlaysGroupRef={overlaysGroupRef}
+            furnitureGroupRef={furnitureGroupRef}
+            onRegisterCapture={onRegisterCapture}
+          />
 
           <ViewportControls
             templateId={model.templateId}

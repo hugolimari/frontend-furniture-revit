@@ -737,4 +737,141 @@ test.describe('MuebleGen E2E', () => {
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  test('10. Part 6 Shareable URL (#s=...) hydration, reload, corrupt-hash safety, and lazy-loaded Multi-Page PDF Dossier export', async ({
+    page,
+    context,
+  }) => {
+    const { pageErrors, consoleErrors } = trackRuntimeErrors(page);
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+
+    await page.goto('/');
+    await expect(page.locator('canvas').first()).toBeVisible();
+
+    // 1) Customize a template (mesa_reuniones): dimensions, material finish, originMode, BIM identity
+    const templateSelect = page.locator('#template-select');
+    await templateSelect.selectOption('mesa_reuniones');
+    await expect(templateSelect).toHaveValue('mesa_reuniones');
+
+    const lengthInput = page.locator('#param-largo_total');
+    await lengthInput.fill('3.4');
+    await lengthInput.press('Enter');
+    await expect(lengthInput).toHaveValue('3.4');
+
+    await page.getByRole('button', { name: 'Materiales', exact: true }).click();
+    await page.getByTestId('finish-preset-cubierta-nogal').click();
+    await expect(page.getByTestId('material-card-cubierta')).toContainText('RGB(82, 54, 38)');
+
+    await page.getByRole('button', { name: 'Revit / LOD', exact: true }).click();
+    await page.getByTestId('origin-mode-center').click();
+    await page.locator('#bim-manufacturer').fill('Estudio Patito');
+    await page.locator('#bim-model-code').fill('MR-340-PRO');
+
+    // 2) Copy shareable link from TopBar and verify compressed #s=... hash
+    const copyLinkBtn = page.getByTestId('topbar-share-link-btn');
+    await expect(copyLinkBtn).toBeVisible();
+    await copyLinkBtn.click();
+    await expect(copyLinkBtn).toHaveAttribute('data-copy-state', 'copied');
+    await expect(page.getByTestId('workspace-status-banner')).toContainText(
+      'Enlace compartible copiado al portapapeles.'
+    );
+
+    const sharedUrl = await page.evaluate(() => navigator.clipboard.readText());
+    expect(sharedUrl).toContain('#s=');
+    const hashToken = sharedUrl.split('#s=')[1];
+    expect(hashToken).toMatch(/^[A-Za-z0-9_-]+$/);
+
+    // 3) Open shared URL in a brand-new clean page (cleared localStorage) and verify exact restoration + reload
+    const freshPage = await context.newPage();
+    const freshErrors = trackRuntimeErrors(freshPage);
+    await freshPage.addInitScript(() => {
+      window.localStorage.clear();
+    });
+    await freshPage.goto(sharedUrl);
+    await expect(freshPage.locator('canvas').first()).toBeVisible();
+    await expect(freshPage.getByTestId('workspace-status-banner')).toContainText(
+      'Configuración cargada desde enlace compartido.'
+    );
+    await expect(freshPage.locator('#template-select')).toHaveValue('mesa_reuniones');
+    await expect(freshPage.locator('#param-largo_total')).toHaveValue('3.4');
+
+    await freshPage.getByRole('button', { name: 'Materiales', exact: true }).click();
+    await expect(freshPage.getByTestId('material-card-cubierta')).toContainText('RGB(82, 54, 38)');
+
+    await freshPage.getByRole('button', { name: 'Revit / LOD', exact: true }).click();
+    await expect(freshPage.getByTestId('origin-mode-center')).toHaveAttribute('aria-pressed', 'true');
+    await expect(freshPage.locator('#bim-manufacturer')).toHaveValue('Estudio Patito');
+    await expect(freshPage.locator('#bim-model-code')).toHaveValue('MR-340-PRO');
+
+    // Reload from shared URL and confirm deterministic re-hydration
+    await freshPage.reload();
+    await expect(freshPage.locator('canvas').first()).toBeVisible();
+    await expect(freshPage.getByTestId('workspace-status-banner')).toContainText(
+      'Configuración cargada desde enlace compartido.'
+    );
+    await expect(freshPage.locator('#template-select')).toHaveValue('mesa_reuniones');
+    await expect(freshPage.locator('#param-largo_total')).toHaveValue('3.4');
+
+    // 4) Navigate to corrupted #s=... hash and confirm graceful rejection without crashing
+    const baseUrl = new URL(sharedUrl);
+    baseUrl.hash = '#s=not_valid_corrupted_payload!!!';
+    await freshPage.goto(baseUrl.toString());
+    await expect(freshPage.locator('canvas').first()).toBeVisible();
+    await expect(freshPage.locator('[role="alert"]')).toHaveCount(0);
+    const corruptBanner = freshPage.getByTestId('workspace-status-banner');
+    await expect(corruptBanner).toHaveAttribute('data-banner-kind', 'error');
+    await expect(corruptBanner).toContainText('inválido o está corrupto');
+
+    expect(freshErrors.pageErrors).toEqual([]);
+    expect(freshErrors.consoleErrors).toEqual([]);
+    await freshPage.close();
+
+    // 5) Configure Title Block and export Multi-Page Technical Dossier PDF (lazy-loaded) in ES and EN
+    await page.getByRole('button', { name: 'Exportar .py' }).click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId('pdf-dossier-card')).toBeVisible();
+
+    await dialog.getByTestId('pdf-titleblock-toggle').click();
+    await expect(dialog.getByTestId('pdf-titleblock-panel')).toBeVisible();
+    await dialog.locator('#pdf-studio-name').fill('Estudio Patito BIM');
+    await dialog.locator('#pdf-project-name').fill('Sala de Juntas Piso 4');
+    await dialog.locator('#pdf-furniture-code').fill('MR-340-P4');
+    await dialog.locator('#pdf-notes').fill('Incluir pasa-cables metálicos y acabado nogal mate.');
+
+    const pdfDownloadPromise = page.waitForEvent('download');
+    await dialog.getByTestId('export-pdf-dossier-btn').click();
+    const pdfDownload = await pdfDownloadPromise;
+    expect(pdfDownload.suggestedFilename()).toBe('mesa_reuniones_ficha_tecnica.pdf');
+
+    const pdfPath = await pdfDownload.path();
+    expect(pdfPath).toBeTruthy();
+    const pdfBytes = await fs.readFile(pdfPath!);
+    expect(pdfBytes.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+    expect(pdfBytes.subarray(pdfBytes.length - 32).toString('latin1')).toContain('%%EOF');
+    expect(pdfBytes.byteLength).toBeGreaterThan(8000);
+    await expect(dialog.getByTestId('pdf-dossier-status')).toContainText('páginas');
+
+    // Switch to English and verify bilingual PDF dossier export
+    await dialog.getByRole('button', { name: 'Cerrar' }).click();
+    await page.getByRole('button', { name: 'en', exact: true }).click();
+    await expect(page.getByTestId('topbar-share-link-btn')).toContainText('Copy link');
+
+    await page.getByRole('button', { name: 'Export .py' }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId('pdf-dossier-card')).toContainText(
+      'Multi-Page Technical Dossier (PDF)'
+    );
+    const pdfEnDownloadPromise = page.waitForEvent('download');
+    await dialog.getByTestId('export-pdf-dossier-btn').click();
+    const pdfEnDownload = await pdfEnDownloadPromise;
+    expect(pdfEnDownload.suggestedFilename()).toBe('mesa_reuniones_technical_dossier.pdf');
+    const pdfEnPath = await pdfEnDownload.path();
+    const pdfEnBytes = await fs.readFile(pdfEnPath!);
+    expect(pdfEnBytes.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+    await expect(dialog.getByTestId('pdf-dossier-status')).toContainText('pages');
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
 });

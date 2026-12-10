@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookOpen,
   Box,
   Check,
   Copy,
@@ -13,6 +14,7 @@ import {
   PlugZap,
   Printer,
   RefreshCw,
+  RotateCcw,
   Send,
   Settings2,
   ShieldCheck,
@@ -29,10 +31,12 @@ import {
   isValidBridgeToken,
   Language,
   ModelIR,
+  ParamValue,
   REVIT_BRIDGE_MAX_PORT,
   REVIT_BRIDGE_MIN_PORT,
   sanitizeBridgePort,
   SHARED_PARAMETERS_FILENAME,
+  UnitMode,
 } from '../core';
 import { RFT_GUIDE } from '../i18n/rftGuide';
 import { translate } from '../i18n/strings';
@@ -42,18 +46,31 @@ import {
   downloadPythonFile,
   downloadTextFile,
 } from '../services/exporter';
+import { StoredCuttingStudioState } from '../services/nestingStorage';
+import {
+  createDefaultPdfTitleBlock,
+  PdfTitleBlockConfig,
+} from '../services/pdfDossierStorage';
 import {
   BridgeConnectionStatus,
   BridgeSendResult,
   createDefaultBridgeConfig,
   RevitBridgeConfig,
 } from '../services/revitBridge';
+import type { ViewportCaptureResult } from '../viewport/FurnitureScene';
 
 interface ExportModalProps {
   isOpen: boolean;
   onClose: () => void;
   model: ModelIR;
+  resolvedParams?: Record<string, ParamValue>;
   language: Language;
+  unitMode?: UnitMode;
+  cuttingState?: StoredCuttingStudioState;
+  pdfTitleBlock?: PdfTitleBlockConfig;
+  onChangePdfTitleBlock?: (patch: Partial<PdfTitleBlockConfig>) => void;
+  onResetPdfTitleBlock?: () => void;
+  onCapture3DSnapshot?: () => ViewportCaptureResult | null;
   bridgeConfig?: RevitBridgeConfig;
   bridgeStatus?: BridgeConnectionStatus;
   bridgeHealth?: BridgeHealthResponseV1 | null;
@@ -69,7 +86,14 @@ export function ExportModal({
   isOpen,
   onClose,
   model,
+  resolvedParams,
   language,
+  unitMode = 'm',
+  cuttingState,
+  pdfTitleBlock,
+  onChangePdfTitleBlock,
+  onResetPdfTitleBlock,
+  onCapture3DSnapshot,
   bridgeConfig,
   bridgeStatus = 'offline',
   bridgeHealth = null,
@@ -81,11 +105,40 @@ export function ExportModal({
   onSendToRevit,
 }: ExportModalProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const mountedRef = useRef(true);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const [busyFormat, setBusyFormat] = useState<string | null>(null);
   const [otherError, setOtherError] = useState<string | null>(null);
   const [showBridgeSettings, setShowBridgeSettings] = useState(initialBridgeSettingsOpen);
   const [showToken, setShowToken] = useState(false);
+  const [showPdfSettings, setShowPdfSettings] = useState(false);
+  const [localPdfTitleBlock, setLocalPdfTitleBlock] = useState<PdfTitleBlockConfig>(() =>
+    createDefaultPdfTitleBlock()
+  );
+  const [pdfStatus, setPdfStatus] = useState<{ kind: 'ok' | 'error'; message: string } | null>(null);
+
+  const effectivePdfTitleBlock = pdfTitleBlock ?? localPdfTitleBlock;
+  const updatePdfTitleBlock = (patch: Partial<PdfTitleBlockConfig>) => {
+    if (onChangePdfTitleBlock) {
+      onChangePdfTitleBlock(patch);
+    } else {
+      setLocalPdfTitleBlock((prev) => ({ ...prev, ...patch }));
+    }
+  };
+  const resetPdfTitleBlock = () => {
+    if (onResetPdfTitleBlock) {
+      onResetPdfTitleBlock();
+    } else {
+      setLocalPdfTitleBlock(createDefaultPdfTitleBlock());
+    }
+  };
 
   const effectiveBridgeConfig = useMemo(
     () => bridgeConfig ?? createDefaultBridgeConfig(),
@@ -123,6 +176,7 @@ export function ExportModal({
     if (isOpen && !dialog.open) {
       setCopyState('idle');
       setOtherError(null);
+      setPdfStatus(null);
       dialog.showModal();
     } else if (!isOpen && dialog.open) {
       dialog.close();
@@ -173,6 +227,43 @@ export function ExportModal({
   const handleDownload = () => {
     if (!compileResult.script) return;
     downloadPythonFile(model.templateId, compileResult.script);
+  };
+
+  const handleExportPdfDossier = async () => {
+    setBusyFormat('pdf');
+    setPdfStatus(null);
+    setOtherError(null);
+    try {
+      const snapshot = onCapture3DSnapshot ? onCapture3DSnapshot() : null;
+      const { exportPdfDossierFile } = await import('../services/pdfDossier');
+      const result = await exportPdfDossierFile({
+        model,
+        resolvedParams,
+        language,
+        unitMode,
+        titleBlock: effectivePdfTitleBlock,
+        viewportSnapshot: snapshot,
+        nestingConfig: cuttingState?.nesting,
+        pricingConfig: cuttingState?.pricing,
+      });
+      if (mountedRef.current) {
+        setPdfStatus({
+          kind: 'ok',
+          message: translate(language, 'pdf.generatedSuccess', { pages: result.pageCount }),
+        });
+      }
+    } catch {
+      if (mountedRef.current) {
+        setPdfStatus({
+          kind: 'error',
+          message: translate(language, 'pdf.generatedError'),
+        });
+      }
+    } finally {
+      if (mountedRef.current) {
+        setBusyFormat(null);
+      }
+    }
   };
 
   const handleOptionalExport = async (
@@ -733,6 +824,183 @@ export function ExportModal({
             </details>
           </>
         )}
+
+        <div
+          data-testid="pdf-dossier-card"
+          className="border border-[#2A2F38] bg-[#0E1013] p-3"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
+                <h2 className="font-mono-cad text-xs font-semibold text-[#E5E7EB]">
+                  {translate(language, 'pdf.title')}
+                </h2>
+              </div>
+              <p className="mt-1 text-[11px] text-[#9CA3AF]">
+                {translate(language, 'pdf.subtitle')}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="pdf-titleblock-toggle"
+                aria-expanded={showPdfSettings}
+                onClick={() => setShowPdfSettings((prev) => !prev)}
+                className="flex items-center gap-1 border border-[#2A2F38] bg-[#141619] px-2.5 py-1.5 font-mono-cad text-[11px] text-[#9CA3AF] hover:border-[#2563EB] hover:text-[#E5E7EB]"
+              >
+                <Settings2 className="h-3.5 w-3.5" />
+                {translate(language, 'pdf.settingsToggle')}
+              </button>
+
+              <button
+                type="button"
+                data-testid="export-pdf-dossier-btn"
+                disabled={busyFormat !== null}
+                onClick={() => void handleExportPdfDossier()}
+                className="flex items-center gap-1.5 border border-[#2563EB] bg-[#2563EB] px-3 py-1.5 font-mono-cad text-xs font-medium text-white hover:bg-[#1D4ED8] disabled:opacity-50"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {busyFormat === 'pdf'
+                  ? translate(language, 'pdf.generating')
+                  : translate(language, 'pdf.downloadBtn')}
+              </button>
+            </div>
+          </div>
+
+          {showPdfSettings && (
+            <div
+              data-testid="pdf-titleblock-panel"
+              className="mt-2.5 space-y-2.5 border border-[#2A2F38] bg-[#141619] p-2.5"
+            >
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="pdf-studio-name"
+                    className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                  >
+                    {translate(language, 'pdf.studioLabel')}
+                  </label>
+                  <input
+                    id="pdf-studio-name"
+                    type="text"
+                    value={effectivePdfTitleBlock.studioName}
+                    placeholder={translate(language, 'pdf.studioPlaceholder')}
+                    onChange={(e) => updatePdfTitleBlock({ studioName: e.target.value })}
+                    className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB] placeholder:text-[#6B7280] focus:border-[#2563EB] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="pdf-project-name"
+                    className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                  >
+                    {translate(language, 'pdf.projectLabel')}
+                  </label>
+                  <input
+                    id="pdf-project-name"
+                    type="text"
+                    value={effectivePdfTitleBlock.projectName}
+                    placeholder={translate(language, 'pdf.projectPlaceholder')}
+                    onChange={(e) => updatePdfTitleBlock({ projectName: e.target.value })}
+                    className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB] placeholder:text-[#6B7280] focus:border-[#2563EB] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="pdf-furniture-code"
+                    className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                  >
+                    {translate(language, 'pdf.codeLabel')}
+                  </label>
+                  <input
+                    id="pdf-furniture-code"
+                    type="text"
+                    value={effectivePdfTitleBlock.furnitureCode}
+                    placeholder={translate(language, 'pdf.codePlaceholder')}
+                    onChange={(e) => updatePdfTitleBlock({ furnitureCode: e.target.value })}
+                    className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB] placeholder:text-[#6B7280] focus:border-[#2563EB] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="pdf-date"
+                    className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                  >
+                    {translate(language, 'pdf.dateLabel')}
+                  </label>
+                  <input
+                    id="pdf-date"
+                    type="date"
+                    value={effectivePdfTitleBlock.date}
+                    onChange={(e) => updatePdfTitleBlock({ date: e.target.value })}
+                    className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="pdf-notes"
+                  className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                >
+                  {translate(language, 'pdf.notesLabel')}
+                </label>
+                <textarea
+                  id="pdf-notes"
+                  rows={2}
+                  value={effectivePdfTitleBlock.notes}
+                  placeholder={translate(language, 'pdf.notesPlaceholder')}
+                  onChange={(e) => updatePdfTitleBlock({ notes: e.target.value })}
+                  className="mt-1 w-full resize-y border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB] placeholder:text-[#6B7280] focus:border-[#2563EB] focus:outline-none"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2A2F38] pt-2">
+                <label className="flex items-center gap-2 text-[11px] text-[#D1D5DB]">
+                  <input
+                    id="pdf-include-nesting"
+                    type="checkbox"
+                    checked={effectivePdfTitleBlock.includeNestingSummary}
+                    onChange={(e) =>
+                      updatePdfTitleBlock({ includeNestingSummary: e.target.checked })
+                    }
+                    className="accent-[#2563EB]"
+                  />
+                  {translate(language, 'pdf.includeNestingLabel')}
+                </label>
+
+                <button
+                  type="button"
+                  data-testid="pdf-titleblock-reset-btn"
+                  onClick={resetPdfTitleBlock}
+                  className="flex items-center gap-1 border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-[10px] text-[#9CA3AF] hover:border-[#2563EB] hover:text-[#E5E7EB]"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  {translate(language, 'pdf.resetTitleBlock')}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {pdfStatus && (
+            <div
+              role="status"
+              data-testid="pdf-dossier-status"
+              className={`mt-2.5 border p-2 font-mono-cad text-[11px] ${
+                pdfStatus.kind === 'ok'
+                  ? 'border-[#22C55E]/60 bg-[#22C55E]/10 text-[#BBF7D0]'
+                  : 'border-[#EF4444]/60 bg-[#EF4444]/10 text-[#FCA5A5]'
+              }`}
+            >
+              {pdfStatus.message}
+            </div>
+          )}
+        </div>
 
         <div className="border border-[#2A2F38] bg-[#0E1013] p-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">

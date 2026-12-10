@@ -22,6 +22,13 @@ import {
   WorkspacePresetV1,
 } from './core';
 import { translate } from './i18n/strings';
+import { copyTextToClipboard } from './services/exporter';
+import {
+  createDefaultPdfTitleBlock,
+  loadPdfTitleBlockConfig,
+  PdfTitleBlockConfig,
+  savePdfTitleBlockConfig,
+} from './services/pdfDossierStorage';
 import { downloadPresetJsonFile, parseImportedPresetJson } from './services/presets';
 import {
   BridgeConnectionStatus,
@@ -44,18 +51,60 @@ import {
   loadWorkspaceState,
   saveWorkspaceState,
 } from './services/storage';
+import { buildShareableUrl, hydrateWorkspaceFromShareHash } from './services/urlShare';
 import { CuttingCostModal } from './ui/CuttingCostModal';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { ExportModal } from './ui/ExportModal';
 import { InspectorPanel } from './ui/InspectorPanel';
 import { TopBar } from './ui/TopBar';
-import { FurnitureScene } from './viewport/FurnitureScene';
+import { FurnitureScene, ViewportCaptureResult } from './viewport/FurnitureScene';
 import { CameraViewMode } from './viewport/ViewportControls';
 import { resolveViewportShortcut } from './viewport/viewportHelpers';
 
+interface StatusBanner {
+  kind: 'ok' | 'error';
+  message: string;
+}
+
+function loadInitialWorkspaceWithShare(): {
+  workspace: WorkspacePresetV1;
+  banner: StatusBanner | null;
+} {
+  const localWs = loadWorkspaceState();
+  if (typeof window === 'undefined' || !window.location.hash) {
+    return { workspace: localWs, banner: null };
+  }
+  const hydrated = hydrateWorkspaceFromShareHash(window.location.hash, localWs);
+  if (hydrated.status === 'none') {
+    return { workspace: localWs, banner: null };
+  }
+  if (hydrated.status === 'ok') {
+    return {
+      workspace: hydrated.preset,
+      banner: {
+        kind: 'ok',
+        message:
+          hydrated.notices.length > 0
+            ? translate(hydrated.preset.language, 'share.loadedClampedNotice', {
+                count: hydrated.notices.length,
+              })
+            : translate(hydrated.preset.language, 'share.loadedNotice'),
+      },
+    };
+  }
+  return {
+    workspace: localWs,
+    banner: {
+      kind: 'error',
+      message: translate(localWs.language, hydrated.errorKey),
+    },
+  };
+}
+
 export default function App() {
   const templates = useMemo(() => listTemplates(), []);
-  const [workspace, setWorkspace] = useState<WorkspacePresetV1>(() => loadWorkspaceState());
+  const [initialBoot] = useState(() => loadInitialWorkspaceWithShare());
+  const [workspace, setWorkspace] = useState<WorkspacePresetV1>(initialBoot.workspace);
   const [viewMode, setViewMode] = useState<CameraViewMode>('iso');
   const [fitTrigger, setFitTrigger] = useState(0);
   const [isInspectorOpen, setIsInspectorOpen] = useState(true);
@@ -64,21 +113,26 @@ export default function App() {
   const [cuttingState, setCuttingState] = useState<StoredCuttingStudioState>(() =>
     loadCuttingStudioState()
   );
+  const [pdfTitleBlock, setPdfTitleBlock] = useState<PdfTitleBlockConfig>(() =>
+    loadPdfTitleBlockConfig()
+  );
   const [openBridgeSettingsOnExport, setOpenBridgeSettingsOnExport] = useState(false);
   const [bridgeConfig, setBridgeConfig] = useState<RevitBridgeConfig>(() => loadBridgeConfig());
   const [bridgeStatus, setBridgeStatus] = useState<BridgeConnectionStatus>('offline');
   const [bridgeHealth, setBridgeHealth] = useState<BridgeHealthResponseV1 | null>(null);
   const [bridgeSending, setBridgeSending] = useState(false);
   const [bridgeLastResult, setBridgeLastResult] = useState<BridgeSendResult | null>(null);
-  const [presetBanner, setPresetBanner] = useState<{
-    kind: 'ok' | 'error';
-    message: string;
-  } | null>(null);
+  const [presetBanner, setPresetBanner] = useState<StatusBanner | null>(initialBoot.banner);
+  const [shareCopyState, setShareCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [shareAnnouncement, setShareAnnouncement] = useState('');
 
   const latestWorkspaceRef = useRef(workspace);
   latestWorkspaceRef.current = workspace;
   const latestBridgeConfigRef = useRef(bridgeConfig);
   latestBridgeConfigRef.current = bridgeConfig;
+  const capture3DRef = useRef<(() => ViewportCaptureResult | null) | null>(null);
+  const shareCopyTimerRef = useRef<number | null>(null);
+  const lastShareAnnouncementRef = useRef('');
 
   useEffect(() => {
     saveBridgeConfig(bridgeConfig);
@@ -87,6 +141,55 @@ export default function App() {
   useEffect(() => {
     saveCuttingStudioState(cuttingState);
   }, [cuttingState]);
+
+  useEffect(() => {
+    savePdfTitleBlockConfig(pdfTitleBlock);
+  }, [pdfTitleBlock]);
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      const hydrated = hydrateWorkspaceFromShareHash(
+        window.location.hash,
+        latestWorkspaceRef.current
+      );
+      if (hydrated.status === 'none') return;
+      if (hydrated.status === 'ok') {
+        setWorkspace(hydrated.preset);
+        setFitTrigger((v) => v + 1);
+        setPresetBanner({
+          kind: 'ok',
+          message:
+            hydrated.notices.length > 0
+              ? translate(hydrated.preset.language, 'share.loadedClampedNotice', {
+                  count: hydrated.notices.length,
+                })
+              : translate(hydrated.preset.language, 'share.loadedNotice'),
+        });
+      } else {
+        setPresetBanner({
+          kind: 'error',
+          message: translate(latestWorkspaceRef.current.language, hydrated.errorKey),
+        });
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (shareCopyTimerRef.current !== null) {
+        window.clearTimeout(shareCopyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleRegisterCapture = useCallback(
+    (captureFn: (() => ViewportCaptureResult | null) | null) => {
+      capture3DRef.current = captureFn;
+    },
+    []
+  );
 
   const handleCheckBridge = useCallback(async (overrideConfig?: RevitBridgeConfig) => {
     const cfg = overrideConfig ?? latestBridgeConfigRef.current;
@@ -602,6 +705,35 @@ export default function App() {
     downloadPresetJsonFile(workspace);
   };
 
+  const handleCopyShareLink = async () => {
+    const shareUrl = buildShareableUrl(latestWorkspaceRef.current);
+    const ok = await copyTextToClipboard(shareUrl);
+    const lang = latestWorkspaceRef.current.language;
+
+    if (shareCopyTimerRef.current !== null) {
+      window.clearTimeout(shareCopyTimerRef.current);
+    }
+    setShareCopyState(ok ? 'copied' : 'failed');
+
+    let announcement = translate(lang, ok ? 'topbar.linkCopied' : 'topbar.linkCopyFailed');
+    if (announcement === lastShareAnnouncementRef.current) {
+      announcement += '\u00A0';
+    }
+    lastShareAnnouncementRef.current = announcement;
+    setShareAnnouncement(announcement);
+
+    setPresetBanner({
+      kind: ok ? 'ok' : 'error',
+      message: translate(lang, ok ? 'share.copiedBanner' : 'share.copyFailedBanner'),
+    });
+
+    shareCopyTimerRef.current = window.setTimeout(() => {
+      setShareCopyState('idle');
+      setShareAnnouncement('');
+      shareCopyTimerRef.current = null;
+    }, 2200);
+  };
+
   const handleChangeBridgeConfig = (patch: Partial<RevitBridgeConfig>) => {
     setBridgeLastResult(null);
     setBridgeConfig((prev) => ({ ...prev, ...patch }));
@@ -646,6 +778,9 @@ export default function App() {
         onResetTemplate={handleResetTemplate}
         onImportJsonFile={handleImportJsonFile}
         onExportJson={handleExportJson}
+        onCopyShareLink={handleCopyShareLink}
+        shareCopyState={shareCopyState}
+        shareAnnouncement={shareAnnouncement}
         bridgeStatus={bridgeStatus}
         bridgeRevitVersion={bridgeHealth?.revitVersion}
         onOpenBridge={() => {
@@ -664,6 +799,8 @@ export default function App() {
           {presetBanner && (
             <div
               role="status"
+              data-testid="workspace-status-banner"
+              data-banner-kind={presetBanner.kind}
               className={`absolute left-1/2 top-3 z-20 flex -translate-x-1/2 items-center gap-2 border px-3 py-1.5 text-xs ${
                 presetBanner.kind === 'error'
                   ? 'border-[#EF4444]/60 bg-[#141619] text-[#FCA5A5]'
@@ -723,6 +860,7 @@ export default function App() {
                 fitTrigger={fitTrigger}
                 language={workspace.language}
                 unitMode={workspace.unitMode}
+                onRegisterCapture={handleRegisterCapture}
               />
             </ErrorBoundary>
           )}
@@ -786,7 +924,14 @@ export default function App() {
           setOpenBridgeSettingsOnExport(false);
         }}
         model={model}
+        resolvedParams={resolved}
         language={workspace.language}
+        unitMode={workspace.unitMode}
+        cuttingState={cuttingState}
+        pdfTitleBlock={pdfTitleBlock}
+        onChangePdfTitleBlock={(patch) => setPdfTitleBlock((prev) => ({ ...prev, ...patch }))}
+        onResetPdfTitleBlock={() => setPdfTitleBlock(createDefaultPdfTitleBlock())}
+        onCapture3DSnapshot={() => capture3DRef.current?.() ?? null}
         bridgeConfig={bridgeConfig}
         bridgeStatus={bridgeStatus}
         bridgeHealth={bridgeHealth}

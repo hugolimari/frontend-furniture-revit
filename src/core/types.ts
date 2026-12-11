@@ -1,6 +1,7 @@
 export type Language = 'es' | 'en';
 export type UnitMode = 'm' | 'mm';
 export type OriginMode = 'corner' | 'back-center' | 'center';
+export type TemplateEnvironment = 'cocina' | 'bano' | 'oficina' | 'comercio' | 'hogar';
 export type RevitCategoryId =
   | 'OST_Furniture'
   | 'OST_Casework'
@@ -299,6 +300,8 @@ export interface TemplateDefinition {
   version: number;
   label: Record<Language, string>;
   description: Record<Language, string>;
+  environment?: TemplateEnvironment;
+  tags?: string[];
   defaultCategory: RevitCategoryId;
   viewportHint: {
     usageDirection: [number, number, number];

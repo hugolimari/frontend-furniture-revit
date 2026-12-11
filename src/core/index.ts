@@ -4,7 +4,13 @@ export * from './geometry/origin';
 export * from './compiler/compileRevit2027';
 export * from './bridge/protocol';
 export * from './nesting';
-export { filterActivePrimitives, filterActiveSymbolicLines } from './export/shared';
+export {
+  filterActivePrimitives,
+  filterActiveSymbolicLines,
+  sampleArcBandPoints,
+  sampleLoopPoints,
+  sampleStadiumPoints,
+} from './export/shared';
 export { computeBomSummary, exportBomCsv } from './export/exportBomCsv';
 export type { BomRow, BomSummary } from './export/exportBomCsv';
 export { exportDrawingSvg, exportSingleViewSvg } from './export/exportDrawingSvg';
@@ -27,6 +33,7 @@ export type {
   SharedParameterEntry,
 } from './export/exportSharedParametersTxt';
 export * from './templates/catalog';
+export * from './templates/thumbnails';
 export * from './templates/materialFinishes';
 export * from './templates/studioPresets';
 export { estanteriaTemplate } from './templates/estanteria';

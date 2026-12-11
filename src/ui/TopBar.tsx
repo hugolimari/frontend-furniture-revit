@@ -4,6 +4,7 @@ import {
   ChevronDown,
   Code2,
   FolderOpen,
+  LayoutGrid,
   Link2,
   Maximize2,
   PanelRightClose,
@@ -14,10 +15,17 @@ import {
   Scissors,
   Upload,
 } from 'lucide-react';
-import { Language, TemplateDefinition, UnitMode } from '../core';
+import {
+  getTemplateEnvironment,
+  getTemplateEnvironmentLabel,
+  Language,
+  TemplateDefinition,
+  UnitMode,
+} from '../core';
 import { translate } from '../i18n/strings';
 import { BridgeConnectionStatus } from '../services/revitBridge';
 import { CameraViewMode } from '../viewport/ViewportControls';
+import { TemplateCatalogModal } from './TemplateCatalogModal';
 
 interface TopBarProps {
   templates: TemplateDefinition[];
@@ -36,6 +44,7 @@ interface TopBarProps {
   onImportJsonFile: (file: File) => void;
   onExportJson: () => void;
   onOpenExport: () => void;
+  onOpenCatalog?: () => void;
   onOpenCutting?: () => void;
   onCopyShareLink?: () => void | Promise<void>;
   shareCopyState?: 'idle' | 'copied' | 'failed';
@@ -69,6 +78,7 @@ export function TopBar({
   onImportJsonFile,
   onExportJson,
   onOpenExport,
+  onOpenCatalog,
   onOpenCutting,
   onCopyShareLink,
   shareCopyState = 'idle',
@@ -80,6 +90,13 @@ export function TopBar({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const actionsMenuRef = useRef<HTMLDivElement>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
+  const [internalCatalogOpen, setInternalCatalogOpen] = useState(false);
+
+  const activeTemplate =
+    templates.find((tpl) => tpl.id === activeTemplateId) ?? templates[0];
+  const activeEnvLabel = activeTemplate
+    ? getTemplateEnvironmentLabel(getTemplateEnvironment(activeTemplate), language)
+    : '';
 
   useEffect(() => {
     if (!actionsOpen) return;
@@ -102,36 +119,48 @@ export function TopBar({
   }, [actionsOpen]);
 
   return (
-    <header className="flex min-h-[44px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#2A2F38] bg-[#141619] px-3 py-1 lg:h-[44px] lg:flex-nowrap lg:py-0">
-      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+    <header className="flex min-h-[44px] shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-[#2A2F38] bg-[#141619] px-3 py-1.5 2xl:h-[44px] 2xl:flex-nowrap 2xl:py-0">
+      <div className="flex min-w-0 shrink-0 items-center gap-2 sm:gap-3">
         <span className="font-mono-cad shrink-0 text-xs font-semibold tracking-wider text-[#E5E7EB]">
           MUEBLEGEN
-          <span className="hidden xl:inline"> // REVIT 2024–2027</span>
+          <span className="hidden 2xl:inline"> // REVIT 2024–2027</span>
         </span>
 
         <div className="flex min-w-0 items-center gap-1.5 border-l border-[#2A2F38] pl-2 sm:pl-3">
-          <label
-            htmlFor="template-select"
-            className="hidden text-[11px] text-[#9CA3AF] md:inline"
-          >
+          <span className="hidden text-[11px] text-[#9CA3AF] md:inline">
             {translate(language, 'topbar.template')}
-          </label>
-          <select
-            id="template-select"
-            value={activeTemplateId}
-            onChange={(e) => onSelectTemplate(e.target.value)}
-            className="max-w-[170px] truncate border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none sm:max-w-[220px]"
+          </span>
+          <button
+            type="button"
+            data-testid="template-catalog-trigger"
+            data-active-template={activeTemplateId}
+            aria-haspopup="dialog"
+            aria-label={`${translate(language, 'topbar.openCatalog')}: ${activeTemplate?.label[language] ?? activeTemplateId}`}
+            title={translate(language, 'topbar.openCatalog')}
+            onClick={() => {
+              if (onOpenCatalog) {
+                onOpenCatalog();
+              } else {
+                setInternalCatalogOpen(true);
+              }
+            }}
+            className="flex min-w-0 max-w-[190px] items-center gap-1.5 border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-left text-xs text-[#E5E7EB] transition-colors hover:border-[#2563EB] focus:border-[#2563EB] focus:outline-none sm:max-w-[230px] 2xl:max-w-[260px]"
           >
-            {templates.map((tpl) => (
-              <option key={tpl.id} value={tpl.id}>
-                {tpl.label[language]}
-              </option>
-            ))}
-          </select>
+            <LayoutGrid aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
+            <span className="truncate font-medium">
+              {activeTemplate?.label[language] ?? activeTemplateId}
+            </span>
+            {activeEnvLabel && (
+              <span className="hidden shrink-0 border border-[#2A2F38] bg-[#141619] px-1 py-0.5 font-mono-cad text-[10px] text-[#9CA3AF] sm:inline">
+                {activeEnvLabel}
+              </span>
+            )}
+            <ChevronDown aria-hidden="true" className="h-3 w-3 shrink-0 text-[#9CA3AF]" />
+          </button>
         </div>
       </div>
 
-      <div className="flex items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1">
         {VIEW_KEYS.map((v) => (
           <button
             key={v.id}
@@ -179,7 +208,7 @@ export function TopBar({
         </button>
       </div>
 
-      <div className="flex items-center gap-1.5 sm:gap-2">
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
         <div className="flex border border-[#2A2F38] bg-[#0E1013]">
           {(['m', 'mm'] as UnitMode[]).map((u) => (
             <button
@@ -432,6 +461,18 @@ export function TopBar({
           {translate(language, 'topbar.export')}
         </button>
       </div>
+
+      {!onOpenCatalog && (
+        <TemplateCatalogModal
+          isOpen={internalCatalogOpen}
+          onClose={() => setInternalCatalogOpen(false)}
+          templates={templates}
+          activeTemplateId={activeTemplateId}
+          onSelectTemplate={onSelectTemplate}
+          language={language}
+          unitMode={unitMode}
+        />
+      )}
     </header>
   );
 }

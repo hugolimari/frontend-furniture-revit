@@ -9,7 +9,11 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/three/')) {
+          if (
+            id.includes('node_modules/three/') &&
+            !id.includes('node_modules/three/examples/jsm/exporters/') &&
+            !id.includes('node_modules/three/examples/jsm/libs/fflate')
+          ) {
             return 'three-core';
           }
           if (id.includes('node_modules/@react-three/')) {

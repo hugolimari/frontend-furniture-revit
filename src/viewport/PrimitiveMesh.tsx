@@ -3,11 +3,17 @@ import { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { MaterialSpec, SolidPrimitive } from '../core';
 import { buildMaterialParams, buildPrimitiveGeometry } from './primitiveGeometry';
+import {
+  buildPresentationMaterialParams,
+  getProceduralMaterialTextures,
+  ViewportRenderMode,
+} from './proceduralTextures';
 
 interface PrimitiveMeshProps {
   primitive: SolidPrimitive;
   material: MaterialSpec;
   visible: boolean;
+  renderMode?: ViewportRenderMode;
   isSelected?: boolean;
   onSelect?: (primitiveId: string) => void;
   onHoverChange?: (primitiveId: string, hovered: boolean) => void;
@@ -19,6 +25,7 @@ export function PrimitiveMesh({
   primitive,
   material,
   visible,
+  renderMode = 'cad',
   isSelected = false,
   onSelect,
   onHoverChange,
@@ -44,6 +51,14 @@ export function PrimitiveMesh({
   }, [visible, isHovered, onHoverChange, primitive.id]);
 
   const matProps = useMemo(() => buildMaterialParams(material), [material]);
+  const presentationProps = useMemo(
+    () => (renderMode === 'presentation' ? buildPresentationMaterialParams(material) : null),
+    [material, renderMode]
+  );
+  const proceduralTextures = useMemo(
+    () => (renderMode === 'presentation' ? getProceduralMaterialTextures(material) : null),
+    [material, renderMode]
+  );
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
     if (!visible || !onSelect) return;
@@ -87,13 +102,28 @@ export function PrimitiveMesh({
       onPointerOver={handlePointerOver}
       onPointerOut={handlePointerOut}
     >
-      <meshStandardMaterial
-        color={matProps.colorCss}
-        roughness={matProps.roughness}
-        metalness={matProps.metalness}
-        emissive={emissiveColor}
-        emissiveIntensity={emissiveIntensity}
-      />
+      {renderMode === 'presentation' && presentationProps ? (
+        <meshStandardMaterial
+          key="presentation"
+          color={proceduralTextures?.map ? '#ffffff' : presentationProps.colorCss}
+          map={proceduralTextures?.map ?? null}
+          bumpMap={proceduralTextures?.bumpMap ?? null}
+          bumpScale={proceduralTextures?.bumpMap ? presentationProps.bumpScale : 0}
+          roughness={presentationProps.roughness}
+          metalness={presentationProps.metalness}
+          emissive={emissiveColor}
+          emissiveIntensity={emissiveIntensity}
+        />
+      ) : (
+        <meshStandardMaterial
+          key="cad"
+          color={matProps.colorCss}
+          roughness={matProps.roughness}
+          metalness={matProps.metalness}
+          emissive={emissiveColor}
+          emissiveIntensity={emissiveIntensity}
+        />
+      )}
     </mesh>
   );
 }

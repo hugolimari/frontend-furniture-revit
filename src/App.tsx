@@ -56,6 +56,7 @@ import { CuttingCostModal } from './ui/CuttingCostModal';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { ExportModal } from './ui/ExportModal';
 import { InspectorPanel } from './ui/InspectorPanel';
+import { TemplateCatalogModal } from './ui/TemplateCatalogModal';
 import { TopBar } from './ui/TopBar';
 import { FurnitureScene, ViewportCaptureResult } from './viewport/FurnitureScene';
 import { CameraViewMode } from './viewport/ViewportControls';
@@ -108,6 +109,7 @@ export default function App() {
   const [viewMode, setViewMode] = useState<CameraViewMode>('iso');
   const [fitTrigger, setFitTrigger] = useState(0);
   const [isInspectorOpen, setIsInspectorOpen] = useState(true);
+  const [isCatalogOpen, setIsCatalogOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isCuttingOpen, setIsCuttingOpen] = useState(false);
   const [cuttingState, setCuttingState] = useState<StoredCuttingStudioState>(() =>
@@ -230,7 +232,11 @@ export default function App() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const action = resolveViewportShortcut(e, viewMode, isExportOpen || isCuttingOpen);
+      const action = resolveViewportShortcut(
+        e,
+        viewMode,
+        isExportOpen || isCuttingOpen || isCatalogOpen
+      );
       if (!action) return;
       e.preventDefault();
       if (action.type === 'view') {
@@ -241,7 +247,7 @@ export default function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [viewMode, isExportOpen, isCuttingOpen]);
+  }, [viewMode, isExportOpen, isCuttingOpen, isCatalogOpen]);
 
   const activeTemplate = useMemo(
     () => getTemplateById(workspace.activeTemplateId) ?? templates[0],
@@ -787,6 +793,7 @@ export default function App() {
           setOpenBridgeSettingsOnExport(bridgeStatus !== 'connected');
           setIsExportOpen(true);
         }}
+        onOpenCatalog={() => setIsCatalogOpen(true)}
         onOpenCutting={() => setIsCuttingOpen(true)}
         onOpenExport={() => {
           setOpenBridgeSettingsOnExport(false);
@@ -904,6 +911,19 @@ export default function App() {
           />
         )}
       </div>
+
+      <TemplateCatalogModal
+        isOpen={isCatalogOpen}
+        onClose={() => setIsCatalogOpen(false)}
+        templates={templates}
+        activeTemplateId={activeTemplate.id}
+        onSelectTemplate={(id) => {
+          setWorkspace((prev) => ({ ...prev, activeTemplateId: id }));
+          setFitTrigger((v) => v + 1);
+        }}
+        language={workspace.language}
+        unitMode={workspace.unitMode}
+      />
 
       <CuttingCostModal
         isOpen={isCuttingOpen}

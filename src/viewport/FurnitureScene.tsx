@@ -1,4 +1,5 @@
 import { RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ContactShadows } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -13,6 +14,7 @@ import {
   UnitMode,
 } from '../core';
 import { PrimitiveMesh } from './PrimitiveMesh';
+import { ViewportRenderMode } from './proceduralTextures';
 import { CameraViewMode, ViewportControls } from './ViewportControls';
 import {
   computeBoundsDimensions,
@@ -579,6 +581,7 @@ export function FurnitureScene({
   const overlaysGroupRef = useRef<THREE.Group | null>(null);
   const furnitureGroupRef = useRef<THREE.Group | null>(null);
   const [contextLost, setContextLost] = useState(false);
+  const [renderMode, setRenderMode] = useState<ViewportRenderMode>('cad');
   const [showBounds, setShowBounds] = useState(true);
   const [lodMode, setLodMode] = useState<LodSimulationMode>('all');
   const [showWall, setShowWall] = useState(false);
@@ -657,6 +660,15 @@ export function FurnitureScene({
     return [(minX + maxX) * 0.5, 0, -(minY + maxY) * 0.5] as [number, number, number];
   }, [model.fullBounds]);
 
+  const activeDims = useMemo(
+    () => computeBoundsDimensions(model.activeBounds),
+    [model.activeBounds]
+  );
+
+  const shadowScale = Math.max(4.5, Math.max(activeDims.dx, activeDims.dy) * 2.8);
+  const shadowFar = Math.max(2.6, activeDims.dz * 2.2);
+  const shadowKey = `${model.templateId}:${model.activeBounds.join(',')}:${model.primitives.length}:${lodMode}`;
+
   if (contextLost) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center bg-[#0E1013] p-6 text-center">
@@ -684,9 +696,11 @@ export function FurnitureScene({
       }
     >
       <div
-        className={`relative h-full w-full bg-[#0E1013] ${
-          hoveredPrimitiveId ? 'cursor-pointer' : ''
-        }`}
+        data-testid="viewport-container"
+        data-render-mode={renderMode}
+        className={`relative h-full w-full ${
+          renderMode === 'presentation' ? 'bg-[#181C22]' : 'bg-[#0E1013]'
+        } ${hoveredPrimitiveId ? 'cursor-pointer' : ''}`}
       >
         <Canvas
           shadows
@@ -704,16 +718,61 @@ export function FurnitureScene({
             );
           }}
         >
-          <color attach="background" args={['#0E1013']} />
-          <ambientLight intensity={0.75} />
-          <directionalLight position={[5, 8, 6]} intensity={1.15} castShadow />
-          <directionalLight position={[-4, 4, -5]} intensity={0.45} />
+          {renderMode === 'presentation' ? (
+            <>
+              <color attach="background" args={['#181C22']} />
+              <hemisphereLight args={['#F8FAFC', '#334155', 0.92]} />
+              <directionalLight
+                position={[4.5, 7.5, 5.5]}
+                intensity={1.55}
+                color="#FFF7ED"
+                castShadow
+                shadow-mapSize-width={1024}
+                shadow-mapSize-height={1024}
+                shadow-bias={-0.0004}
+              />
+              <directionalLight position={[-5, 4.5, 2.5]} intensity={0.68} color="#DBEAFE" />
+              <directionalLight position={[-2, 5, -6]} intensity={0.55} color="#E2E8F0" />
+            </>
+          ) : (
+            <>
+              <color attach="background" args={['#0E1013']} />
+              <ambientLight intensity={0.75} />
+              <directionalLight position={[5, 8, 6]} intensity={1.15} castShadow />
+              <directionalLight position={[-4, 4, -5]} intensity={0.45} />
+            </>
+          )}
 
           <group ref={gridGroupRef}>
-            <gridHelper
-              args={[14, 28, '#2A2F38', '#1A1E24']}
-              position={[gridCenter[0], -0.001, gridCenter[2]]}
-            />
+            {renderMode === 'presentation' ? (
+              <>
+                <mesh
+                  rotation={[-Math.PI / 2, 0, 0]}
+                  position={[gridCenter[0], -0.003, gridCenter[2]]}
+                  receiveShadow
+                  raycast={NOOP_RAYCAST}
+                >
+                  <circleGeometry args={[Math.max(7, shadowScale * 1.6), 48]} />
+                  <meshStandardMaterial color="#1D222B" roughness={0.94} metalness={0.02} />
+                </mesh>
+                <ContactShadows
+                  key={shadowKey}
+                  position={[gridCenter[0], 0.001, gridCenter[2]]}
+                  opacity={0.52}
+                  scale={shadowScale}
+                  blur={2.1}
+                  far={shadowFar}
+                  resolution={256}
+                  frames={1}
+                  color="#07090C"
+                />
+              </>
+            ) : (
+              <gridHelper
+                args={[14, 28, '#2A2F38', '#1A1E24']}
+                position={[gridCenter[0], -0.001, gridCenter[2]]}
+              />
+            )}
           </group>
 
           {/* Root rotation -90 deg on X keeps 1:1 parity with Revit Z-up coordinates */}
@@ -747,6 +806,7 @@ export function FurnitureScene({
                     primitive={primitive}
                     material={mat}
                     visible={visible}
+                    renderMode={renderMode}
                     isSelected={selectedPrimitive?.id === primitive.id}
                     onSelect={(id) =>
                       setSelectedPrimitiveId((prev) => (prev === id ? null : id))
@@ -781,6 +841,8 @@ export function FurnitureScene({
           activeBounds={model.activeBounds}
           unitMode={unitMode}
           language={language}
+          renderMode={renderMode}
+          onChangeRenderMode={setRenderMode}
           showBounds={showBounds}
           onToggleBounds={() => setShowBounds((prev) => !prev)}
           lodMode={lodMode}

@@ -3,6 +3,21 @@ import { Language } from '../core';
 export type UiMessageKey =
   | 'app.title'
   | 'topbar.template'
+  | 'topbar.openCatalog'
+  | 'catalog.title'
+  | 'catalog.subtitle'
+  | 'catalog.close'
+  | 'catalog.searchLabel'
+  | 'catalog.searchPlaceholder'
+  | 'catalog.clearSearch'
+  | 'catalog.filterAll'
+  | 'catalog.resultsCount'
+  | 'catalog.emptyTitle'
+  | 'catalog.emptyHint'
+  | 'catalog.resetFilters'
+  | 'catalog.activeBadge'
+  | 'catalog.selectBtn'
+  | 'catalog.solidsBadge'
   | 'topbar.view.iso'
   | 'topbar.view.plan'
   | 'topbar.view.front'
@@ -253,6 +268,8 @@ export type UiMessageKey =
   | 'export.otherFormatsTitle'
   | 'export.otherFormatsHint'
   | 'export.formatGlb'
+  | 'export.formatUsdz'
+  | 'export.formatIfc'
   | 'export.formatDxf'
   | 'export.formatSvg'
   | 'export.formatCsv'
@@ -268,6 +285,9 @@ export type UiMessageKey =
   | 'error.resetTemplate'
   | 'error.resetWorkspace'
   | 'error.reload'
+  | 'viewport.renderModeLabel'
+  | 'viewport.renderMode.cad'
+  | 'viewport.renderMode.presentation'
   | 'viewport.boundsTitle'
   | 'viewport.toggleBounds'
   | 'viewport.lodLabel'
@@ -292,6 +312,22 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
   es: {
     'app.title': 'MUEBLEGEN // REVIT 2024–2027',
     'topbar.template': 'Plantilla',
+    'topbar.openCatalog': 'Abrir catálogo visual de plantillas',
+    'catalog.title': 'Catálogo Visual de Plantillas Paramétricas',
+    'catalog.subtitle':
+      'Explora familias por ambiente, filtra en vivo y selecciona en un clic con vista previa vectorial automática.',
+    'catalog.close': 'Cerrar catálogo',
+    'catalog.searchLabel': 'Buscar plantilla',
+    'catalog.searchPlaceholder': 'Buscar por nombre, ambiente, categoría o uso (ej. cocina, lavamanos, mesa)...',
+    'catalog.clearSearch': 'Limpiar búsqueda',
+    'catalog.filterAll': 'Todos',
+    'catalog.resultsCount': '{shown} de {total} plantillas',
+    'catalog.emptyTitle': 'Sin plantillas coincidentes',
+    'catalog.emptyHint': 'Prueba otro término de búsqueda o restablece el filtro de ambiente.',
+    'catalog.resetFilters': 'Mostrar todas',
+    'catalog.activeBadge': 'Activa',
+    'catalog.selectBtn': 'Usar plantilla',
+    'catalog.solidsBadge': '{count} sólidos',
     'topbar.view.iso': 'Iso',
     'topbar.view.plan': 'Planta',
     'topbar.view.front': 'Frente',
@@ -567,6 +603,8 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'export.otherFormatsHint':
       'Exporta el estado actual sin alterar el script principal de Revit 2024–2027.',
     'export.formatGlb': 'Malla PBR 3D (Blender / Rhino)',
+    'export.formatUsdz': 'AR 1:1 iOS / iPadOS (Quick Look)',
+    'export.formatIfc': 'OpenBIM IFC4 (Archicad / BlenderBIM)',
     'export.formatDxf': 'CAD 3D por capas (AutoCAD)',
     'export.formatSvg': 'Plano 2D Planta + Elevación',
     'export.formatCsv': 'Lista de despiece (BOM mm)',
@@ -585,6 +623,9 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'error.resetTemplate': 'Restablecer plantilla',
     'error.resetWorkspace': 'Limpiar estado guardado y recargar',
     'error.reload': 'Recargar página',
+    'viewport.renderModeLabel': 'Modo',
+    'viewport.renderMode.cad': 'CAD',
+    'viewport.renderMode.presentation': 'Presentación',
     'viewport.boundsTitle': 'Cotas activas',
     'viewport.toggleBounds': 'Cotas',
     'viewport.lodLabel': 'LOD',
@@ -608,6 +649,22 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
   en: {
     'app.title': 'MUEBLEGEN // REVIT 2024–2027',
     'topbar.template': 'Template',
+    'topbar.openCatalog': 'Open visual template catalog',
+    'catalog.title': 'Visual Parametric Template Catalog',
+    'catalog.subtitle':
+      'Browse families by room environment, filter live, and select in one click with automatic vector thumbnails.',
+    'catalog.close': 'Close catalog',
+    'catalog.searchLabel': 'Search template',
+    'catalog.searchPlaceholder': 'Search by name, environment, category, or use (e.g. kitchen, vanity, table)...',
+    'catalog.clearSearch': 'Clear search',
+    'catalog.filterAll': 'All',
+    'catalog.resultsCount': '{shown} of {total} templates',
+    'catalog.emptyTitle': 'No matching templates',
+    'catalog.emptyHint': 'Try another search query or reset the environment filter.',
+    'catalog.resetFilters': 'Show all',
+    'catalog.activeBadge': 'Active',
+    'catalog.selectBtn': 'Use template',
+    'catalog.solidsBadge': '{count} solids',
     'topbar.view.iso': 'Iso',
     'topbar.view.plan': 'Plan',
     'topbar.view.front': 'Front',
@@ -883,6 +940,8 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'export.otherFormatsHint':
       'Exports the active configuration alongside the main Revit 2024–2027 script.',
     'export.formatGlb': 'PBR 3D Mesh (Blender / Rhino)',
+    'export.formatUsdz': 'iOS / iPadOS AR 1:1 (Quick Look)',
+    'export.formatIfc': 'OpenBIM IFC4 (Archicad / BlenderBIM)',
     'export.formatDxf': 'Layered 3D CAD (AutoCAD)',
     'export.formatSvg': '2D Plan + Elevation Sheet',
     'export.formatCsv': 'Cut list / BOM (mm)',
@@ -901,6 +960,9 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'error.resetTemplate': 'Reset template',
     'error.resetWorkspace': 'Clear saved workspace & reload',
     'error.reload': 'Reload page',
+    'viewport.renderModeLabel': 'Mode',
+    'viewport.renderMode.cad': 'CAD',
+    'viewport.renderMode.presentation': 'Presentation',
     'viewport.boundsTitle': 'Active bounds',
     'viewport.toggleBounds': 'Dims',
     'viewport.lodLabel': 'LOD',

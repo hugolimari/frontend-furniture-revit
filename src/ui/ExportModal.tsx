@@ -9,6 +9,7 @@ import {
   EyeOff,
   FileSpreadsheet,
   FileText,
+  Globe,
   Layers,
   PenTool,
   PlugZap,
@@ -18,6 +19,7 @@ import {
   Send,
   Settings2,
   ShieldCheck,
+  Smartphone,
   X,
 } from 'lucide-react';
 import {
@@ -267,7 +269,7 @@ export function ExportModal({
   };
 
   const handleOptionalExport = async (
-    format: 'glb' | 'dxf' | 'svg' | 'csv' | 'stl' | 'obj' | 'shared_params'
+    format: 'glb' | 'usdz' | 'ifc' | 'dxf' | 'svg' | 'csv' | 'stl' | 'obj' | 'shared_params'
   ) => {
     setBusyFormat(format);
     setOtherError(null);
@@ -283,6 +285,14 @@ export function ExportModal({
         const { exportModelGlb } = await import('../services/meshExporters');
         const buf = await exportModelGlb(model);
         downloadBinaryFile(`${base}.glb`, 'model/gltf-binary', buf);
+      } else if (format === 'usdz') {
+        const { exportModelUsdz } = await import('../services/usdzExporter');
+        const bytes = await exportModelUsdz(model);
+        downloadBinaryFile(`${base}.usdz`, 'model/vnd.usdz+zip', bytes);
+      } else if (format === 'ifc') {
+        const { exportModelIfc } = await import('../services/ifcExporter');
+        const ifcContent = exportModelIfc(model, { filename: `${base}.ifc` });
+        downloadTextFile(`${base}.ifc`, 'application/x-step;charset=utf-8', ifcContent);
       } else if (format === 'stl') {
         const { exportModelStl } = await import('../services/meshExporters');
         const bytes = exportModelStl(model);
@@ -1016,6 +1026,8 @@ export function ExportModal({
             {(
               [
                 { id: 'glb', ext: '.GLB', key: 'export.formatGlb', Icon: Box },
+                { id: 'usdz', ext: '.USDZ', key: 'export.formatUsdz', Icon: Smartphone },
+                { id: 'ifc', ext: '.IFC', key: 'export.formatIfc', Icon: Globe },
                 { id: 'dxf', ext: '.DXF', key: 'export.formatDxf', Icon: Layers },
                 { id: 'svg', ext: '.SVG', key: 'export.formatSvg', Icon: PenTool },
                 { id: 'csv', ext: '.CSV', key: 'export.formatCsv', Icon: FileSpreadsheet },
@@ -1032,7 +1044,15 @@ export function ExportModal({
               <button
                 key={id}
                 type="button"
-                data-testid={id === 'shared_params' ? 'export-shared-params-btn' : undefined}
+                data-testid={
+                  id === 'shared_params'
+                    ? 'export-shared-params-btn'
+                    : id === 'usdz'
+                      ? 'export-usdz-btn'
+                      : id === 'ifc'
+                        ? 'export-ifc-btn'
+                        : undefined
+                }
                 disabled={busyFormat !== null}
                 onClick={() => void handleOptionalExport(id)}
                 className="flex items-start gap-2 border border-[#2A2F38] bg-[#141619] px-2.5 py-2 text-left transition-colors hover:border-[#2563EB] disabled:opacity-50"

@@ -1,6 +1,7 @@
-import { Eye, Layers, Plug, Ruler, User, X } from 'lucide-react';
+import { Eye, Grid3x3, Layers, Plug, Ruler, Sparkles, User, X } from 'lucide-react';
 import { Bounds3D, Language, MaterialSpec, SolidPrimitive, UnitMode } from '../core';
 import { translate } from '../i18n/strings';
+import { ViewportRenderMode } from './proceduralTextures';
 import {
   computeBoundsDimensions,
   formatBoundsDimension,
@@ -12,6 +13,8 @@ interface ViewportHudProps {
   activeBounds: Bounds3D;
   unitMode: UnitMode;
   language: Language;
+  renderMode?: ViewportRenderMode;
+  onChangeRenderMode?: (mode: ViewportRenderMode) => void;
   showBounds: boolean;
   onToggleBounds: () => void;
   lodMode: LodSimulationMode;
@@ -39,6 +42,8 @@ export function ViewportHud({
   activeBounds,
   unitMode,
   language,
+  renderMode = 'cad',
+  onChangeRenderMode,
   showBounds,
   onToggleBounds,
   lodMode,
@@ -144,6 +149,44 @@ export function ViewportHud({
       {/* Bottom row: Discrete architectural tools (left) & shortcuts hint (right) */}
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 border border-[#2A2F38] bg-[#141619]/90 px-2 py-1.5 backdrop-blur-sm">
+          {onChangeRenderMode && (
+            <div className="flex items-center border-r border-[#2A2F38] pr-1.5">
+              <span className="mr-1.5 text-[10px] uppercase tracking-wider text-[#9CA3AF]">
+                {translate(language, 'viewport.renderModeLabel')}
+              </span>
+              <div className="flex border border-[#2A2F38] bg-[#0E1013]">
+                <button
+                  type="button"
+                  data-testid="render-mode-cad"
+                  aria-pressed={renderMode === 'cad'}
+                  onClick={() => onChangeRenderMode('cad')}
+                  className={`flex items-center gap-1 px-2 py-0.5 font-mono-cad text-[11px] transition-colors ${
+                    renderMode === 'cad'
+                      ? 'bg-[#2563EB] text-white'
+                      : 'text-[#9CA3AF] hover:text-[#E5E7EB]'
+                  }`}
+                >
+                  <Grid3x3 className="h-3 w-3" />
+                  <span>{translate(language, 'viewport.renderMode.cad')}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="render-mode-presentation"
+                  aria-pressed={renderMode === 'presentation'}
+                  onClick={() => onChangeRenderMode('presentation')}
+                  className={`flex items-center gap-1 px-2 py-0.5 font-mono-cad text-[11px] transition-colors ${
+                    renderMode === 'presentation'
+                      ? 'bg-[#2563EB] text-white'
+                      : 'text-[#9CA3AF] hover:text-[#E5E7EB]'
+                  }`}
+                >
+                  <Sparkles className="h-3 w-3" />
+                  <span>{translate(language, 'viewport.renderMode.presentation')}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           <button
             type="button"
             data-testid="toggle-bounds-btn"

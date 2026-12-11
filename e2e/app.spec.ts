@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import { expect, Page, test } from '@playwright/test';
+import { strFromU8, unzipSync } from 'fflate';
 
 function trackRuntimeErrors(page: Page) {
   const pageErrors: string[] = [];
@@ -23,6 +24,21 @@ async function readDownloadText(downloadPromise: Promise<import('@playwright/tes
   expect(path).toBeTruthy();
   const content = await fs.readFile(path!, 'utf-8');
   return { filename: download.suggestedFilename(), content, path: path! };
+}
+
+async function selectTemplateFromCatalog(page: Page, templateId: string) {
+  await page.getByTestId('template-catalog-trigger').click();
+  const modal = page.getByTestId('template-catalog-modal');
+  await expect(modal).toBeVisible();
+  await modal.getByTestId('catalog-env-all').click();
+  const search = modal.getByTestId('catalog-search-input');
+  await search.fill('');
+  await modal.getByTestId(`catalog-card-${templateId}`).click();
+  await expect(modal).not.toBeVisible();
+  await expect(page.getByTestId('template-catalog-trigger')).toHaveAttribute(
+    'data-active-template',
+    templateId
+  );
 }
 
 test.describe('MuebleGen E2E', () => {
@@ -54,7 +70,6 @@ test.describe('MuebleGen E2E', () => {
     await page.goto('/');
     await expect(page.locator('canvas').first()).toBeVisible();
 
-    const templateSelect = page.locator('#template-select');
     for (const templateId of [
       'lavamanos',
       'mostrador_caja',
@@ -62,8 +77,7 @@ test.describe('MuebleGen E2E', () => {
       'recepcion_curva',
       'estanteria',
     ]) {
-      await templateSelect.selectOption(templateId);
-      await expect(templateSelect).toHaveValue(templateId);
+      await selectTemplateFromCatalog(page, templateId);
     }
 
     const header = page.locator('header');
@@ -114,7 +128,7 @@ test.describe('MuebleGen E2E', () => {
     await expect(page.getByTestId('custom-override-badge')).toBeVisible();
 
     // Physically incompatible value in mostrador_caja triggers automatic clamping notice without crash
-    await page.locator('#template-select').selectOption('mostrador_caja');
+    await selectTemplateFromCatalog(page, 'mostrador_caja');
     const deskHeightInput = page.locator('#param-altura_escritorio');
     await deskHeightInput.fill('1.5');
     await deskHeightInput.press('Enter');
@@ -317,9 +331,7 @@ test.describe('MuebleGen E2E', () => {
     await expect(page.locator('canvas').first()).toBeVisible();
 
     // Select lavamanos (has 9 default MEP connectors: 3 basins x sanitary/cold/hot)
-    const templateSelect = page.locator('#template-select');
-    await templateSelect.selectOption('lavamanos');
-    await expect(templateSelect).toHaveValue('lavamanos');
+    await selectTemplateFromCatalog(page, 'lavamanos');
 
     // Verify 3D Viewport MEP toggle button appears and toggles state cleanly
     const mepToggle = page.getByTestId('toggle-mep-connectors');
@@ -425,10 +437,10 @@ test.describe('MuebleGen E2E', () => {
 
     // Close modal and verify MEP connector HUD count updates across estacion_trabajo and isla_cocina
     await dialog.getByRole('button', { name: 'Cerrar' }).click();
-    await templateSelect.selectOption('estacion_trabajo');
+    await selectTemplateFromCatalog(page, 'estacion_trabajo');
     await expect(page.getByTestId('toggle-mep-connectors')).toContainText('MEP (4)');
 
-    await templateSelect.selectOption('isla_cocina');
+    await selectTemplateFromCatalog(page, 'isla_cocina');
     await expect(page.getByTestId('toggle-mep-connectors')).toContainText('MEP (1)');
 
     expect(pageErrors).toEqual([]);
@@ -638,9 +650,7 @@ test.describe('MuebleGen E2E', () => {
     await expect(page.locator('canvas').first()).toBeVisible();
 
     // Switch to closet_vestidor and enable front doors so panels, doors, drawers, hinges, pulls & rods are all active
-    const templateSelect = page.locator('#template-select');
-    await templateSelect.selectOption('closet_vestidor');
-    await expect(templateSelect).toHaveValue('closet_vestidor');
+    await selectTemplateFromCatalog(page, 'closet_vestidor');
 
     const doorsCheckbox = page
       .locator('label', { hasText: 'Mostrar puertas frontales' })
@@ -749,9 +759,7 @@ test.describe('MuebleGen E2E', () => {
     await expect(page.locator('canvas').first()).toBeVisible();
 
     // 1) Customize a template (mesa_reuniones): dimensions, material finish, originMode, BIM identity
-    const templateSelect = page.locator('#template-select');
-    await templateSelect.selectOption('mesa_reuniones');
-    await expect(templateSelect).toHaveValue('mesa_reuniones');
+    await selectTemplateFromCatalog(page, 'mesa_reuniones');
 
     const lengthInput = page.locator('#param-largo_total');
     await lengthInput.fill('3.4');
@@ -792,7 +800,10 @@ test.describe('MuebleGen E2E', () => {
     await expect(freshPage.getByTestId('workspace-status-banner')).toContainText(
       'Configuración cargada desde enlace compartido.'
     );
-    await expect(freshPage.locator('#template-select')).toHaveValue('mesa_reuniones');
+    await expect(freshPage.getByTestId('template-catalog-trigger')).toHaveAttribute(
+      'data-active-template',
+      'mesa_reuniones'
+    );
     await expect(freshPage.locator('#param-largo_total')).toHaveValue('3.4');
 
     await freshPage.getByRole('button', { name: 'Materiales', exact: true }).click();
@@ -809,7 +820,10 @@ test.describe('MuebleGen E2E', () => {
     await expect(freshPage.getByTestId('workspace-status-banner')).toContainText(
       'Configuración cargada desde enlace compartido.'
     );
-    await expect(freshPage.locator('#template-select')).toHaveValue('mesa_reuniones');
+    await expect(freshPage.getByTestId('template-catalog-trigger')).toHaveAttribute(
+      'data-active-template',
+      'mesa_reuniones'
+    );
     await expect(freshPage.locator('#param-largo_total')).toHaveValue('3.4');
 
     // 4) Navigate to corrupted #s=... hash and confirm graceful rejection without crashing
@@ -870,6 +884,126 @@ test.describe('MuebleGen E2E', () => {
     const pdfEnBytes = await fs.readFile(pdfEnPath!);
     expect(pdfEnBytes.subarray(0, 5).toString('latin1')).toBe('%PDF-');
     await expect(dialog.getByTestId('pdf-dossier-status')).toContainText('pages');
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('11. Part 7 Visual Catalog with vector thumbnails, CAD <-> Presentation PBR mode, and lazy-loaded .USDZ / OpenBIM .IFC4 downloads', async ({
+    page,
+  }) => {
+    const { pageErrors, consoleErrors } = trackRuntimeErrors(page);
+
+    await page.goto('/');
+    await expect(page.locator('canvas').first()).toBeVisible();
+
+    // 1) Open Visual Catalog, inspect vector thumbnails, filter by environment and live search
+    await expect(page.locator('#template-select')).toHaveCount(0);
+    await page.getByTestId('template-catalog-trigger').click();
+    const catalog = page.getByTestId('template-catalog-modal');
+    await expect(catalog).toBeVisible();
+
+    // Verify all 13 templates render vector SVG thumbnails with polygons
+    await expect(catalog.locator('[data-testid^="catalog-card-"]')).toHaveCount(13);
+    const lavThumbPolys = await catalog
+      .getByTestId('catalog-thumb-lavamanos')
+      .locator('polygon')
+      .count();
+    expect(lavThumbPolys).toBeGreaterThan(2);
+
+    // Filter by Cocina -> 2 templates (cocina_modular, isla_cocina)
+    await catalog.getByTestId('catalog-env-cocina').click();
+    await expect(catalog.getByTestId('catalog-env-cocina')).toHaveAttribute('aria-pressed', 'true');
+    await expect(catalog.locator('[data-testid^="catalog-card-"]')).toHaveCount(2);
+
+    // Live search within Cocina for "isla" -> 1 template, select in 1 click
+    await catalog.getByTestId('catalog-search-input').fill('isla');
+    await expect(catalog.locator('[data-testid^="catalog-card-"]')).toHaveCount(1);
+    await catalog.getByTestId('catalog-card-isla_cocina').click();
+    await expect(catalog).not.toBeVisible();
+    await expect(page.getByTestId('template-catalog-trigger')).toHaveAttribute(
+      'data-active-template',
+      'isla_cocina'
+    );
+
+    // 2) Toggle 3D Viewport render mode CAD -> Presentation (PBR procedural + ContactShadows) -> CAD
+    const viewport = page.getByTestId('viewport-container');
+    await expect(viewport).toHaveAttribute('data-render-mode', 'cad');
+    await expect(page.getByTestId('render-mode-cad')).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByTestId('render-mode-presentation').click();
+    await expect(viewport).toHaveAttribute('data-render-mode', 'presentation');
+    await expect(page.getByTestId('render-mode-presentation')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('canvas').first()).toBeVisible();
+    // Allow a frame for procedural textures & ContactShadows to bake cleanly
+    await page.waitForTimeout(250);
+
+    await page.getByTestId('render-mode-cad').click();
+    await expect(viewport).toHaveAttribute('data-render-mode', 'cad');
+
+    // 3) Export lazy-loaded .USDZ and OpenBIM .IFC (IfcFurniture) for isla_cocina
+    await page.getByRole('button', { name: 'Exportar .py' }).click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toBeVisible();
+
+    const usdzDownloadPromise = page.waitForEvent('download');
+    await dialog.getByTestId('export-usdz-btn').click();
+    const usdzDownload = await usdzDownloadPromise;
+    expect(usdzDownload.suggestedFilename()).toBe('isla_cocina_mueblegen.usdz');
+    const usdzPath = await usdzDownload.path();
+    expect(usdzPath).toBeTruthy();
+    const usdzBytes = new Uint8Array(await fs.readFile(usdzPath!));
+    expect(usdzBytes.byteLength).toBeGreaterThan(256);
+    expect(usdzBytes[0]).toBe(0x50);
+    expect(usdzBytes[1]).toBe(0x4b);
+    const usdzEntries = unzipSync(usdzBytes);
+    expect(usdzEntries['model.usda']).toBeDefined();
+    const usdaText = strFromU8(usdzEntries['model.usda']);
+    expect(usdaText).toContain('#usda 1.0');
+    expect(usdaText).toContain('metersPerUnit = 1');
+    expect(usdaText).toContain('preliminary:anchoring:type = "plane"');
+
+    const ifcFurniture = await readDownloadText(
+      Promise.all([
+        page.waitForEvent('download'),
+        dialog.getByTestId('export-ifc-btn').click(),
+      ]).then(([dl]) => dl)
+    );
+    expect(ifcFurniture.filename).toBe('isla_cocina_mueblegen.ifc');
+    expect(ifcFurniture.content.startsWith('ISO-10303-21;\nHEADER;\n')).toBe(true);
+    expect(ifcFurniture.content).toContain("FILE_SCHEMA(('IFC4'));");
+    expect(ifcFurniture.content).toContain('IFCFURNITURE(');
+    expect(ifcFurniture.content).toContain('IFCEXTRUDEDAREASOLID(');
+    expect(ifcFurniture.content).toContain("'Pset_FurnitureTypeCommon'");
+    expect(ifcFurniture.content).toContain("'Pset_MuebleGen_Dimensions'");
+    expect(ifcFurniture.content).toContain("'Pset_MuebleGen_Identity'");
+    expect(ifcFurniture.content.trimEnd().endsWith('ENDSEC;\nEND-ISO-10303-21;')).toBe(true);
+
+    // 4) Switch to Baño -> lavamanos via Visual Catalog (testing EN bilingual labels too) and verify IfcSanitaryTerminal
+    await dialog.getByRole('button', { name: 'Cerrar' }).click();
+    await page.getByRole('button', { name: 'en', exact: true }).click();
+    await expect(page.getByTestId('render-mode-presentation')).toContainText('Presentation');
+
+    await page.getByTestId('template-catalog-trigger').click();
+    await expect(catalog).toBeVisible();
+    await catalog.getByTestId('catalog-clear-search-btn').click();
+    await catalog.getByTestId('catalog-env-bano').click();
+    await expect(catalog.getByTestId('catalog-env-bano')).toContainText('Bathroom');
+    await catalog.getByTestId('catalog-card-lavamanos').click();
+    await expect(catalog).not.toBeVisible();
+
+    await page.getByRole('button', { name: 'Export .py' }).click();
+    await expect(dialog).toBeVisible();
+    const ifcSanitary = await readDownloadText(
+      Promise.all([
+        page.waitForEvent('download'),
+        dialog.getByTestId('export-ifc-btn').click(),
+      ]).then(([dl]) => dl)
+    );
+    expect(ifcSanitary.filename).toBe('lavamanos_mueblegen.ifc');
+    expect(ifcSanitary.content).toContain('IFCSANITARYTERMINAL(');
+    expect(ifcSanitary.content).toContain("'Pset_SanitaryTerminalTypeCommon'");
+    expect(ifcSanitary.content).toContain("'Pset_MuebleGen_MEP'");
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);

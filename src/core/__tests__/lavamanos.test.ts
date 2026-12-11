@@ -111,6 +111,14 @@ describe('lavamanosTemplate', () => {
 
           const py = compileRevit2027(model);
           expect(py).toContain('# -*- coding: utf-8 -*-');
+          expect(py).toContain('NewSweep');
+          expect(py).toContain('NewRevolution');
+
+          const faucets = model.primitives.filter((p) => p.id.startsWith('grifo_cuello_'));
+          expect(faucets).toHaveLength(Number(resolved.cantidad_bachas));
+          for (const faucet of faucets) {
+            expect(faucet.kind).toBe('sweep');
+          }
         }
       }
     }

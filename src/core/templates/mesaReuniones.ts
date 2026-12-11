@@ -301,16 +301,19 @@ export const mesaReunionesTemplate: TemplateDefinition = {
       });
     }
 
-    // 2. Pedestals coupled along length
+    // 2. A-frame tapered pedestals coupled along length (blend + topOffset)
     const endInset = Math.min(0.45, Math.max(0.22, ancho * 0.25));
     const xFirst = endInset;
     const xLast = largo - endInset;
     const footHalfY = Math.max(0.25, ancho * 0.34);
-    const colHalfY = Math.max(0.08, footHalfY * 0.45);
+    const legBotOffsetY = quantizeMeters(footHalfY * 0.72);
+    const legConvergeY = quantizeMeters(footHalfY * 0.42);
 
     for (let i = 0; i < nPed; i++) {
       const frac = nPed === 1 ? 0.5 : i / (nPed - 1);
       const px = quantizeMeters(xFirst + frac * (xLast - xFirst));
+      const ySouth = quantizeMeters(cy - legBotOffsetY);
+      const yNorth = quantizeMeters(cy + legBotOffsetY);
       primitives.push(
         {
           kind: 'box',
@@ -327,17 +330,61 @@ export const mesaReunionesTemplate: TemplateDefinition = {
           subcategory: 'Estructura',
         },
         {
-          kind: 'box',
-          id: `pedestal_columna_${i + 1}`,
-          x1: px - 0.035,
-          y1: cy - colHalfY,
-          x2: px + 0.035,
-          y2: cy + colHalfY,
+          kind: 'blend',
+          id: `pedestal_pata_${i + 1}_sur`,
+          bottomProfile: {
+            type: 'points',
+            points: [
+              [px - 0.028, ySouth - 0.036],
+              [px + 0.028, ySouth - 0.036],
+              [px + 0.028, ySouth + 0.036],
+              [px - 0.028, ySouth + 0.036],
+            ],
+          },
+          topProfile: {
+            type: 'points',
+            points: [
+              [px - 0.038, ySouth - 0.048],
+              [px + 0.038, ySouth - 0.048],
+              [px + 0.038, ySouth + 0.048],
+              [px - 0.038, ySouth + 0.048],
+            ],
+          },
+          topOffset: [0, legConvergeY],
           zIni: 0.03,
           zFin: topZIni - 0.02,
           materialId: 'estructura',
           lod: LOD_NO_PLAN,
-          partRole: 'panel',
+          partRole: 'trim',
+          subcategory: 'Estructura',
+        },
+        {
+          kind: 'blend',
+          id: `pedestal_pata_${i + 1}_norte`,
+          bottomProfile: {
+            type: 'points',
+            points: [
+              [px - 0.028, yNorth - 0.036],
+              [px + 0.028, yNorth - 0.036],
+              [px + 0.028, yNorth + 0.036],
+              [px - 0.028, yNorth + 0.036],
+            ],
+          },
+          topProfile: {
+            type: 'points',
+            points: [
+              [px - 0.038, yNorth - 0.048],
+              [px + 0.038, yNorth - 0.048],
+              [px + 0.038, yNorth + 0.048],
+              [px - 0.038, yNorth + 0.048],
+            ],
+          },
+          topOffset: [0, -legConvergeY],
+          zIni: 0.03,
+          zFin: topZIni - 0.02,
+          materialId: 'estructura',
+          lod: LOD_NO_PLAN,
+          partRole: 'trim',
           subcategory: 'Estructura',
         },
         {

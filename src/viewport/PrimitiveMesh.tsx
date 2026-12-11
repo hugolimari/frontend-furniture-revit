@@ -31,10 +31,16 @@ export function PrimitiveMesh({
   onHoverChange,
 }: PrimitiveMeshProps) {
   const [isHovered, setIsHovered] = useState(false);
+  const isVoid = Boolean(primitive.isVoid);
 
   const { geometry, position, rotation } = useMemo(
     () => buildPrimitiveGeometry(primitive),
     [primitive]
+  );
+
+  const voidEdgesGeometry = useMemo(
+    () => (isVoid ? new THREE.EdgesGeometry(geometry, 25) : null),
+    [geometry, isVoid]
   );
 
   useEffect(() => {
@@ -42,6 +48,12 @@ export function PrimitiveMesh({
       geometry.dispose();
     };
   }, [geometry]);
+
+  useEffect(() => {
+    return () => {
+      voidEdgesGeometry?.dispose();
+    };
+  }, [voidEdgesGeometry]);
 
   useEffect(() => {
     if (!visible && isHovered) {
@@ -52,12 +64,13 @@ export function PrimitiveMesh({
 
   const matProps = useMemo(() => buildMaterialParams(material), [material]);
   const presentationProps = useMemo(
-    () => (renderMode === 'presentation' ? buildPresentationMaterialParams(material) : null),
-    [material, renderMode]
+    () =>
+      !isVoid && renderMode === 'presentation' ? buildPresentationMaterialParams(material) : null,
+    [isVoid, material, renderMode]
   );
   const proceduralTextures = useMemo(
-    () => (renderMode === 'presentation' ? getProceduralMaterialTextures(material) : null),
-    [material, renderMode]
+    () => (!isVoid && renderMode === 'presentation' ? getProceduralMaterialTextures(material) : null),
+    [isVoid, material, renderMode]
   );
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
@@ -96,13 +109,24 @@ export function PrimitiveMesh({
       rotation={rotation}
       visible={visible}
       raycast={visible ? THREE.Mesh.prototype.raycast : NOOP_RAYCAST}
-      castShadow
-      receiveShadow
+      castShadow={!isVoid}
+      receiveShadow={!isVoid}
       onClick={handleClick}
       onPointerOver={handlePointerOver}
       onPointerOut={handlePointerOut}
     >
-      {renderMode === 'presentation' && presentationProps ? (
+      {isVoid ? (
+        <meshBasicMaterial
+          key="void"
+          color={isSelected ? '#EA580C' : '#F97316'}
+          transparent
+          opacity={isSelected ? 0.36 : isHovered ? 0.26 : 0.16}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+          polygonOffset
+          polygonOffsetFactor={-1}
+        />
+      ) : renderMode === 'presentation' && presentationProps ? (
         <meshStandardMaterial
           key="presentation"
           color={proceduralTextures?.map ? '#ffffff' : presentationProps.colorCss}
@@ -123,6 +147,15 @@ export function PrimitiveMesh({
           emissive={emissiveColor}
           emissiveIntensity={emissiveIntensity}
         />
+      )}
+      {isVoid && voidEdgesGeometry && (
+        <lineSegments geometry={voidEdgesGeometry} raycast={NOOP_RAYCAST}>
+          <lineBasicMaterial
+            color={isSelected ? '#2563EB' : isHovered ? '#60A5FA' : '#F97316'}
+            transparent
+            opacity={0.9}
+          />
+        </lineSegments>
       )}
     </mesh>
   );

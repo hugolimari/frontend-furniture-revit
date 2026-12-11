@@ -1,5 +1,5 @@
 import { buildMaterialMap, filterActivePrimitives } from '../export/shared';
-import { computePrimitiveBounds } from '../geometry/sanitizer';
+import { computePrimitiveBounds, computeUnrotatedPrimitiveBounds } from '../geometry/sanitizer';
 import {
   EdgeBandSpec,
   ModelIR,
@@ -141,7 +141,7 @@ export function extractPanelPieces(
       continue;
     }
 
-    const [x1, x2, y1, y2, z1, z2] = computePrimitiveBounds(prim);
+    const [x1, x2, y1, y2, z1, z2] = computeUnrotatedPrimitiveBounds(prim);
     const dx = Math.max(0, x2 - x1);
     const dy = Math.max(0, y2 - y1);
     const dz = Math.max(0, z2 - z1);

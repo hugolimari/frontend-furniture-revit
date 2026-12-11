@@ -1,6 +1,7 @@
 export * from './types';
 export * from './geometry/transforms';
 export * from './geometry/sanitizer';
+export * from './geometry/tessellation';
 export * from './geometry/origin';
 export * from './compiler/compileRevit2027';
 export * from './bridge/protocol';

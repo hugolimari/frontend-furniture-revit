@@ -78,6 +78,10 @@ describe('cocina_modular template & Revit 2027 compiler integration', () => {
           const py = compileRevit2027(model);
           expect(py).toContain('# -*- coding: utf-8 -*-');
           expect(py).toContain('NewSymbolicCurve');
+          expect(py).toContain('NewSweep');
+          expect(py).toContain('NewRevolution');
+          const faucet = model.primitives.find((p) => p.id === 'grifo_cuello');
+          expect(faucet?.kind).toBe('sweep');
           const match = py.match(/PAYLOAD_B64\s*=\s*\(([\s\S]*?)\)/);
           expect(match).not.toBeNull();
           const payload = JSON.parse(

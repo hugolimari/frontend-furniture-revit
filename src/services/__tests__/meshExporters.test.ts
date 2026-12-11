@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { lavamanosTemplate, mostradorCajaTemplate, TemplateDefinition } from '../../core';
+import { lavamanosTemplate, ModelIR, mostradorCajaTemplate, TemplateDefinition, validateModelIR } from '../../core';
 import { exportModelGlb, exportModelObj, exportModelStl } from '../meshExporters';
 
 function buildDefaultModel(tpl: TemplateDefinition) {
@@ -29,5 +29,33 @@ describe('Three.js optional 3D mesh exporters (GLB, STL, OBJ)', () => {
       const magic = new TextDecoder().decode(new Uint8Array(glb, 0, 4));
       expect(magic).toBe('glTF');
     }
+  });
+
+  it('exports valid binary GLB with Part 8B 3D primitives and excludes void volumes', async () => {
+    const base = buildDefaultModel(lavamanosTemplate);
+    const withVoid: ModelIR = validateModelIR({
+      ...base,
+      primitives: [
+        ...base.primitives,
+        {
+          kind: 'box',
+          id: 'test_void_cut',
+          x1: 0.1,
+          y1: 0.1,
+          x2: 0.3,
+          y2: 0.3,
+          zIni: 0.3,
+          zFin: 0.5,
+          isVoid: true,
+          cutTargetIds: ['encimera'],
+          materialId: base.materials[0].id,
+          lod: { coarse: true, medium: true, fine: true, plan: true },
+        },
+      ],
+    });
+
+    const glbBase = await exportModelGlb(base);
+    const glbWithVoid = await exportModelGlb(withVoid);
+    expect(glbWithVoid.byteLength).toBe(glbBase.byteLength);
   });
 });

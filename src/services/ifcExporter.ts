@@ -1,13 +1,21 @@
 import {
-  computePrimitiveBounds,
+  add3,
+  computeOrthonormalBasis,
   filterActivePrimitives,
+  hasNonZeroRotation,
   MaterialSpec,
   ModelIR,
+  resolvePrimitivePivot,
   RevitCategoryId,
+  rotatePoint3D,
+  rotateVector3D,
   sampleArcBandPoints,
   sampleLoopPoints,
   sampleStadiumPoints,
+  scale3,
   SolidPrimitive,
+  tessellatePrimitiveMesh,
+  Vec3,
 } from '../core';
 
 export type IfcProductEntityName =
@@ -200,11 +208,42 @@ class StepWriter {
   }
 }
 
+interface WrittenIfcGeom {
+  id: number;
+  repKind: 'swept' | 'tessellation';
+}
+
+function writeTransformedPlacement3D(
+  w: StepWriter,
+  origin0: Vec3,
+  axisZ0: Vec3,
+  refX0: Vec3,
+  prim: SolidPrimitive
+): number {
+  if (!hasNonZeroRotation(prim.rotation)) {
+    const isDefaultAxes =
+      axisZ0[0] === 0 &&
+      axisZ0[1] === 0 &&
+      axisZ0[2] === 1 &&
+      refX0[0] === 1 &&
+      refX0[1] === 0 &&
+      refX0[2] === 0;
+    return isDefaultAxes
+      ? w.placement3D(origin0)
+      : w.placement3D(origin0, axisZ0, refX0);
+  }
+  const pivot = resolvePrimitivePivot(prim);
+  const origin = rotatePoint3D(origin0, prim.rotation, pivot);
+  const axisZ = rotateVector3D(axisZ0, prim.rotation);
+  const refX = rotateVector3D(refX0, prim.rotation);
+  return w.placement3D(origin, axisZ, refX);
+}
+
 function writePrimitiveSolid(
   w: StepWriter,
   prim: SolidPrimitive,
   zUpDirId: number
-): number {
+): WrittenIfcGeom {
   if (prim.kind === 'box') {
     const depth = Math.max(0.001, prim.zFin - prim.zIni);
     const dx = Math.max(0.001, prim.x2 - prim.x1);
@@ -214,8 +253,11 @@ function writePrimitiveSolid(
     const profileId = w.add(
       `IFCRECTANGLEPROFILEDEF(.AREA.,${encodeIfcString(prim.id)},$,${fmtNum(dx)},${fmtNum(dy)})`
     );
-    const placeId = w.placement3D([cx, cy, prim.zIni]);
-    return w.add(`IFCEXTRUDEDAREASOLID(#${profileId},#${placeId},#${zUpDirId},${fmtNum(depth)})`);
+    const placeId = writeTransformedPlacement3D(w, [cx, cy, prim.zIni], [0, 0, 1], [1, 0, 0], prim);
+    return {
+      id: w.add(`IFCEXTRUDEDAREASOLID(#${profileId},#${placeId},#${zUpDirId},${fmtNum(depth)})`),
+      repKind: 'swept',
+    };
   }
 
   if (prim.kind === 'cylinder') {
@@ -229,19 +271,28 @@ function writePrimitiveSolid(
       const x2 = prim.xFin ?? prim.cx + 0.1;
       const cz = prim.cz ?? (prim.zIni + prim.zFin) * 0.5;
       const len = Math.max(0.001, x2 - x1);
-      const placeId = w.placement3D([x1, prim.cy, cz], [1, 0, 0], [0, 1, 0]);
-      return w.add(`IFCEXTRUDEDAREASOLID(#${profileId},#${placeId},#${zUpDirId},${fmtNum(len)})`);
+      const placeId = writeTransformedPlacement3D(w, [x1, prim.cy, cz], [1, 0, 0], [0, 1, 0], prim);
+      return {
+        id: w.add(`IFCEXTRUDEDAREASOLID(#${profileId},#${placeId},#${zUpDirId},${fmtNum(len)})`),
+        repKind: 'swept',
+      };
     }
     if (axis === 'Y') {
       const y1 = prim.yIni ?? prim.cy - 0.1;
       const y2 = prim.yFin ?? prim.cy + 0.1;
       const cz = prim.cz ?? (prim.zIni + prim.zFin) * 0.5;
       const len = Math.max(0.001, y2 - y1);
-      const placeId = w.placement3D([prim.cx, y1, cz], [0, 1, 0], [0, 0, 1]);
-      return w.add(`IFCEXTRUDEDAREASOLID(#${profileId},#${placeId},#${zUpDirId},${fmtNum(len)})`);
+      const placeId = writeTransformedPlacement3D(w, [prim.cx, y1, cz], [0, 1, 0], [0, 0, 1], prim);
+      return {
+        id: w.add(`IFCEXTRUDEDAREASOLID(#${profileId},#${placeId},#${zUpDirId},${fmtNum(len)})`),
+        repKind: 'swept',
+      };
     }
-    const placeId = w.placement3D([prim.cx, prim.cy, prim.zIni]);
-    return w.add(`IFCEXTRUDEDAREASOLID(#${profileId},#${placeId},#${zUpDirId},${fmtNum(depth)})`);
+    const placeId = writeTransformedPlacement3D(w, [prim.cx, prim.cy, prim.zIni], [0, 0, 1], [1, 0, 0], prim);
+    return {
+      id: w.add(`IFCEXTRUDEDAREASOLID(#${profileId},#${placeId},#${zUpDirId},${fmtNum(depth)})`),
+      repKind: 'swept',
+    };
   }
 
   if (prim.kind === 'polygon') {
@@ -260,8 +311,11 @@ function writePrimitiveSolid(
         `IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,${encodeIfcString(prim.id)},#${outerPolyId})`
       );
     }
-    const placeId = w.placement3D([0, 0, prim.zIni]);
-    return w.add(`IFCEXTRUDEDAREASOLID(#${profileId},#${placeId},#${zUpDirId},${fmtNum(depth)})`);
+    const placeId = writeTransformedPlacement3D(w, [0, 0, prim.zIni], [0, 0, 1], [1, 0, 0], prim);
+    return {
+      id: w.add(`IFCEXTRUDEDAREASOLID(#${profileId},#${placeId},#${zUpDirId},${fmtNum(depth)})`),
+      repKind: 'swept',
+    };
   }
 
   if (prim.kind === 'stadium') {
@@ -294,8 +348,11 @@ function writePrimitiveSolid(
         `IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,${encodeIfcString(prim.id)},#${outerPolyId})`
       );
     }
-    const placeId = w.placement3D([0, 0, prim.zIni]);
-    return w.add(`IFCEXTRUDEDAREASOLID(#${profileId},#${placeId},#${zUpDirId},${fmtNum(depth)})`);
+    const placeId = writeTransformedPlacement3D(w, [0, 0, prim.zIni], [0, 0, 1], [1, 0, 0], prim);
+    return {
+      id: w.add(`IFCEXTRUDEDAREASOLID(#${profileId},#${placeId},#${zUpDirId},${fmtNum(depth)})`),
+      repKind: 'swept',
+    };
   }
 
   if (prim.kind === 'arc_band') {
@@ -313,20 +370,59 @@ function writePrimitiveSolid(
     const profileId = w.add(
       `IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,${encodeIfcString(prim.id)},#${outerPolyId})`
     );
-    const placeId = w.placement3D([0, 0, prim.zIni]);
-    return w.add(`IFCEXTRUDEDAREASOLID(#${profileId},#${placeId},#${zUpDirId},${fmtNum(depth)})`);
+    const placeId = writeTransformedPlacement3D(w, [0, 0, prim.zIni], [0, 0, 1], [1, 0, 0], prim);
+    return {
+      id: w.add(`IFCEXTRUDEDAREASOLID(#${profileId},#${placeId},#${zUpDirId},${fmtNum(depth)})`),
+      repKind: 'swept',
+    };
   }
 
-  // Bounding-box IFC solid fallback for revolve/sweep/blend (full B-Rep/mesh in Part 8B)
-  const [x1, x2, y1, y2, z1, z2] = computePrimitiveBounds(prim);
-  const dx = Math.max(0.001, x2 - x1);
-  const dy = Math.max(0.001, y2 - y1);
-  const dz = Math.max(0.001, z2 - z1);
-  const profileId = w.add(
-    `IFCRECTANGLEPROFILEDEF(.AREA.,${encodeIfcString(prim.id)},$,${fmtNum(dx)},${fmtNum(dy)})`
-  );
-  const placeId = w.placement3D([(x1 + x2) * 0.5, (y1 + y2) * 0.5, z1]);
-  return w.add(`IFCEXTRUDEDAREASOLID(#${profileId},#${placeId},#${zUpDirId},${fmtNum(dz)})`);
+  if (prim.kind === 'revolve') {
+    const basis = computeOrthonormalBasis(prim.axisDirection ?? [0, 0, 1]) ?? {
+      u: [1, 0, 0] as Vec3,
+      v: [0, 1, 0] as Vec3,
+      w: [0, 0, 1] as Vec3,
+    };
+    const startAng = prim.startAngle ?? 0;
+    const cs = Math.cos(startAng);
+    const sn = Math.sin(startAng);
+    const u0 = add3(scale3(basis.u, cs), scale3(basis.v, sn));
+    const v0 = add3(scale3(basis.u, -sn), scale3(basis.v, cs));
+    const negV0: Vec3 = [-v0[0], -v0[1], -v0[2]];
+
+    const polyId = w.closedPolyline2D(prim.profile);
+    const profileId = w.add(
+      `IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,${encodeIfcString(prim.id)},#${polyId})`
+    );
+    const placeId = writeTransformedPlacement3D(w, prim.axisOrigin, negV0, u0, prim);
+    const revOriginId = w.point3D(0, 0, 0);
+    const revDirId = w.dir3D(0, 1, 0);
+    const axis1Id = w.add(`IFCAXIS1PLACEMENT(#${revOriginId},#${revDirId})`);
+    return {
+      id: w.add(`IFCREVOLVEDAREASOLID(#${profileId},#${placeId},#${axis1Id},${fmtNum(prim.angle)})`),
+      repKind: 'swept',
+    };
+  }
+
+  // sweep & blend -> exact IFC4 IFCTRIANGULATEDFACESET (1-based indices)
+  const mesh = tessellatePrimitiveMesh(prim, { detail: 'medium' });
+  const pointTriples: string[] = [];
+  for (let i = 0; i + 2 < mesh.positions.length; i += 3) {
+    pointTriples.push(
+      `(${fmtNum(mesh.positions[i])},${fmtNum(mesh.positions[i + 1])},${fmtNum(mesh.positions[i + 2])})`
+    );
+  }
+  const coordListId = w.add(`IFCCARTESIANPOINTLIST3D((${pointTriples.join(',')}))`);
+  const faceTriples: string[] = [];
+  for (let i = 0; i + 2 < mesh.indices.length; i += 3) {
+    faceTriples.push(
+      `(${mesh.indices[i] + 1},${mesh.indices[i + 1] + 1},${mesh.indices[i + 2] + 1})`
+    );
+  }
+  return {
+    id: w.add(`IFCTRIANGULATEDFACESET(#${coordListId},$,.T.,(${faceTriples.join(',')}),$)`),
+    repKind: 'tessellation',
+  };
 }
 
 /**
@@ -338,7 +434,9 @@ function writePrimitiveSolid(
 export function exportModelIfc(model: ModelIR, options: ExportIfcOptions = {}): string {
   const w = new StepWriter();
   const mapping = resolveIfcEntityMapping(model.category);
-  const activePrims = filterActivePrimitives(model).filter((p) => !p.isVoid);
+  const allActive = filterActivePrimitives(model);
+  const activePrims = allActive.filter((p) => !p.isVoid);
+  const activeVoids = allActive.filter((p) => p.isVoid);
   const filename = options.filename ?? `${model.templateId}_mueblegen.ifc`;
   const timestampIso = (options.timestampIso ?? new Date().toISOString()).replace(/\.\d{3}Z$/, '');
   const epochSec = Math.floor(Date.parse(options.timestampIso ?? new Date().toISOString()) / 1000) || 1700000000;
@@ -444,25 +542,47 @@ export function exportModelIfc(model: ModelIR, options: ExportIfcOptions = {}): 
   }
 
   // Geometry Solids + Styled Items
-  const solidIds: number[] = [];
+  const sweptSolidIds: number[] = [];
+  const tessellatedIds: number[] = [];
   const defaultMatId = model.materials[0]?.id;
   for (const prim of activePrims) {
-    const solidId = writePrimitiveSolid(w, prim, zUpDirId);
-    solidIds.push(solidId);
+    const written = writePrimitiveSolid(w, prim, zUpDirId);
+    if (written.repKind === 'swept') {
+      sweptSolidIds.push(written.id);
+    } else {
+      tessellatedIds.push(written.id);
+    }
 
     const matId = matSpecById.has(prim.materialId) ? prim.materialId : defaultMatId;
     const styleId = matId ? surfaceStyleByMatId.get(matId) : undefined;
     if (styleId) {
-      w.add(`IFCSTYLEDITEM(#${solidId},(#${styleId}),${encodeIfcString(prim.id)})`);
+      w.add(`IFCSTYLEDITEM(#${written.id},(#${styleId}),${encodeIfcString(prim.id)})`);
     }
   }
 
-  const shapeRepId = w.add(
-    `IFCSHAPEREPRESENTATION(#${bodySubCtxId},'Body','SweptSolid',(${solidIds
-      .map((id) => `#${id}`)
-      .join(',')}))`
+  const shapeRepIds: number[] = [];
+  if (sweptSolidIds.length > 0) {
+    shapeRepIds.push(
+      w.add(
+        `IFCSHAPEREPRESENTATION(#${bodySubCtxId},'Body','SweptSolid',(${sweptSolidIds
+          .map((id) => `#${id}`)
+          .join(',')}))`
+      )
+    );
+  }
+  if (tessellatedIds.length > 0) {
+    const repIdName = sweptSolidIds.length > 0 ? 'Facetation' : 'Body';
+    shapeRepIds.push(
+      w.add(
+        `IFCSHAPEREPRESENTATION(#${bodySubCtxId},'${repIdName}','Tessellation',(${tessellatedIds
+          .map((id) => `#${id}`)
+          .join(',')}))`
+      )
+    );
+  }
+  const prodDefShapeId = w.add(
+    `IFCPRODUCTDEFINITIONSHAPE($,$,(${shapeRepIds.map((id) => `#${id}`).join(',')}))`
   );
-  const prodDefShapeId = w.add(`IFCPRODUCTDEFINITIONSHAPE($,$,(#${shapeRepId}))`);
 
   // Product Entity + Type Entity
   const productPlacementId = w.add(
@@ -504,6 +624,31 @@ export function exportModelIfc(model: ModelIR, options: ExportIfcOptions = {}): 
   w.add(
     `IFCRELDEFINESBYTYPE(${encodeIfcString(deterministicIfcGuid(`${seedBase}:rel_type`))},#${ownerHistoryId},$,$,(#${productId}),#${typeId})`
   );
+
+  // Void primitives -> IFCOPENINGELEMENT + IFCRELVOIDSELEMENT
+  for (const voidPrim of activeVoids) {
+    const writtenVoid = writePrimitiveSolid(w, voidPrim, zUpDirId);
+    const voidRepType = writtenVoid.repKind === 'swept' ? 'SweptSolid' : 'Tessellation';
+    const voidRepId = w.add(
+      `IFCSHAPEREPRESENTATION(#${bodySubCtxId},'Body','${voidRepType}',(#${writtenVoid.id}))`
+    );
+    const voidShapeId = w.add(`IFCPRODUCTDEFINITIONSHAPE($,$,(#${voidRepId}))`);
+    const openingPlacementId = w.add(
+      `IFCLOCALPLACEMENT(#${productPlacementId},#${worldPlacementId})`
+    );
+    const openingId = w.add(
+      `IFCOPENINGELEMENT(${encodeIfcString(
+        deterministicIfcGuid(`${seedBase}:void:${voidPrim.id}`)
+      )},#${ownerHistoryId},${encodeIfcString(voidPrim.id)},$,'VoidOpening',#${openingPlacementId},#${voidShapeId},${encodeIfcString(
+        voidPrim.id
+      )},.OPENING.)`
+    );
+    w.add(
+      `IFCRELVOIDSELEMENT(${encodeIfcString(
+        deterministicIfcGuid(`${seedBase}:rel_void:${voidPrim.id}`)
+      )},#${ownerHistoryId},$,$,#${productId},#${openingId})`
+    );
+  }
 
   // Containment in Storey
   w.add(

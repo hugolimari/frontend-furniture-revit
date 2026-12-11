@@ -67,6 +67,20 @@ describe('booth_restaurante template & Revit 2027 compiler integration', () => {
           const py = compileRevit2027(model);
           expect(py).toContain('# -*- coding: utf-8 -*-');
           expect(py).toContain('NewSymbolicCurve');
+          expect(py).toContain('RotateElement');
+
+          const backrests = model.primitives.filter((p) => p.id.endsWith('_respaldo'));
+          expect(backrests.length).toBeGreaterThanOrEqual(1);
+          for (const br of backrests) {
+            expect(br.rotation).toBeDefined();
+            expect(Math.abs(br.rotation![0])).toBeGreaterThan(0.05);
+            expect(br.pivot).toBeDefined();
+          }
+          if (cfg === 'doble_cara') {
+            expect(py).toContain('NewRevolution');
+            const tableBase = model.primitives.find((p) => p.id === 'mesa_booth_base');
+            expect(tableBase?.kind).toBe('revolve');
+          }
 
           const post = model.primitives.find((p) => p.id === 'poste_techo_acustico');
           expect(post).toBeDefined();

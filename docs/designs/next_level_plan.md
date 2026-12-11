@@ -40,7 +40,7 @@
 | **Parte 5** | Fase 2: Carpintería & Producto | Optimizador de Corte 2D (Nesting), Tapacantos, Herrajes y Presupuestador | L | Ninguna | `[x] Completada` |
 | **Parte 6** | Fase 2: Carpintería & Producto | Ficha Técnica PDF Multipágina y Links Compartibles por URL sin backend | M | Parte 5 (opcional para incluir planchas) | `[x] Completada` |
 | **Parte 7** | Fase 2: Carpintería & Producto | Catálogo Visual con miniaturas, Visor 3D Presentación (PBR procedural) y Export `.ifc` + `.usdz` | L | Ninguna | `[x] Completada` |
-| **Parte 8** | Fase 3: Motor & Espacios | Motor 3D más allá del 2.5D: Rotaciones 3D, `sweep`, `revolve`, `blend` y `void` | XL | Parte 2 | `[~] 8A Completada / 8B Pendiente` |
+| **Parte 8** | Fase 3: Motor & Espacios | Motor 3D más allá del 2.5D: Rotaciones 3D, `sweep`, `revolve`, `blend` y `void` | XL | Parte 2 | `[x] Completada` |
 | **Parte 9** | Fase 3: Motor & Espacios | Creador Visual de Plantillas Propias (`CustomTemplateSpecV1` + parser seguro + `repeat`) | XL | Ninguna (mejor tras Parte 8) | `[ ] Pendiente` |
 | **Parte 10** | Fase 3: Motor & Espacios | Compositor de Ambientes Multi-Mueble (muros, circulaciones, export `.zip` y BOM global) | XL | Parte 5 y Parte 7 recomendadas | `[ ] Pendiente` |
 | **Parte 11** | Fase 4: IA & Ecosistema | Copiloto de Diseño Paramétrico con IA (lenguaje natural → parámetros o `CustomTemplateSpecV1`) | L | Parte 9 recomendada | `[ ] Pendiente` |
@@ -218,7 +218,7 @@
 
 > **Estado de ejecución:**
 > - `[x] Parte 8A` — Núcleo puro (`types.ts`, `transforms.ts`, `sanitizer.ts`, `origin.ts`), validación B-Rep preventiva (`revolve`, `sweep`, `blend`, `rotation`/`pivot`, `isVoid`/`cutTargetIds`), kernel Revit 2024–2027 (`NewRevolution`, `NewSweep`, `NewBlend`, `NewExtrusion(False, ...)`, `InstanceVoidCutUtils` / `SolidSolidCutUtils` / `CombineElements`, `ElementTransformUtils.RotateElement`) y suite unitaria exhaustiva.
-> - `[ ] Parte 8B` — Renderizado 3D completo en Three.js (`LatheGeometry`, `TubeGeometry`, `blend`, previsualización de vacíos), exportadores geométricos avanzados y actualización de plantillas reales.
+> - `[x] Parte 8B` — Renderizado 3D completo en Three.js (mallas teseladas para `revolve`, `sweep` sin torsión, `blend`, rotaciones `ZYX` con `pivot` y previsualización translúcida de `void`), exportadores geométricos avanzados (BOM CSV, Nesting, DXF, SVG, Thumbnails, IFC4, GLB/STL/OBJ/USDZ, PDF) y actualización de plantillas reales (`lavamanos`, `cocina_modular`, `mesa_reuniones`, `booth_restaurante`).
 
 ---
 

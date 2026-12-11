@@ -1045,4 +1045,100 @@ test.describe('MuebleGen E2E', () => {
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  test('12. Part 8B 3D Engine: renders sweep/revolve/blend/rotation templates cleanly and exports 3D .py/.svg/.dxf/.ifc', async ({
+    page,
+  }) => {
+    const { pageErrors, consoleErrors } = trackRuntimeErrors(page);
+
+    await page.goto('/');
+    await expect(page.locator('canvas').first()).toBeVisible();
+
+    // 1) Inspect upgraded templates across CAD & Presentation modes and camera views
+    const upgradedTemplates = [
+      { id: 'lavamanos', expectedKind: 'sweep', revitApi: 'NewSweep' },
+      { id: 'cocina_modular', expectedKind: 'sweep', revitApi: 'NewSweep' },
+      { id: 'mesa_reuniones', expectedKind: 'blend', revitApi: 'NewBlend' },
+      { id: 'booth_restaurante', expectedKind: 'revolve', revitApi: 'RotateElement' },
+    ] as const;
+
+    const camBar = page.getByTestId('viewport-camera-bar');
+    for (const tpl of upgradedTemplates) {
+      await selectTemplateFromCatalog(page, tpl.id);
+      await camBar.getByRole('button', { name: 'Planta', exact: true }).click();
+      await camBar.getByRole('button', { name: 'Frente', exact: true }).click();
+      await camBar.getByRole('button', { name: 'Iso', exact: true }).click();
+      await page.getByTestId('render-mode-presentation').click();
+      await page.waitForTimeout(120);
+      await page.getByTestId('render-mode-cad').click();
+    }
+
+    // 2) On booth_restaurante (tilted backrest + revolved table pedestal), verify .py, .svg, .dxf, and .ifc exports
+    await page.getByRole('button', { name: 'Exportar .py' }).click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toBeVisible();
+
+    const pyDownload = await readDownloadText(
+      Promise.all([
+        page.waitForEvent('download'),
+        dialog.getByRole('button', { name: 'Descargar .py' }).click(),
+      ]).then(([dl]) => dl)
+    );
+    expect(pyDownload.content).toContain('NewRevolution');
+    expect(pyDownload.content).toContain('RotateElement');
+
+    const payloadMatch = pyDownload.content.match(/PAYLOAD_B64 = \(([\s\S]*?)\)/);
+    expect(payloadMatch).not.toBeNull();
+    const b64 = Array.from(payloadMatch![1].matchAll(/"([^"]+)"/g), (m) => m[1]).join('');
+    const payload = JSON.parse(Buffer.from(b64, 'base64').toString('utf-8')) as {
+      primitives: Array<{ id: string; kind: string; rotation?: number[] }>;
+    };
+    expect(payload.primitives.some((p) => p.kind === 'revolve')).toBe(true);
+    expect(payload.primitives.some((p) => p.id.endsWith('_respaldo') && Array.isArray(p.rotation))).toBe(true);
+
+    const svgDownload = await readDownloadText(
+      Promise.all([
+        page.waitForEvent('download'),
+        dialog.getByRole('button', { name: /\.SVG/i }).click(),
+      ]).then(([dl]) => dl)
+    );
+    expect(svgDownload.content).toContain('<path ');
+    expect(svgDownload.content).not.toContain('NaN');
+
+    const dxfDownload = await readDownloadText(
+      Promise.all([
+        page.waitForEvent('download'),
+        dialog.getByRole('button', { name: /\.DXF/i }).click(),
+      ]).then(([dl]) => dl)
+    );
+    expect(dxfDownload.content).toContain('3DFACE');
+    expect(dxfDownload.content).not.toContain('NaN');
+
+    const ifcDownload = await readDownloadText(
+      Promise.all([
+        page.waitForEvent('download'),
+        dialog.getByTestId('export-ifc-btn').click(),
+      ]).then(([dl]) => dl)
+    );
+    expect(ifcDownload.content).toContain('IFCREVOLVEDAREASOLID(');
+    expect(ifcDownload.content).not.toContain('NaN');
+
+    // 3) Switch to mesa_reuniones and confirm IFC4 Tessellation (IFCTRIANGULATEDFACESET) for A-frame blend legs
+    await dialog.getByRole('button', { name: 'Cerrar' }).click();
+    await selectTemplateFromCatalog(page, 'mesa_reuniones');
+    await page.getByRole('button', { name: 'Exportar .py' }).click();
+    await expect(dialog).toBeVisible();
+    const ifcMesaDownload = await readDownloadText(
+      Promise.all([
+        page.waitForEvent('download'),
+        dialog.getByTestId('export-ifc-btn').click(),
+      ]).then(([dl]) => dl)
+    );
+    expect(ifcMesaDownload.content).toContain('IFCTRIANGULATEDFACESET(');
+    expect(ifcMesaDownload.content).toContain("'Tessellation'");
+    expect(ifcMesaDownload.content).not.toContain('NaN');
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
 });

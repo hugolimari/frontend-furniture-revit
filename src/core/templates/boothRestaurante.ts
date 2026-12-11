@@ -238,7 +238,6 @@ export const boothRestauranteTemplate: TemplateDefinition = {
     const benchDepth = 0.62;
     const totalY = cfg === 'doble_cara' ? profDouble : benchDepth;
     const zocH = 0.1;
-    const backThick = 0.1;
     const panelWallT = 0.06;
     const xSeatIni = panelWallT;
     const xSeatFin = ancho;
@@ -247,10 +246,19 @@ export const boothRestauranteTemplate: TemplateDefinition = {
     const symbolicLines: SymbolicLine2D[] = [];
 
     const addBench = (idPrefix: string, y1: number, y2: number, backSide: 'lowY' | 'highY') => {
-      const seatY1 = backSide === 'lowY' ? y1 + backThick : y1;
-      const seatY2 = backSide === 'lowY' ? y2 : y2 - backThick;
-      const backY1 = backSide === 'lowY' ? y1 : y2 - backThick;
-      const backY2 = backSide === 'lowY' ? y1 + backThick : y2;
+      const zPiv = quantizeMeters(altAsiento - 0.08);
+      const backDepth = 0.08;
+      const alpha = Number(Math.min(0.12, 0.18 / Math.max(0.4, altRespaldo - zPiv)).toFixed(4));
+      const backH = (altRespaldo - zPiv - backDepth * Math.sin(alpha)) / Math.cos(alpha);
+      const backLeanOffset = backH * Math.sin(alpha);
+      const backPivotX = quantizeMeters((xSeatIni + xSeatFin) * 0.5);
+
+      const seatY1 = backSide === 'lowY' ? quantizeMeters(y1 + backLeanOffset + backDepth - 0.01) : y1;
+      const seatY2 = backSide === 'lowY' ? y2 : quantizeMeters(y2 - backLeanOffset - backDepth + 0.01);
+      const backY1 = backSide === 'lowY' ? y1 + backLeanOffset : y2 - backLeanOffset - backDepth;
+      const backY2 = backSide === 'lowY' ? y1 + backLeanOffset + backDepth : y2 - backLeanOffset;
+      const backPivotY = backSide === 'lowY' ? y1 + backLeanOffset : y2 - backLeanOffset;
+      const backRotX = backSide === 'lowY' ? alpha : -alpha;
 
       primitives.push(
         {
@@ -302,8 +310,10 @@ export const boothRestauranteTemplate: TemplateDefinition = {
           y1: backY1,
           x2: xSeatFin,
           y2: backY2,
-          zIni: altAsiento - 0.1,
-          zFin: altRespaldo,
+          zIni: zPiv,
+          zFin: zPiv + backH,
+          rotation: [backRotX, 0, 0],
+          pivot: [backPivotX, backPivotY, zPiv],
           materialId: 'tapiz',
           lod: LOD_FULL,
           partRole: 'panel',
@@ -327,14 +337,18 @@ export const boothRestauranteTemplate: TemplateDefinition = {
 
       primitives.push(
         {
-          kind: 'box',
+          kind: 'revolve',
           id: 'mesa_booth_base',
-          x1: cx - 0.18,
-          y1: cy - 0.24,
-          x2: cx + 0.18,
-          y2: cy + 0.24,
-          zIni: 0,
-          zFin: 0.025,
+          profile: [
+            [0, 0],
+            [0.24, 0],
+            [0.22, 0.012],
+            [0.06, 0.025],
+            [0, 0.025],
+          ],
+          axisOrigin: [cx, cy, 0],
+          axisDirection: [0, 0, 1],
+          angle: 2 * Math.PI,
           materialId: 'metal',
           lod: LOD_NO_PLAN,
           visibilityParamId: 'Mostrar_Mesa',

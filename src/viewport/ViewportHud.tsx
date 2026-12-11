@@ -204,8 +204,13 @@ export function ViewportHud({
               <dl className="mt-1.5 space-y-1 text-[11px]">
                 <div className="flex items-baseline justify-between gap-2">
                   <dt className="text-[#9CA3AF]">ID</dt>
-                  <dd className="font-mono-cad truncate text-[#E5E7EB]">
-                    {selectedPrimitive.id}
+                  <dd className="font-mono-cad flex items-center gap-1.5 truncate text-[#E5E7EB]">
+                    {selectedPrimitive.isVoid && (
+                      <span className="border border-orange-500/60 bg-orange-500/20 px-1 py-0 text-[9px] font-semibold text-orange-300">
+                        VOID
+                      </span>
+                    )}
+                    <span className="truncate">{selectedPrimitive.id}</span>
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-2">

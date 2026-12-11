@@ -16,6 +16,7 @@ function buildExportSceneGroup(model: ModelIR): { root: THREE.Group; dispose: ()
   const matSpecs = new Map<string, MaterialSpec>(model.materials.map((m) => [m.id, m]));
 
   for (const prim of filterActivePrimitives(model)) {
+    if (prim.isVoid) continue;
     const built = buildPrimitiveGeometry(prim);
     geometries.push(built.geometry);
 

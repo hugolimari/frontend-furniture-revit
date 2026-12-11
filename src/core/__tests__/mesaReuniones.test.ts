@@ -74,6 +74,10 @@ describe('mesa_reuniones template & Revit 2027 compiler integration', () => {
         expect(py).toContain('# -*- coding: utf-8 -*-');
         expect(py).toContain('loop_circle_axis');
         expect(py).toContain('NewSymbolicCurve');
+        expect(py).toContain('NewBlend');
+
+        const legs = model.primitives.filter((p) => p.kind === 'blend');
+        expect(legs).toHaveLength(6); // 3 pedestals x (south + north A-frame legs)
       }
     }
   });

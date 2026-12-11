@@ -452,7 +452,7 @@ function drawVectorIsometricFallback(
   boxH: number,
   caption: string
 ): void {
-  const active = filterActivePrimitives(model);
+  const active = filterActivePrimitives(model).filter((p) => !p.isVoid);
   const matMap = Object.fromEntries(model.materials.map((m) => [m.id, m]));
   const cos30 = Math.cos(Math.PI / 6);
   const sin30 = 0.5;
@@ -557,7 +557,7 @@ function drawVectorOrthographicFallback(
   title: string,
   unitMode: UnitMode
 ): void {
-  const active = filterActivePrimitives(model);
+  const active = filterActivePrimitives(model).filter((p) => !p.isVoid);
   const matMap = Object.fromEntries(model.materials.map((m) => [m.id, m]));
   const [minX, maxX, minY, maxY, minZ, maxZ] = model.activeBounds;
 
@@ -1182,7 +1182,7 @@ export async function generatePdfDossier(input: PdfDossierInput): Promise<PdfDos
   const spanY = Math.max(0, maxY - minY);
   const spanZ = Math.max(0, maxZ - minZ);
   const dimsText = `${formatSpan(spanX, unitMode)} × ${formatSpan(spanY, unitMode)} × ${formatSpan(spanZ, unitMode)}`;
-  const activePrims = filterActivePrimitives(model);
+  const activePrims = filterActivePrimitives(model).filter((p) => !p.isVoid);
   const originLabel =
     model.originMode === 'back-center'
       ? t.originBackCenter

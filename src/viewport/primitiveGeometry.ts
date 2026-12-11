@@ -1,5 +1,15 @@
 import * as THREE from 'three';
-import { computePrimitiveBounds, Loop2D, MaterialSpec, SolidPrimitive } from '../core';
+import {
+  buildRotationMatrixZYX,
+  computePrimitiveBounds,
+  hasNonZeroRotation,
+  Loop2D,
+  MaterialSpec,
+  MeshData,
+  resolvePrimitivePivot,
+  SolidPrimitive,
+  tessellatePrimitiveMesh,
+} from '../core';
 
 function appendStadiumPath(
   target: THREE.Path,
@@ -79,7 +89,28 @@ export interface BuiltPrimitiveGeometry {
   rotation: [number, number, number];
 }
 
-export function buildPrimitiveGeometry(primitive: SolidPrimitive): BuiltPrimitiveGeometry {
+function meshDataToBufferGeometry(data: MeshData, fallbackPrim: SolidPrimitive): THREE.BufferGeometry {
+  if (data.positions.length === 0 || data.indices.length === 0) {
+    const [x1, x2, y1, y2, z1, z2] = computePrimitiveBounds(fallbackPrim);
+    const dx = Math.max(0.003, x2 - x1);
+    const dy = Math.max(0.003, y2 - y1);
+    const dz = Math.max(0.003, z2 - z1);
+    const box = new THREE.BoxGeometry(dx, dy, dz);
+    box.translate((x1 + x2) * 0.5, (y1 + y2) * 0.5, (z1 + z2) * 0.5);
+    return box;
+  }
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(data.positions, 3));
+  geom.setAttribute('uv', new THREE.Float32BufferAttribute(data.uvs, 2));
+  geom.setIndex(data.indices);
+  geom.computeVertexNormals();
+  geom.computeBoundingBox();
+  geom.computeBoundingSphere();
+  return geom;
+}
+
+function buildUnrotatedPrimitiveGeometry(primitive: SolidPrimitive): BuiltPrimitiveGeometry {
   if (primitive.kind === 'box') {
     const depth = primitive.zFin - primitive.zIni;
     const dx = primitive.x2 - primitive.x1;
@@ -224,16 +255,64 @@ export function buildPrimitiveGeometry(primitive: SolidPrimitive): BuiltPrimitiv
     };
   }
 
-  // Fallback AABB geometry for revolve/sweep/blend (full Lathe/Tube/Blend/CSG in Part 8B)
-  const [x1, x2, y1, y2, z1, z2] = computePrimitiveBounds(primitive);
-  const dx = Math.max(0.003, x2 - x1);
-  const dy = Math.max(0.003, y2 - y1);
-  const dz = Math.max(0.003, z2 - z1);
+  const meshData = tessellatePrimitiveMesh(primitive, { detail: 'high' });
   return {
-    geometry: new THREE.BoxGeometry(dx, dy, dz),
-    position: [(x1 + x2) * 0.5, (y1 + y2) * 0.5, (z1 + z2) * 0.5],
+    geometry: meshDataToBufferGeometry(meshData, primitive),
+    position: [0, 0, 0],
     rotation: [0, 0, 0],
   };
+}
+
+function applyZyxPivotTransform(
+  built: BuiltPrimitiveGeometry,
+  primitive: SolidPrimitive
+): BuiltPrimitiveGeometry {
+  if (!hasNonZeroRotation(primitive.rotation)) {
+    return built;
+  }
+
+  const [px, py, pz] = resolvePrimitivePivot(primitive);
+  const m = buildRotationMatrixZYX(primitive.rotation);
+
+  const localPos = new THREE.Matrix4().makeTranslation(
+    built.position[0],
+    built.position[1],
+    built.position[2]
+  );
+  const localRot = new THREE.Matrix4().makeRotationFromEuler(
+    new THREE.Euler(built.rotation[0], built.rotation[1], built.rotation[2], 'XYZ')
+  );
+  const mLocal = localPos.multiply(localRot);
+
+  const rZyx = new THREE.Matrix4().set(
+    m[0][0], m[0][1], m[0][2], 0,
+    m[1][0], m[1][1], m[1][2], 0,
+    m[2][0], m[2][1], m[2][2], 0,
+    0, 0, 0, 1
+  );
+
+  const tPos = new THREE.Matrix4().makeTranslation(px, py, pz);
+  const tNeg = new THREE.Matrix4().makeTranslation(-px, -py, -pz);
+  const mPivot = tPos.multiply(rZyx).multiply(tNeg);
+
+  built.geometry.applyMatrix4(mPivot.multiply(mLocal));
+  built.geometry.computeBoundingBox();
+  built.geometry.computeBoundingSphere();
+
+  return {
+    geometry: built.geometry,
+    position: [0, 0, 0],
+    rotation: [0, 0, 0],
+  };
+}
+
+export function buildPrimitiveGeometry(primitive: SolidPrimitive): BuiltPrimitiveGeometry {
+  // revolve/sweep/blend already bake rotation + pivot in tessellatePrimitiveMesh
+  if (primitive.kind === 'revolve' || primitive.kind === 'sweep' || primitive.kind === 'blend') {
+    return buildUnrotatedPrimitiveGeometry(primitive);
+  }
+  const built = buildUnrotatedPrimitiveGeometry(primitive);
+  return applyZyxPivotTransform(built, primitive);
 }
 
 export function buildMaterialParams(material: MaterialSpec): {

@@ -19,6 +19,7 @@ export async function exportModelUsdz(model: ModelIR): Promise<Uint8Array> {
 
   try {
     for (const prim of filterActivePrimitives(model)) {
+      if (prim.isVoid) continue;
       const built = buildPrimitiveGeometry(prim);
       if (!built.geometry.attributes.normal) {
         built.geometry.computeVertexNormals();

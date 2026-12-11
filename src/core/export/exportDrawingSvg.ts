@@ -1,5 +1,13 @@
 import { computePrimitiveBounds } from '../geometry/sanitizer';
-import { Language, ModelIR, SolidPrimitive, SymbolicLine2D, UnitMode } from '../types';
+import {
+  computeConvexHull2D,
+  estimateSweepStrokeRadius,
+  samplePrimitiveSilhouetteVertices3D,
+  sampleSweepCenterline3D,
+  transformPointsForPrimitive,
+} from '../geometry/tessellation';
+import { hasNonZeroRotation } from '../geometry/transforms';
+import { Language, ModelIR, RevolvePrimitive, SolidPrimitive, SweepPrimitive, SymbolicLine2D, Vec2, Vec3, UnitMode } from '../types';
 import {
   buildMaterialMap,
   filterActivePrimitives,
@@ -98,14 +106,108 @@ function pointsToSvgPath(pts: Array<[number, number]>, mapX: (x: number) => numb
   return `${head} ${segs.join(' ')} Z`;
 }
 
+function projectVec3ToView(v: Vec3, view: DrawingViewKind): Vec2 {
+  if (view === 'plan') return [v[0], v[1]];
+  if (view === 'front') return [v[0], v[2]];
+  return [v[1], v[2]];
+}
+
+function renderOpenSvgPolyline(
+  pts: ReadonlyArray<Vec2>,
+  mapH: (h: number) => number,
+  mapV: (v: number) => number
+): string {
+  if (pts.length === 0) return '';
+  const head = `M ${mapH(pts[0][0]).toFixed(2)} ${mapV(pts[0][1]).toFixed(2)}`;
+  const segs = pts.slice(1).map(([h, v]) => `L ${mapH(h).toFixed(2)} ${mapV(v).toFixed(2)}`);
+  return `${head} ${segs.join(' ')}`;
+}
+
+function renderSweepViewSvg(
+  prim: SweepPrimitive,
+  view: DrawingViewKind,
+  fill: string,
+  mapH: (h: number) => number,
+  mapV: (v: number) => number,
+  scale: number
+): string {
+  const samples = sampleSweepCenterline3D(prim, 18);
+  if (samples.length < 2) return '';
+  const pts3D = transformPointsForPrimitive(
+    samples.map((s) => s.pos),
+    prim
+  );
+  const pts2D = pts3D.map((p) => projectVec3ToView(p, view));
+  const d = renderOpenSvgPolyline(pts2D, mapH, mapV);
+  const r = estimateSweepStrokeRadius(prim);
+  const innerW = Math.max(1.5, Math.min(24, r * 2 * scale));
+  const outerW = innerW + 2;
+  return `<g><path d="${d}" fill="none" stroke="#111827" stroke-width="${outerW.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" /><path d="${d}" fill="none" stroke="${fill}" stroke-opacity="0.88" stroke-width="${innerW.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" /></g>`;
+}
+
+function renderHullViewSvg(
+  prim: SolidPrimitive,
+  view: DrawingViewKind,
+  fill: string,
+  mapH: (h: number) => number,
+  mapV: (v: number) => number
+): string {
+  const verts3D = samplePrimitiveSilhouetteVertices3D(prim, 20);
+  const projected = verts3D.map((v) => projectVec3ToView(v, view));
+  const hull = computeConvexHull2D(projected);
+  if (hull.length >= 3) {
+    return `<path d="${pointsToSvgPath(hull, mapH, mapV)}" fill="${fill}" fill-opacity="0.72" stroke="#111827" stroke-width="1" />`;
+  }
+  const [x1, x2, y1, y2, z1, z2] = computePrimitiveBounds(prim);
+  const a1 = view === 'side' ? y1 : x1;
+  const a2 = view === 'side' ? y2 : x2;
+  const b1 = view === 'plan' ? y1 : z1;
+  const b2 = view === 'plan' ? y2 : z2;
+  const rx = mapH(a1);
+  const ry = mapV(b2);
+  const rw = Math.max(0.5, mapH(a2) - rx);
+  const rh = Math.max(0.5, mapV(b1) - ry);
+  return `<rect x="${rx.toFixed(2)}" y="${ry.toFixed(2)}" width="${rw.toFixed(2)}" height="${rh.toFixed(2)}" fill="${fill}" fill-opacity="0.72" stroke="#111827" stroke-width="1" />`;
+}
+
+function renderRevolveElevationSvg(
+  prim: RevolvePrimitive,
+  view: 'front' | 'side',
+  fill: string,
+  mapH: (h: number) => number,
+  mapV: (v: number) => number
+): string {
+  const dir = prim.axisDirection ?? [0, 0, 1];
+  const isVertical = Math.abs(dir[0]) < 1e-4 && Math.abs(dir[1]) < 1e-4 && Math.abs(dir[2]) > 0.99;
+  const isFull = prim.angle >= 2 * Math.PI - 0.1;
+  if (!hasNonZeroRotation(prim.rotation) && isVertical && isFull && prim.profile.length >= 3) {
+    const ch = view === 'front' ? prim.axisOrigin[0] : prim.axisOrigin[1];
+    const oz = prim.axisOrigin[2];
+    const rightPts: Vec2[] = prim.profile.map(([r, h]) => [ch + r, oz + h]);
+    const leftPts: Vec2[] = [...prim.profile].reverse().map(([r, h]) => [ch - r, oz + h]);
+    const combined = [...rightPts, ...leftPts];
+    return `<path d="${pointsToSvgPath(combined, mapH, mapV)}" fill="${fill}" fill-opacity="0.72" stroke="#111827" stroke-width="1" />`;
+  }
+  return renderHullViewSvg(prim, view, fill, mapH, mapV);
+}
+
 function renderPlanPrimitive(
   prim: SolidPrimitive,
   fill: string,
   mapX: (x: number) => number,
-  mapY: (y: number) => number
+  mapY: (y: number) => number,
+  scale = 100
 ): string {
   const stroke = '#111827';
   const strokeWidth = '1';
+
+  if (prim.kind === 'sweep') {
+    return renderSweepViewSvg(prim, 'plan', fill, mapX, mapY, scale);
+  }
+
+  if (hasNonZeroRotation(prim.rotation)) {
+    return renderHullViewSvg(prim, 'plan', fill, mapX, mapY);
+  }
 
   if (prim.kind === 'box') {
     const x = mapX(prim.x1);
@@ -189,12 +291,63 @@ function renderPlanPrimitive(
     return `<path d="${pointsToSvgPath(arcPts, mapX, mapY)}" fill="${fill}" fill-opacity="0.72" stroke="${stroke}" stroke-width="${strokeWidth}" />`;
   }
 
-  const [bx1, bx2, by1, by2] = computePrimitiveBounds(prim);
-  const rx = mapX(bx1);
-  const ry = mapY(by2);
-  const rw = Math.max(0.5, mapX(bx2) - rx);
-  const rh = Math.max(0.5, mapY(by1) - ry);
-  return `<rect x="${rx.toFixed(2)}" y="${ry.toFixed(2)}" width="${rw.toFixed(2)}" height="${rh.toFixed(2)}" fill="${fill}" fill-opacity="0.72" stroke="${stroke}" stroke-width="${strokeWidth}" />`;
+  if (prim.kind === 'revolve') {
+    const dir = prim.axisDirection ?? [0, 0, 1];
+    const isVertical = Math.abs(dir[0]) < 1e-4 && Math.abs(dir[1]) < 1e-4 && Math.abs(dir[2]) > 0.99;
+    if (isVertical && prim.angle >= 2 * Math.PI - 0.1) {
+      let rMax = 0;
+      for (const [r] of prim.profile) {
+        if (r > rMax) rMax = r;
+      }
+      const cx = mapX(prim.axisOrigin[0]);
+      const cy = mapY(prim.axisOrigin[1]);
+      const rPx = Math.max(0.5, Math.abs(mapX(prim.axisOrigin[0] + rMax) - cx));
+      return `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${rPx.toFixed(2)}" fill="${fill}" fill-opacity="0.72" stroke="${stroke}" stroke-width="${strokeWidth}" />`;
+    }
+    return renderHullViewSvg(prim, 'plan', fill, mapX, mapY);
+  }
+
+  // blend: draw outer hull + top profile outline so taper & topOffset read cleanly in plan
+  const ox = prim.topOffset?.[0] ?? 0;
+  const oy = prim.topOffset?.[1] ?? 0;
+  const botPts = sampleLoopPoints(prim.bottomProfile);
+  const topPts = sampleLoopPoints(prim.topProfile).map(([x, y]) => [x + ox, y + oy] as Vec2);
+  const hull = computeConvexHull2D([...botPts, ...topPts]);
+  const hullPath = hull.length >= 3 ? pointsToSvgPath(hull, mapX, mapY) : '';
+  const topPath = pointsToSvgPath(topPts, mapX, mapY);
+  return `<g>${
+    hullPath
+      ? `<path d="${hullPath}" fill="${fill}" fill-opacity="0.55" stroke="${stroke}" stroke-width="${strokeWidth}" />`
+      : ''
+  }<path d="${topPath}" fill="${fill}" fill-opacity="0.72" stroke="${stroke}" stroke-width="${strokeWidth}" /></g>`;
+}
+
+function renderElevationPrimitive(
+  prim: SolidPrimitive,
+  view: 'front' | 'side',
+  fill: string,
+  mapH: (h: number) => number,
+  mapZ: (z: number) => number,
+  scale: number
+): string {
+  if (prim.kind === 'sweep') {
+    return renderSweepViewSvg(prim, view, fill, mapH, mapZ, scale);
+  }
+  if (prim.kind === 'revolve') {
+    return renderRevolveElevationSvg(prim, view, fill, mapH, mapZ);
+  }
+  if (prim.kind === 'blend' || hasNonZeroRotation(prim.rotation)) {
+    return renderHullViewSvg(prim, view, fill, mapH, mapZ);
+  }
+
+  const [x1, x2, y1, y2, z1, z2] = computePrimitiveBounds(prim);
+  const a1 = view === 'front' ? x1 : y1;
+  const a2 = view === 'front' ? x2 : y2;
+  const rx = mapH(a1);
+  const ry = mapZ(z2);
+  const rw = Math.max(0.5, mapH(a2) - mapH(a1));
+  const rh = Math.max(0.5, mapZ(z1) - mapZ(z2));
+  return `<rect x="${rx.toFixed(2)}" y="${ry.toFixed(2)}" width="${rw.toFixed(2)}" height="${rh.toFixed(2)}" fill="${fill}" fill-opacity="0.72" stroke="#111827" stroke-width="1" />`;
 }
 
 function expandBoundsForSymbolicLine(
@@ -342,7 +495,7 @@ export function exportDrawingSvg(model: ModelIR, options?: ExportDrawingSvgOptio
   for (const prim of active) {
     const rgb = matMap[prim.materialId]?.rgb ?? [200, 200, 200];
     const fill = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
-    planShapes.push(renderPlanPrimitive(prim, fill, mapPlanX, mapPlanY));
+    planShapes.push(renderPlanPrimitive(prim, fill, mapPlanX, mapPlanY, scale));
   }
 
   for (const sym of activeSymbolic) {
@@ -350,30 +503,16 @@ export function exportDrawingSvg(model: ModelIR, options?: ExportDrawingSvgOptio
   }
 
   for (const prim of sortedFront) {
-    const [x1, x2, , , z1, z2] = computePrimitiveBounds(prim);
     const rgb = matMap[prim.materialId]?.rgb ?? [200, 200, 200];
     const fill = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
-    const rx = mapElevX(x1);
-    const ry = mapElevZ(z2);
-    const rw = Math.max(0.5, mapElevX(x2) - mapElevX(x1));
-    const rh = Math.max(0.5, mapElevZ(z1) - mapElevZ(z2));
-    elevShapes.push(
-      `<rect x="${rx.toFixed(2)}" y="${ry.toFixed(2)}" width="${rw.toFixed(2)}" height="${rh.toFixed(2)}" fill="${fill}" fill-opacity="0.72" stroke="#111827" stroke-width="1" />`
-    );
+    elevShapes.push(renderElevationPrimitive(prim, 'front', fill, mapElevX, mapElevZ, scale));
   }
 
   if (includeSideElevation) {
     for (const prim of sortedSide) {
-      const [, , y1, y2, z1, z2] = computePrimitiveBounds(prim);
       const rgb = matMap[prim.materialId]?.rgb ?? [200, 200, 200];
       const fill = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
-      const rx = mapSideY(y1);
-      const ry = mapSideZ(z2);
-      const rw = Math.max(0.5, mapSideY(y2) - mapSideY(y1));
-      const rh = Math.max(0.5, mapSideZ(z1) - mapSideZ(z2));
-      sideShapes.push(
-        `<rect x="${rx.toFixed(2)}" y="${ry.toFixed(2)}" width="${rw.toFixed(2)}" height="${rh.toFixed(2)}" fill="${fill}" fill-opacity="0.72" stroke="#111827" stroke-width="1" />`
-      );
+      sideShapes.push(renderElevationPrimitive(prim, 'side', fill, mapSideY, mapSideZ, scale));
     }
   }
 
@@ -561,7 +700,7 @@ export function exportSingleViewSvg(
 
     const planList = active.map((prim) => {
       const rgb = matMap[prim.materialId]?.rgb ?? [200, 200, 200];
-      return renderPlanPrimitive(prim, `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`, mapX, mapY);
+      return renderPlanPrimitive(prim, `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`, mapX, mapY, scale);
     });
     const symList = activeSymbolic.map((sym) => renderSymbolicPlanLine(sym, mapX, mapY, scale));
     shapes = `<g id="plan-view">\n    ${planList.join('\n    ')}\n  </g>${
@@ -605,13 +744,8 @@ export function exportSingleViewSvg(
       (a, b) => computePrimitiveBounds(b)[3] - computePrimitiveBounds(a)[3]
     );
     const rects = sorted.map((prim) => {
-      const [x1, x2, , , z1, z2] = computePrimitiveBounds(prim);
       const rgb = matMap[prim.materialId]?.rgb ?? [200, 200, 200];
-      const rx = mapX(x1);
-      const ry = mapZ(z2);
-      const rw = Math.max(0.5, mapX(x2) - mapX(x1));
-      const rh = Math.max(0.5, mapZ(z1) - mapZ(z2));
-      return `<rect x="${rx.toFixed(2)}" y="${ry.toFixed(2)}" width="${rw.toFixed(2)}" height="${rh.toFixed(2)}" fill="rgb(${rgb[0]},${rgb[1]},${rgb[2]})" fill-opacity="0.72" stroke="#111827" stroke-width="1" />`;
+      return renderElevationPrimitive(prim, 'front', `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`, mapX, mapZ, scale);
     });
     shapes = `<g id="front-elevation">\n    ${rects.join('\n    ')}\n  </g>`;
     const oeX = mapX(0);
@@ -651,13 +785,8 @@ export function exportSingleViewSvg(
       (a, b) => computePrimitiveBounds(b)[1] - computePrimitiveBounds(a)[1]
     );
     const rects = sorted.map((prim) => {
-      const [, , y1, y2, z1, z2] = computePrimitiveBounds(prim);
       const rgb = matMap[prim.materialId]?.rgb ?? [200, 200, 200];
-      const rx = mapY(y1);
-      const ry = mapZ(z2);
-      const rw = Math.max(0.5, mapY(y2) - mapY(y1));
-      const rh = Math.max(0.5, mapZ(z1) - mapZ(z2));
-      return `<rect x="${rx.toFixed(2)}" y="${ry.toFixed(2)}" width="${rw.toFixed(2)}" height="${rh.toFixed(2)}" fill="rgb(${rgb[0]},${rgb[1]},${rgb[2]})" fill-opacity="0.72" stroke="#111827" stroke-width="1" />`;
+      return renderElevationPrimitive(prim, 'side', `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`, mapY, mapZ, scale);
     });
     shapes = `<g id="side-elevation">\n    ${rects.join('\n    ')}\n  </g>`;
 

@@ -1,4 +1,5 @@
-import { computePrimitiveBounds, signedArea2D } from '../geometry/sanitizer';
+import { computeUnrotatedPrimitiveBounds, signedArea2D } from '../geometry/sanitizer';
+import { computeArc3D, dist3 } from '../geometry/transforms';
 import { Loop2D, ModelIR, PartRole, SolidPrimitive } from '../types';
 import { buildMaterialMap, filterActivePrimitives } from './shared';
 
@@ -93,23 +94,29 @@ function computePrimitiveMetrics(
     const areaM2 = Math.max(aBot, aTop);
     return { areaM2, volumeM3 };
   } else if (prim.kind === 'revolve') {
-    // Pappus's centroid theorem for revolution volume: V = angle * area * centroid_r
-    const profArea = Math.abs(signedArea2D(prim.profile));
-    const avgR =
-      prim.profile.reduce((acc, pt) => acc + pt[0], 0) / Math.max(1, prim.profile.length);
-    const volumeM3 = Math.max(0, prim.angle * avgR * profArea);
+    // Exact Pappus's centroid theorem via Green's theorem radial moment
+    const pts = prim.profile;
+    let momentR = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const [r0, h0] = pts[i];
+      const [r1, h1] = pts[(i + 1) % pts.length];
+      momentR += (r0 + r1) * (r0 * h1 - r1 * h0);
+    }
+    const volumeM3 = Math.max(0, (prim.angle * Math.abs(momentR)) / 6);
     return { areaM2: (lengthMm / 1000) * (widthMm / 1000), volumeM3 };
   } else {
-    // sweep: cross-section area * approximate trajectory extent
+    // sweep: cross-section area * exact 3D trajectory arc length
     const secArea = computeLoopArea2D(prim.profile);
-    let approxLen = 0;
+    let exactLen = 0;
     for (const seg of prim.path) {
-      const dxS = seg.end[0] - seg.start[0];
-      const dyS = seg.end[1] - seg.start[1];
-      const dzS = seg.end[2] - seg.start[2];
-      approxLen += Math.hypot(dxS, dyS, dzS);
+      if (seg.kind === 'arc') {
+        const arc = computeArc3D(seg.start, seg.mid, seg.end);
+        exactLen += arc ? arc.arcLength : dist3(seg.start, seg.end);
+      } else {
+        exactLen += dist3(seg.start, seg.end);
+      }
     }
-    return { areaM2: (lengthMm / 1000) * (widthMm / 1000), volumeM3: secArea * approxLen };
+    return { areaM2: (lengthMm / 1000) * (widthMm / 1000), volumeM3: secArea * exactLen };
   }
   const volumeM3 = profileArea * dz;
   const areaM2 = dz <= Math.max(dx, dy) ? profileArea : (lengthMm / 1000) * (widthMm / 1000);
@@ -152,7 +159,7 @@ export function computeBomSummary(model: ModelIR): BomSummary {
 
   for (const prim of active) {
     if (prim.isVoid) continue;
-    const [x1, x2, y1, y2, z1, z2] = computePrimitiveBounds(prim);
+    const [x1, x2, y1, y2, z1, z2] = computeUnrotatedPrimitiveBounds(prim);
     const dx = Math.max(0, x2 - x1);
     const dy = Math.max(0, y2 - y1);
     const dz = Math.max(0, z2 - z1);

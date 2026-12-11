@@ -1,5 +1,7 @@
-import { computePrimitiveBounds } from '../geometry/sanitizer';
-import { ModelIR, SolidPrimitive, SymbolicLine2D } from '../types';
+import { resolvePrimitivePivot } from '../geometry/sanitizer';
+import { extractPrimitiveFaces3D } from '../geometry/tessellation';
+import { hasNonZeroRotation, rotatePoint3D } from '../geometry/transforms';
+import { ModelIR, SolidPrimitive, SymbolicLine2D, Vec3 } from '../types';
 import {
   buildMaterialMap,
   filterActivePrimitives,
@@ -119,18 +121,21 @@ function dxfClosedPolyline3DPoints(layer: string, pts: Array<[number, number, nu
   return out;
 }
 
-function dxfClosedPolyline3D(layer: string, pts: Array<[number, number]>, z: number): string[] {
-  return dxfClosedPolyline3DPoints(
-    layer,
-    pts.map(([x, y]) => [x, y, z])
-  );
+function makePointRotator(prim: SolidPrimitive): (pt: Vec3) => Vec3 {
+  if (!hasNonZeroRotation(prim.rotation)) {
+    return (pt) => pt;
+  }
+  const rot = prim.rotation;
+  const pivot = resolvePrimitivePivot(prim);
+  return (pt) => rotatePoint3D(pt, rot, pivot);
 }
 
 function emitExtrudedLoopFaces(
   layer: string,
   pts: Array<[number, number]>,
   zIni: number,
-  zFin: number
+  zFin: number,
+  rotPt: (pt: Vec3) => Vec3
 ): string[] {
   const out: string[] = [];
   for (let i = 0; i < pts.length; i++) {
@@ -139,28 +144,39 @@ function emitExtrudedLoopFaces(
     out.push(
       ...dxf3DFace(
         layer,
-        [a[0], a[1], zIni],
-        [b[0], b[1], zIni],
-        [b[0], b[1], zFin],
-        [a[0], a[1], zFin]
+        rotPt([a[0], a[1], zIni]),
+        rotPt([b[0], b[1], zIni]),
+        rotPt([b[0], b[1], zFin]),
+        rotPt([a[0], a[1], zFin])
       )
     );
   }
-  out.push(...dxfClosedPolyline3D(layer, pts, zIni));
-  out.push(...dxfClosedPolyline3D(layer, pts, zFin));
+  out.push(...dxfClosedPolyline3DPoints(layer, pts.map(([x, y]) => rotPt([x, y, zIni]))));
+  out.push(...dxfClosedPolyline3DPoints(layer, pts.map(([x, y]) => rotPt([x, y, zFin]))));
   return out;
 }
 
 function emitPrimitiveEntities(prim: SolidPrimitive, layer: string): string[] {
+  if (prim.kind === 'revolve' || prim.kind === 'sweep' || prim.kind === 'blend') {
+    const faces = extractPrimitiveFaces3D(prim, 'medium');
+    const out: string[] = [];
+    for (const f of faces) {
+      out.push(...dxf3DFace(layer, f.verts[0], f.verts[1], f.verts[2], f.verts[2]));
+    }
+    return out;
+  }
+
+  const rotPt = makePointRotator(prim);
+
   if (prim.kind === 'box') {
     const { x1, y1, x2, y2, zIni, zFin } = prim;
     return [
-      ...dxf3DFace(layer, [x1, y1, zIni], [x2, y1, zIni], [x2, y2, zIni], [x1, y2, zIni]),
-      ...dxf3DFace(layer, [x1, y1, zFin], [x2, y1, zFin], [x2, y2, zFin], [x1, y2, zFin]),
-      ...dxf3DFace(layer, [x1, y1, zIni], [x2, y1, zIni], [x2, y1, zFin], [x1, y1, zFin]),
-      ...dxf3DFace(layer, [x2, y1, zIni], [x2, y2, zIni], [x2, y2, zFin], [x2, y1, zFin]),
-      ...dxf3DFace(layer, [x2, y2, zIni], [x1, y2, zIni], [x1, y2, zFin], [x2, y2, zFin]),
-      ...dxf3DFace(layer, [x1, y2, zIni], [x1, y1, zIni], [x1, y1, zFin], [x1, y2, zFin]),
+      ...dxf3DFace(layer, rotPt([x1, y1, zIni]), rotPt([x2, y1, zIni]), rotPt([x2, y2, zIni]), rotPt([x1, y2, zIni])),
+      ...dxf3DFace(layer, rotPt([x1, y1, zFin]), rotPt([x2, y1, zFin]), rotPt([x2, y2, zFin]), rotPt([x1, y2, zFin])),
+      ...dxf3DFace(layer, rotPt([x1, y1, zIni]), rotPt([x2, y1, zIni]), rotPt([x2, y1, zFin]), rotPt([x1, y1, zFin])),
+      ...dxf3DFace(layer, rotPt([x2, y1, zIni]), rotPt([x2, y2, zIni]), rotPt([x2, y2, zFin]), rotPt([x2, y1, zFin])),
+      ...dxf3DFace(layer, rotPt([x2, y2, zIni]), rotPt([x1, y2, zIni]), rotPt([x1, y2, zFin]), rotPt([x2, y2, zFin])),
+      ...dxf3DFace(layer, rotPt([x1, y2, zIni]), rotPt([x1, y1, zIni]), rotPt([x1, y1, zFin]), rotPt([x1, y2, zFin])),
     ];
   }
 
@@ -177,11 +193,17 @@ function emitPrimitiveEntities(prim: SolidPrimitive, layer: string): string[] {
         const a = ring[i];
         const b = ring[(i + 1) % ring.length];
         out.push(
-          ...dxf3DFace(layer, [xIni, a[0], a[1]], [xIni, b[0], b[1]], [xFin, b[0], b[1]], [xFin, a[0], a[1]])
+          ...dxf3DFace(
+            layer,
+            rotPt([xIni, a[0], a[1]]),
+            rotPt([xIni, b[0], b[1]]),
+            rotPt([xFin, b[0], b[1]]),
+            rotPt([xFin, a[0], a[1]])
+          )
         );
       }
-      out.push(...dxfClosedPolyline3DPoints(layer, ring.map(([y, z]) => [xIni, y, z])));
-      out.push(...dxfClosedPolyline3DPoints(layer, ring.map(([y, z]) => [xFin, y, z])));
+      out.push(...dxfClosedPolyline3DPoints(layer, ring.map(([y, z]) => rotPt([xIni, y, z]))));
+      out.push(...dxfClosedPolyline3DPoints(layer, ring.map(([y, z]) => rotPt([xFin, y, z]))));
       return out;
     }
     if (axis === 'Y') {
@@ -194,22 +216,28 @@ function emitPrimitiveEntities(prim: SolidPrimitive, layer: string): string[] {
         const a = ring[i];
         const b = ring[(i + 1) % ring.length];
         out.push(
-          ...dxf3DFace(layer, [a[0], yIni, a[1]], [b[0], yIni, b[1]], [b[0], yFin, b[1]], [a[0], yFin, a[1]])
+          ...dxf3DFace(
+            layer,
+            rotPt([a[0], yIni, a[1]]),
+            rotPt([b[0], yIni, b[1]]),
+            rotPt([b[0], yFin, b[1]]),
+            rotPt([a[0], yFin, a[1]])
+          )
         );
       }
-      out.push(...dxfClosedPolyline3DPoints(layer, ring.map(([x, z]) => [x, yIni, z])));
-      out.push(...dxfClosedPolyline3DPoints(layer, ring.map(([x, z]) => [x, yFin, z])));
+      out.push(...dxfClosedPolyline3DPoints(layer, ring.map(([x, z]) => rotPt([x, yIni, z]))));
+      out.push(...dxfClosedPolyline3DPoints(layer, ring.map(([x, z]) => rotPt([x, yFin, z]))));
       return out;
     }
     const pts = sampleCirclePoints(prim.cx, prim.cy, prim.radius, segments);
-    return emitExtrudedLoopFaces(layer, pts, prim.zIni, prim.zFin);
+    return emitExtrudedLoopFaces(layer, pts, prim.zIni, prim.zFin, rotPt);
   }
 
   if (prim.kind === 'polygon') {
-    const out = emitExtrudedLoopFaces(layer, prim.outer, prim.zIni, prim.zFin);
+    const out = emitExtrudedLoopFaces(layer, prim.outer, prim.zIni, prim.zFin, rotPt);
     if (prim.holes) {
       for (const h of prim.holes) {
-        out.push(...emitExtrudedLoopFaces(layer, sampleLoopPoints(h), prim.zIni, prim.zFin));
+        out.push(...emitExtrudedLoopFaces(layer, sampleLoopPoints(h), prim.zIni, prim.zFin, rotPt));
       }
     }
     return out;
@@ -224,7 +252,7 @@ function emitPrimitiveEntities(prim: SolidPrimitive, layer: string): string[] {
       prim.orientation,
       12
     );
-    const out = emitExtrudedLoopFaces(layer, pts, prim.zIni, prim.zFin);
+    const out = emitExtrudedLoopFaces(layer, pts, prim.zIni, prim.zFin, rotPt);
     if (prim.innerHole) {
       const holePts = sampleStadiumPoints(
         prim.cx,
@@ -234,34 +262,21 @@ function emitPrimitiveEntities(prim: SolidPrimitive, layer: string): string[] {
         prim.orientation,
         12
       );
-      out.push(...emitExtrudedLoopFaces(layer, holePts, prim.zIni, prim.zFin));
+      out.push(...emitExtrudedLoopFaces(layer, holePts, prim.zIni, prim.zFin, rotPt));
     }
     return out;
   }
 
-  if (prim.kind === 'arc_band') {
-    const arcPts = sampleArcBandPoints(
-      prim.cx,
-      prim.cy,
-      prim.rInt,
-      prim.rExt,
-      prim.angIni,
-      prim.angFin,
-      24
-    );
-    return emitExtrudedLoopFaces(layer, arcPts, prim.zIni, prim.zFin);
-  }
-
-  // Fallback bounding box representation for 3D primitives (revolve/sweep/blend; full mesh in Part 8B)
-  const [x1, x2, y1, y2, z1, z2] = computePrimitiveBounds(prim);
-  return [
-    ...dxf3DFace(layer, [x1, y1, z1], [x2, y1, z1], [x2, y2, z1], [x1, y2, z1]),
-    ...dxf3DFace(layer, [x1, y1, z2], [x2, y1, z2], [x2, y2, z2], [x1, y2, z2]),
-    ...dxf3DFace(layer, [x1, y1, z1], [x2, y1, z1], [x2, y1, z2], [x1, y1, z2]),
-    ...dxf3DFace(layer, [x2, y1, z1], [x2, y2, z1], [x2, y2, z2], [x2, y1, z2]),
-    ...dxf3DFace(layer, [x2, y2, z1], [x1, y2, z1], [x1, y2, z2], [x2, y2, z2]),
-    ...dxf3DFace(layer, [x1, y2, z1], [x1, y1, z1], [x1, y1, z2], [x1, y2, z2]),
-  ];
+  const arcPts = sampleArcBandPoints(
+    prim.cx,
+    prim.cy,
+    prim.rInt,
+    prim.rExt,
+    prim.angIni,
+    prim.angFin,
+    24
+  );
+  return emitExtrudedLoopFaces(layer, arcPts, prim.zIni, prim.zFin, rotPt);
 }
 
 /**

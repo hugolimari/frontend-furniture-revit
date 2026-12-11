@@ -5,7 +5,9 @@ import {
   sampleCirclePoints,
   sampleStadiumPoints,
 } from '../export/shared';
-import { computePrimitiveBounds } from '../geometry/sanitizer';
+import { resolvePrimitivePivot } from '../geometry/sanitizer';
+import { extractPrimitiveFaces3D } from '../geometry/tessellation';
+import { hasNonZeroRotation, rotatePoint3D, rotateVector3D } from '../geometry/transforms';
 import {
   MaterialSpec,
   ModelIR,
@@ -158,34 +160,65 @@ function pushVisibleFace(
   });
 }
 
+function rotateDirToCanonicalFront(
+  vx: number,
+  vy: number,
+  vz: number,
+  frontSideLabel: '+Y' | '-Y' | '+X' | '-X'
+): Vec3 {
+  if (frontSideLabel === '+Y') {
+    return [-vx, -vy, vz];
+  }
+  if (frontSideLabel === '+X') {
+    return [vy, -vx, vz];
+  }
+  if (frontSideLabel === '-X') {
+    return [-vy, vx, vz];
+  }
+  return [vx, vy, vz];
+}
+
 function addExtrudedContourFaces(
   faces: Face3D[],
   contour2D: Array<[number, number]>,
   zIni: number,
   zFin: number,
   rgb: [number, number, number],
-  toCanonical: (x: number, y: number, z: number) => Vec3
+  toCanonical: (x: number, y: number, z: number) => Vec3,
+  toCanonicalDir: (vx: number, vy: number, vz: number) => Vec3,
+  prim: SolidPrimitive
 ): void {
   const ccw = ensureCCW(contour2D);
   if (ccw.length < 3) return;
 
-  const topVerts: Vec3[] = ccw.map(([x, y]) => toCanonical(x, y, zFin));
-  const botVerts: Vec3[] = ccw.map(([x, y]) => toCanonical(x, y, zIni));
+  const hasRot = hasNonZeroRotation(prim.rotation);
+  const pivot = hasRot ? resolvePrimitivePivot(prim) : undefined;
+  const xformPt = (x: number, y: number, z: number): Vec3 => {
+    const p = hasRot && pivot ? rotatePoint3D([x, y, z], prim.rotation!, pivot) : ([x, y, z] as Vec3);
+    return toCanonical(p[0], p[1], p[2]);
+  };
+  const xformDir = (vx: number, vy: number, vz: number): Vec3 => {
+    const d = hasRot ? rotateVector3D([vx, vy, vz], prim.rotation!) : ([vx, vy, vz] as Vec3);
+    return toCanonicalDir(d[0], d[1], d[2]);
+  };
 
-  // Top face (+Z normal)
-  pushVisibleFace(faces, topVerts, [0, 0, 1], rgb, true);
+  const topVerts: Vec3[] = ccw.map(([x, y]) => xformPt(x, y, zFin));
+  const botVerts: Vec3[] = ccw.map(([x, y]) => xformPt(x, y, zIni));
 
-  // Side quads (outward normal from CCW edge = (dy, -dx, 0))
+  // Top face (+Z in local primitive space)
+  pushVisibleFace(faces, topVerts, normalize3(xformDir(0, 0, 1)), rgb, true);
+  if (hasRot) {
+    // Bottom face may become visible when primitive is tilted
+    pushVisibleFace(faces, [...botVerts].reverse(), normalize3(xformDir(0, 0, -1)), rgb, false);
+  }
+
+  // Side quads (outward normal from CCW edge in local XY = (dy, -dx, 0))
   for (let i = 0; i < ccw.length; i++) {
     const next = (i + 1) % ccw.length;
-    const b0 = botVerts[i];
-    const b1 = botVerts[next];
-    const t1 = topVerts[next];
-    const t0 = topVerts[i];
-    const ex = b1[0] - b0[0];
-    const ey = b1[1] - b0[1];
-    const normal = normalize3([ey, -ex, 0]);
-    pushVisibleFace(faces, [b0, b1, t1, t0], normal, rgb, false);
+    const ex = ccw[next][0] - ccw[i][0];
+    const ey = ccw[next][1] - ccw[i][1];
+    const normal = normalize3(xformDir(ey, -ex, 0));
+    pushVisibleFace(faces, [botVerts[i], botVerts[next], topVerts[next], topVerts[i]], normal, rgb, false);
   }
 }
 
@@ -193,6 +226,7 @@ function collectPrimitiveFaces(
   prim: SolidPrimitive,
   rgb: [number, number, number],
   toCanonical: (x: number, y: number, z: number) => Vec3,
+  toCanonicalDir: (vx: number, vy: number, vz: number) => Vec3,
   faces: Face3D[]
 ): void {
   if (prim.isVoid) return;
@@ -203,7 +237,7 @@ function collectPrimitiveFaces(
       [prim.x2, prim.y2],
       [prim.x1, prim.y2],
     ];
-    addExtrudedContourFaces(faces, contour, prim.zIni, prim.zFin, rgb, toCanonical);
+    addExtrudedContourFaces(faces, contour, prim.zIni, prim.zFin, rgb, toCanonical, toCanonicalDir, prim);
     return;
   }
 
@@ -220,7 +254,7 @@ function collectPrimitiveFaces(
         [x2, prim.cy + r],
         [x1, prim.cy + r],
       ];
-      addExtrudedContourFaces(faces, contour, cz - r, cz + r, rgb, toCanonical);
+      addExtrudedContourFaces(faces, contour, cz - r, cz + r, rgb, toCanonical, toCanonicalDir, prim);
       return;
     }
     if (axis === 'Y') {
@@ -234,16 +268,16 @@ function collectPrimitiveFaces(
         [prim.cx + r, y2],
         [prim.cx - r, y2],
       ];
-      addExtrudedContourFaces(faces, contour, cz - r, cz + r, rgb, toCanonical);
+      addExtrudedContourFaces(faces, contour, cz - r, cz + r, rgb, toCanonical, toCanonicalDir, prim);
       return;
     }
     const ring = sampleCirclePoints(prim.cx, prim.cy, prim.radius, 12);
-    addExtrudedContourFaces(faces, ring, prim.zIni, prim.zFin, rgb, toCanonical);
+    addExtrudedContourFaces(faces, ring, prim.zIni, prim.zFin, rgb, toCanonical, toCanonicalDir, prim);
     return;
   }
 
   if (prim.kind === 'polygon') {
-    addExtrudedContourFaces(faces, prim.outer, prim.zIni, prim.zFin, rgb, toCanonical);
+    addExtrudedContourFaces(faces, prim.outer, prim.zIni, prim.zFin, rgb, toCanonical, toCanonicalDir, prim);
     return;
   }
 
@@ -256,7 +290,7 @@ function collectPrimitiveFaces(
       prim.orientation,
       8
     );
-    addExtrudedContourFaces(faces, ring, prim.zIni, prim.zFin, rgb, toCanonical);
+    addExtrudedContourFaces(faces, ring, prim.zIni, prim.zFin, rgb, toCanonical, toCanonicalDir, prim);
     return;
   }
 
@@ -270,24 +304,16 @@ function collectPrimitiveFaces(
       prim.angFin,
       14
     );
-    addExtrudedContourFaces(faces, arcPts, prim.zIni, prim.zFin, rgb, toCanonical);
+    addExtrudedContourFaces(faces, arcPts, prim.zIni, prim.zFin, rgb, toCanonical, toCanonicalDir, prim);
     return;
   }
 
-  const [bx1, bx2, by1, by2, bz1, bz2] = computePrimitiveBounds(prim);
-  addExtrudedContourFaces(
-    faces,
-    [
-      [bx1, by1],
-      [bx2, by1],
-      [bx2, by2],
-      [bx1, by2],
-    ],
-    bz1,
-    bz2,
-    rgb,
-    toCanonical
-  );
+  const faces3D = extractPrimitiveFaces3D(prim, 'low');
+  for (const f of faces3D) {
+    const verts = f.verts.map((v) => toCanonical(v[0], v[1], v[2]));
+    const normal = normalize3(toCanonicalDir(f.normal[0], f.normal[1], f.normal[2]));
+    pushVisibleFace(faces, verts, normal, rgb, f.normal[2] > 0.7);
+  }
 }
 
 function projectTo2D(v: Vec3): [number, number] {
@@ -319,7 +345,7 @@ export function buildModelThumbnailData(
   const height = options.height ?? DEFAULT_HEIGHT;
   const frontSideLabel = options.frontSideLabel ?? model.frontSideLabel ?? '-Y';
 
-  const activePrims = filterActivePrimitives(model);
+  const activePrims = filterActivePrimitives(model).filter((p) => !p.isVoid);
   const matMap = buildMaterialMap(model);
   const [minX, maxX, minY, maxY, minZ, maxZ] = model.activeBounds;
   const cx = (minX + maxX) * 0.5;
@@ -327,12 +353,14 @@ export function buildModelThumbnailData(
 
   const toCanonical = (x: number, y: number, z: number): Vec3 =>
     rotateToCanonicalFront(x, y, z, cx, cy, frontSideLabel);
+  const toCanonicalDir = (vx: number, vy: number, vz: number): Vec3 =>
+    rotateDirToCanonicalFront(vx, vy, vz, frontSideLabel);
 
   const faces: Face3D[] = [];
   for (const prim of activePrims) {
     const mat = matMap[prim.materialId] ?? model.materials[0];
     const rgb: [number, number, number] = mat ? mat.rgb : [180, 186, 196];
-    collectPrimitiveFaces(prim, rgb, toCanonical, faces);
+    collectPrimitiveFaces(prim, rgb, toCanonical, toCanonicalDir, faces);
   }
 
   // Painter's algorithm: far (smaller depth) first, near (larger depth) last

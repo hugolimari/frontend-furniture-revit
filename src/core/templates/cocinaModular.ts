@@ -810,45 +810,51 @@ export const cocinaModularTemplate: TemplateDefinition = {
       subcategory: 'Cubierta',
     });
 
-    // 4. Kitchen gooseneck faucet
+    // 4. Kitchen curved gooseneck faucet (revolve escutcheon + 3D arc sweep)
     const gx = sinkCx;
     const gy = quantizeMeters(sy1 - 0.05);
     primitives.push(
       {
-        kind: 'cylinder',
+        kind: 'revolve',
         id: 'grifo_roseta',
-        cx: gx,
-        cy: gy,
-        radius: 0.026,
-        zIni: altura,
-        zFin: altura + 0.015,
+        profile: [
+          [0, 0],
+          [0.026, 0],
+          [0.022, 0.009],
+          [0.014, 0.016],
+          [0, 0.016],
+        ],
+        axisOrigin: [gx, gy, altura],
+        axisDirection: [0, 0, 1],
+        angle: 2 * Math.PI,
         materialId: 'tarja',
         lod: LOD_FULL,
         partRole: 'fixture',
         subcategory: 'Tarja',
       },
       {
-        kind: 'cylinder',
+        kind: 'sweep',
         id: 'grifo_cuello',
-        cx: gx,
-        cy: gy,
-        radius: 0.014,
-        zIni: altura + 0.015,
-        zFin: altura + 0.28,
-        materialId: 'tarja',
-        lod: LOD_FULL,
-        partRole: 'fixture',
-        subcategory: 'Tarja',
-      },
-      {
-        kind: 'box',
-        id: 'grifo_pico',
-        x1: gx - 0.012,
-        y1: gy,
-        x2: gx + 0.012,
-        y2: gy + 0.17,
-        zIni: altura + 0.255,
-        zFin: altura + 0.28,
+        profile: { type: 'circle', cx: 0, cy: 0, radius: 0.012 },
+        path: [
+          {
+            kind: 'line',
+            start: [gx, gy, quantizeMeters(altura + 0.015)],
+            end: [gx, gy, quantizeMeters(altura + 0.183)],
+          },
+          {
+            kind: 'arc',
+            start: [gx, gy, quantizeMeters(altura + 0.183)],
+            mid: [gx, quantizeMeters(gy + 0.085), quantizeMeters(altura + 0.268)],
+            end: [gx, quantizeMeters(gy + 0.17), quantizeMeters(altura + 0.183)],
+          },
+          {
+            kind: 'line',
+            start: [gx, quantizeMeters(gy + 0.17), quantizeMeters(altura + 0.183)],
+            end: [gx, quantizeMeters(gy + 0.17), quantizeMeters(altura + 0.145)],
+          },
+        ],
+        profilePlaneLocation: 'start',
         materialId: 'tarja',
         lod: LOD_FULL,
         partRole: 'fixture',

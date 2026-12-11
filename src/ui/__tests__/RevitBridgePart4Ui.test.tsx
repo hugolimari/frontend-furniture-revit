@@ -78,7 +78,7 @@ describe('Next Level Part 4 UI: Direct Revit Bridge indicator, config & 1-click 
     ) as HTMLButtonElement;
     expect(indicator).not.toBeNull();
     expect(indicator.getAttribute('data-bridge-status')).toBe('offline');
-    expect(indicator.textContent).toContain('Bridge');
+    expect(indicator.textContent).toContain('Enviar a Revit');
 
     act(() => {
       indicator.click();

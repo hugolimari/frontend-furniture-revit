@@ -2,9 +2,14 @@
 import { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { estanteriaTemplate, listTemplates } from '../../core';
+import {
+  estanteriaTemplate,
+  getStudioPresetsForTemplate,
+  listTemplates,
+} from '../../core';
 import * as exporterService from '../../services/exporter';
 import { ExportModal } from '../ExportModal';
+import { InspectorPanel } from '../InspectorPanel';
 import { TemplateCatalogModal } from '../TemplateCatalogModal';
 import { TopBar } from '../TopBar';
 import { ViewportHud } from '../../viewport/ViewportHud';
@@ -204,6 +209,131 @@ describe('Part 7 — Visual Catalog, Presentation Mode HUD, and USDZ/IFC Export 
     expect(
       container.querySelector('[data-testid="render-mode-presentation"]')?.textContent
     ).toContain('Presentation');
+  });
+
+  it('renders KubicBIM wordmark, settings popover (language/units/workspace), viewport camera bar, visual presets, and dimensions (i) tooltip', async () => {
+    const model = buildDefaultEstanteria();
+    const onChangeLanguage = vi.fn();
+    const onChangeUnitMode = vi.fn();
+    const onSelectViewMode = vi.fn();
+    const onFitView = vi.fn();
+    const rawParams = Object.fromEntries(estanteriaTemplate.params.map((p) => [p.id, p.defaultValue]));
+    const { resolved } = estanteriaTemplate.resolveParams(rawParams);
+    const matsMap = Object.fromEntries(estanteriaTemplate.defaultMaterials.map((m) => [m.id, m]));
+    const presets = getStudioPresetsForTemplate(estanteriaTemplate.id);
+
+    await act(async () => {
+      root.render(
+        <>
+          <TopBar
+            templates={listTemplates()}
+            activeTemplateId="estanteria"
+            onSelectTemplate={() => {}}
+            unitMode="m"
+            onChangeUnitMode={onChangeUnitMode}
+            language="es"
+            onChangeLanguage={onChangeLanguage}
+            isInspectorOpen={true}
+            onToggleInspector={() => {}}
+            onResetTemplate={() => {}}
+            onImportJsonFile={() => {}}
+            onExportJson={() => {}}
+            onOpenExport={() => {}}
+          />
+          <ViewportHud
+            activeBounds={model.activeBounds}
+            unitMode="m"
+            language="es"
+            viewMode="iso"
+            onSelectViewMode={onSelectViewMode}
+            onFitView={onFitView}
+            showBounds={true}
+            onToggleBounds={() => {}}
+            lodMode="all"
+            onChangeLodMode={() => {}}
+            showWall={false}
+            onToggleWall={() => {}}
+            showHuman={false}
+            onToggleHuman={() => {}}
+            selectedPrimitive={null}
+            selectedMaterial={null}
+            onClearSelection={() => {}}
+            hiddenByLodCount={0}
+          />
+          <InspectorPanel
+            template={estanteriaTemplate}
+            rawParams={rawParams}
+            resolvedParams={resolved}
+            notices={[]}
+            model={model}
+            materialsMap={matsMap}
+            category={estanteriaTemplate.defaultCategory}
+            studioPresets={presets}
+            autoIdentity={{
+              typeName: model.typeName,
+              description: model.identity.description,
+              typeComments: model.identity.typeComments,
+            }}
+            language="es"
+            unitMode="m"
+            onChangeParam={() => {}}
+            onApplyStudioPreset={() => {}}
+            onChangeMaterialRgb={() => {}}
+            onResetMaterials={() => {}}
+            onChangeCategory={() => {}}
+            onChangeIdentity={() => {}}
+            onResetIdentity={() => {}}
+          />
+        </>
+      );
+    });
+
+    // Brand wordmark + prominent Revit CTA in TopBar
+    expect(container.querySelector('[data-testid="brand-wordmark"]')?.textContent).toContain('KubicBIM');
+    expect(container.querySelector('[data-testid="topbar-bridge-indicator"]')?.textContent).toContain(
+      'Enviar a Revit'
+    );
+
+    // Settings gear popover toggles language & units
+    const settingsBtn = container.querySelector(
+      '[data-testid="topbar-settings-btn"]'
+    ) as HTMLButtonElement;
+    await act(async () => {
+      settingsBtn.click();
+    });
+    expect(container.querySelector('[data-testid="topbar-settings-menu"]')).not.toBeNull();
+    await act(async () => {
+      (container.querySelector('[data-testid="settings-lang-en"]') as HTMLButtonElement).click();
+      (container.querySelector('[data-testid="settings-unit-mm"]') as HTMLButtonElement).click();
+    });
+    expect(onChangeLanguage).toHaveBeenCalledWith('en');
+    expect(onChangeUnitMode).toHaveBeenCalledWith('mm');
+
+    // Camera views toolbar inside ViewportHud
+    const camBar = container.querySelector('[data-testid="viewport-camera-bar"]');
+    expect(camBar).not.toBeNull();
+    const planBtn = Array.from(camBar!.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Planta'
+    );
+    await act(async () => {
+      planBtn?.click();
+    });
+    expect(onSelectViewMode).toHaveBeenCalledWith('plan');
+
+    // Visual schematic presets & compact (i) dimensions tooltip in InspectorPanel
+    expect(
+      container.querySelectorAll('[data-testid^="preset-schematic-"]').length
+    ).toBe(presets.length);
+    expect(container.querySelector('[data-testid="dimensions-help-tooltip"]')).toBeNull();
+    const helpBtn = container.querySelector(
+      '[data-testid="dimensions-help-btn"]'
+    ) as HTMLButtonElement;
+    await act(async () => {
+      helpBtn.click();
+    });
+    expect(container.querySelector('[data-testid="dimensions-help-tooltip"]')?.textContent).toContain(
+      'Medidas estándar y edición manual'
+    );
   });
 
   it('exports lazy-loaded .USDZ and .IFC files from ExportModal', async () => {

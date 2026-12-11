@@ -4,6 +4,8 @@ import {
   countTemplatesByEnvironment,
   exportTemplateThumbnailSvg,
   filterTemplatesCatalog,
+  getStudioPresetsForTemplate,
+  getStudioPresetThumbnailData,
   getTemplateEnvironment,
   getTemplateEnvironmentLabel,
   getTemplateThumbnailData,
@@ -114,5 +116,26 @@ describe('Part 7 — Visual Catalog metadata, filtering & automatic SVG thumbnai
       expect(svg).not.toContain('NaN');
       expect(svg).not.toContain('Infinity');
     }
+  });
+
+  it('generates cached wireframe schematic thumbnails for every template studio preset', () => {
+    clearTemplateThumbnailCache();
+    const templates = listTemplates();
+    let totalPresets = 0;
+
+    for (const tpl of templates) {
+      const presets = getStudioPresetsForTemplate(tpl.id);
+      for (const preset of presets) {
+        totalPresets += 1;
+        const data = getStudioPresetThumbnailData(tpl, preset);
+        expect(data.polygons.length).toBeGreaterThan(0);
+        expect(data.width).toBe(140);
+        expect(data.height).toBe(84);
+        expect(data.floorPoints).not.toContain('NaN');
+        expect(getStudioPresetThumbnailData(tpl, preset)).toBe(data);
+      }
+    }
+
+    expect(totalPresets).toBeGreaterThan(10);
   });
 });

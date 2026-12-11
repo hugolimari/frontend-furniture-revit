@@ -15,7 +15,6 @@ import {
   resolveViewportShortcut,
 } from '../../viewport/viewportHelpers';
 import { DraggableNumberInput } from '../DraggableNumberInput';
-import { TopBar } from '../TopBar';
 
 describe('Part 3: architectural viewport, LOD simulator, shortcuts & piece HUD', () => {
   let container: HTMLDivElement;
@@ -176,27 +175,29 @@ describe('Part 3: architectural viewport, LOD simulator, shortcuts & piece HUD',
     expect(onChangeLodMode).toHaveBeenCalledWith('coarse');
   });
 
-  it('supports Lateral (left/right) view toggle in TopBar', () => {
+  it('supports Lateral (left/right) view toggle in ViewportHud camera bar', () => {
     const onSelectViewMode = vi.fn();
     act(() => {
       root.render(
-        <TopBar
-          templates={[estanteriaTemplate]}
-          activeTemplateId={estanteriaTemplate.id}
-          onSelectTemplate={() => {}}
+        <ViewportHud
+          activeBounds={[0, 1.6, 0, 0.35, 0, 2.0]}
+          unitMode="m"
+          language="es"
           viewMode="iso"
           onSelectViewMode={onSelectViewMode}
           onFitView={() => {}}
-          unitMode="m"
-          onChangeUnitMode={() => {}}
-          language="es"
-          onChangeLanguage={() => {}}
-          isInspectorOpen={true}
-          onToggleInspector={() => {}}
-          onResetTemplate={() => {}}
-          onImportJsonFile={() => {}}
-          onExportJson={() => {}}
-          onOpenExport={() => {}}
+          showBounds={true}
+          onToggleBounds={() => {}}
+          lodMode="all"
+          onChangeLodMode={() => {}}
+          showWall={false}
+          onToggleWall={() => {}}
+          showHuman={false}
+          onToggleHuman={() => {}}
+          selectedPrimitive={null}
+          selectedMaterial={null}
+          onClearSelection={() => {}}
+          hiddenByLodCount={0}
         />
       );
     });
@@ -212,23 +213,25 @@ describe('Part 3: architectural viewport, LOD simulator, shortcuts & piece HUD',
 
     act(() => {
       root.render(
-        <TopBar
-          templates={[estanteriaTemplate]}
-          activeTemplateId={estanteriaTemplate.id}
-          onSelectTemplate={() => {}}
+        <ViewportHud
+          activeBounds={[0, 1.6, 0, 0.35, 0, 2.0]}
+          unitMode="m"
+          language="es"
           viewMode="left"
           onSelectViewMode={onSelectViewMode}
           onFitView={() => {}}
-          unitMode="m"
-          onChangeUnitMode={() => {}}
-          language="es"
-          onChangeLanguage={() => {}}
-          isInspectorOpen={true}
-          onToggleInspector={() => {}}
-          onResetTemplate={() => {}}
-          onImportJsonFile={() => {}}
-          onExportJson={() => {}}
-          onOpenExport={() => {}}
+          showBounds={true}
+          onToggleBounds={() => {}}
+          lodMode="all"
+          onChangeLodMode={() => {}}
+          showWall={false}
+          onToggleWall={() => {}}
+          showHuman={false}
+          onToggleHuman={() => {}}
+          selectedPrimitive={null}
+          selectedMaterial={null}
+          onClearSelection={() => {}}
+          hiddenByLodCount={0}
         />
       );
     });

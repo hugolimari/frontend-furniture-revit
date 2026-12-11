@@ -10,6 +10,7 @@ import {
   ModelIR,
   ParamValue,
   SolidPrimitive,
+  StudioPreset,
   TemplateDefinition,
 } from '../types';
 
@@ -396,6 +397,26 @@ export function buildModelThumbnailData(
 }
 
 const THUMBNAIL_CACHE = new Map<string, TemplateThumbnailData>();
+const PRESET_THUMBNAIL_CACHE = new Map<string, TemplateThumbnailData>();
+
+export function buildPresetTemplateModel(
+  tpl: TemplateDefinition,
+  preset: StudioPreset
+): ModelIR {
+  const raw: Record<string, ParamValue> = {};
+  for (const p of tpl.params) {
+    raw[p.id] = p.defaultValue;
+  }
+  for (const [k, v] of Object.entries(preset.params)) {
+    raw[k] = v;
+  }
+  const { resolved } = tpl.resolveParams(raw);
+  const mats: Record<string, MaterialSpec> = {};
+  for (const m of tpl.defaultMaterials) {
+    mats[m.id] = m;
+  }
+  return tpl.buildModel(resolved, mats, preset.category ?? tpl.defaultCategory);
+}
 
 export function getTemplateThumbnailData(tpl: TemplateDefinition): TemplateThumbnailData {
   const key = `${tpl.id}:v${tpl.version}`;
@@ -411,8 +432,28 @@ export function getTemplateThumbnailData(tpl: TemplateDefinition): TemplateThumb
   return data;
 }
 
+export function getStudioPresetThumbnailData(
+  tpl: TemplateDefinition,
+  preset: StudioPreset
+): TemplateThumbnailData {
+  const key = `${tpl.id}:v${tpl.version}:${preset.id}`;
+  const cached = PRESET_THUMBNAIL_CACHE.get(key);
+  if (cached) {
+    return cached;
+  }
+  const model = buildPresetTemplateModel(tpl, preset);
+  const data = buildModelThumbnailData(model, {
+    width: 140,
+    height: 84,
+    frontSideLabel: tpl.viewportHint.frontSideLabel,
+  });
+  PRESET_THUMBNAIL_CACHE.set(key, data);
+  return data;
+}
+
 export function clearTemplateThumbnailCache(): void {
   THUMBNAIL_CACHE.clear();
+  PRESET_THUMBNAIL_CACHE.clear();
 }
 
 export function exportTemplateThumbnailSvg(tpl: TemplateDefinition): string {

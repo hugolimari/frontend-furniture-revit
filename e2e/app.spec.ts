@@ -41,6 +41,32 @@ async function selectTemplateFromCatalog(page: Page, templateId: string) {
   );
 }
 
+async function openSettingsMenu(page: Page) {
+  const menu = page.getByTestId('topbar-settings-menu');
+  if (!(await menu.isVisible())) {
+    await page.getByTestId('topbar-settings-btn').click();
+    await expect(menu).toBeVisible();
+  }
+  return menu;
+}
+
+async function switchLanguage(page: Page, lang: 'es' | 'en') {
+  const menu = await openSettingsMenu(page);
+  await menu.getByTestId(`settings-lang-${lang}`).click();
+  await page.getByTestId('topbar-settings-btn').click();
+}
+
+async function switchUnitMode(page: Page, unit: 'm' | 'mm') {
+  const menu = await openSettingsMenu(page);
+  await menu.getByTestId(`settings-unit-${unit}`).click();
+  await page.getByTestId('topbar-settings-btn').click();
+}
+
+async function clickSettingsAction(page: Page, name: string) {
+  const menu = await openSettingsMenu(page);
+  await menu.getByRole('menuitem', { name, exact: true }).click();
+}
+
 test.describe('MuebleGen E2E', () => {
   test('1. boots cleanly with live WebGL canvas and zero runtime errors', async ({ page }) => {
     const { pageErrors, consoleErrors } = trackRuntimeErrors(page);
@@ -80,10 +106,11 @@ test.describe('MuebleGen E2E', () => {
       await selectTemplateFromCatalog(page, templateId);
     }
 
-    const header = page.locator('header');
-    await header.getByRole('button', { name: 'Planta', exact: true }).click();
-    await header.getByRole('button', { name: 'Frente', exact: true }).click();
-    await header.getByRole('button', { name: 'Posterior', exact: true }).click();
+    const camBar = page.getByTestId('viewport-camera-bar');
+    await expect(camBar).toBeVisible();
+    await camBar.getByRole('button', { name: 'Planta', exact: true }).click();
+    await camBar.getByRole('button', { name: 'Frente', exact: true }).click();
+    await camBar.getByRole('button', { name: 'Posterior', exact: true }).click();
 
     const lateralBtn = page.getByTestId('view-lateral-btn');
     await lateralBtn.click();
@@ -91,8 +118,8 @@ test.describe('MuebleGen E2E', () => {
     await lateralBtn.click();
     await expect(lateralBtn).toContainText('D');
 
-    await header.getByRole('button', { name: 'Iso', exact: true }).click();
-    await header.getByRole('button', { name: 'Encuadrar', exact: true }).click();
+    await camBar.getByRole('button', { name: 'Iso', exact: true }).click();
+    await camBar.getByRole('button', { name: 'Encuadrar', exact: true }).click();
 
     const toggleInspector = page.getByRole('button', { name: /Mostrar u ocultar panel lateral/i });
     await toggleInspector.click();
@@ -148,11 +175,11 @@ test.describe('MuebleGen E2E', () => {
 
     await page.goto('/');
 
-    // Switch language ES -> EN and units m -> mm
-    await page.getByRole('button', { name: 'en', exact: true }).click();
+    // Switch language ES -> EN and units m -> mm via discrete Settings menu
+    await switchLanguage(page, 'en');
     await expect(page.getByRole('button', { name: 'Export .py' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'mm', exact: true }).click();
+    await switchUnitMode(page, 'mm');
     await expect(page.locator('#param-ancho_total')).toHaveValue('1600');
 
     // Toggle a Yes/No visibility parameter ("Show lower doors")
@@ -174,11 +201,11 @@ test.describe('MuebleGen E2E', () => {
     await page.getByTestId('origin-mode-center').click();
     await expect(page.getByTestId('origin-mode-center')).toHaveAttribute('aria-pressed', 'true');
 
-    // Export JSON preset
+    // Export JSON preset via Settings menu
     const jsonDownload = await readDownloadText(
       Promise.all([
         page.waitForEvent('download'),
-        page.getByRole('button', { name: 'Save JSON' }).click(),
+        clickSettingsAction(page, 'Save JSON'),
       ]).then(([dl]) => dl)
     );
     expect(jsonDownload.filename).toMatch(/\.json$/);
@@ -192,9 +219,9 @@ test.describe('MuebleGen E2E', () => {
 
     // Reset state & switch back to ES / m / corner
     await page.getByTestId('origin-mode-corner').click();
-    await page.getByRole('button', { name: 'Reset', exact: true }).click();
-    await page.getByRole('button', { name: 'es', exact: true }).click();
-    await page.getByRole('button', { name: 'm', exact: true }).click();
+    await clickSettingsAction(page, 'Reset');
+    await switchLanguage(page, 'es');
+    await switchUnitMode(page, 'm');
     await expect(page.getByRole('button', { name: 'Exportar .py' })).toBeVisible();
 
     // Re-import exported JSON preset via file input
@@ -738,7 +765,7 @@ test.describe('MuebleGen E2E', () => {
 
     // Switch UI language to EN and verify bilingual labels in modal
     await modal.getByRole('button', { name: 'Cerrar' }).click();
-    await page.getByRole('button', { name: 'en', exact: true }).click();
+    await switchLanguage(page, 'en');
     await expect(page.getByTestId('topbar-cutting-btn')).toContainText('Cutting & Costs');
     await page.getByTestId('topbar-cutting-btn').click();
     await expect(modal).toContainText('2D Cutting Plan');
@@ -868,7 +895,7 @@ test.describe('MuebleGen E2E', () => {
 
     // Switch to English and verify bilingual PDF dossier export
     await dialog.getByRole('button', { name: 'Cerrar' }).click();
-    await page.getByRole('button', { name: 'en', exact: true }).click();
+    await switchLanguage(page, 'en');
     await expect(page.getByTestId('topbar-share-link-btn')).toContainText('Copy link');
 
     await page.getByRole('button', { name: 'Export .py' }).click();
@@ -897,7 +924,17 @@ test.describe('MuebleGen E2E', () => {
     await page.goto('/');
     await expect(page.locator('canvas').first()).toBeVisible();
 
-    // 1) Open Visual Catalog, inspect vector thumbnails, filter by environment and live search
+    // 1) Verify KubicBIM brand, floating viewport camera bar, visual presets, and compact (i) dimensions tooltip
+    await expect(page.getByTestId('brand-wordmark')).toContainText('KubicBIM');
+    await expect(page.getByTestId('viewport-camera-bar')).toBeVisible();
+    await expect(page.locator('[data-testid^="preset-schematic-"]').first()).toBeVisible();
+    await expect(page.getByTestId('dimensions-help-tooltip')).toHaveCount(0);
+    await page.getByTestId('dimensions-help-btn').click();
+    await expect(page.getByTestId('dimensions-help-tooltip')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('dimensions-help-tooltip')).toHaveCount(0);
+
+    // 2) Open Visual Catalog, inspect vector thumbnails, filter by environment and live search
     await expect(page.locator('#template-select')).toHaveCount(0);
     await page.getByTestId('template-catalog-trigger').click();
     const catalog = page.getByTestId('template-catalog-modal');
@@ -981,7 +1018,7 @@ test.describe('MuebleGen E2E', () => {
 
     // 4) Switch to Baño -> lavamanos via Visual Catalog (testing EN bilingual labels too) and verify IfcSanitaryTerminal
     await dialog.getByRole('button', { name: 'Cerrar' }).click();
-    await page.getByRole('button', { name: 'en', exact: true }).click();
+    await switchLanguage(page, 'en');
     await expect(page.getByTestId('render-mode-presentation')).toContainText('Presentation');
 
     await page.getByTestId('template-catalog-trigger').click();

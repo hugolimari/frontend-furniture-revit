@@ -33,6 +33,11 @@ export type UiMessageKey =
   | 'topbar.actionsMenu'
   | 'topbar.toggleInspector'
   | 'topbar.bridgeStatus'
+  | 'topbar.sendToRevit'
+  | 'topbar.settings'
+  | 'topbar.settingsLanguage'
+  | 'topbar.settingsUnits'
+  | 'topbar.settingsWorkspace'
   | 'topbar.cuttingCosts'
   | 'topbar.copyLink'
   | 'topbar.linkCopied'
@@ -185,6 +190,7 @@ export type UiMessageKey =
   | 'tabs.revit'
   | 'inspector.manualHintTitle'
   | 'inspector.manualHintBody'
+  | 'inspector.manualHintToggle'
   | 'inspector.studioPresetsTitle'
   | 'inspector.studioPresetsHint'
   | 'inspector.customRange'
@@ -285,6 +291,7 @@ export type UiMessageKey =
   | 'error.resetTemplate'
   | 'error.resetWorkspace'
   | 'error.reload'
+  | 'viewport.viewsTitle'
   | 'viewport.renderModeLabel'
   | 'viewport.renderMode.cad'
   | 'viewport.renderMode.presentation'
@@ -310,7 +317,7 @@ export type UiMessageKey =
 
 const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
   es: {
-    'app.title': 'MUEBLEGEN // REVIT 2024–2027',
+    'app.title': 'KubicBIM',
     'topbar.template': 'Plantilla',
     'topbar.openCatalog': 'Abrir catálogo visual de plantillas',
     'catalog.title': 'Catálogo Visual de Plantillas Paramétricas',
@@ -343,6 +350,11 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'topbar.actionsMenu': 'Archivo',
     'topbar.toggleInspector': 'Mostrar u ocultar panel lateral',
     'topbar.bridgeStatus': 'Puente Revit',
+    'topbar.sendToRevit': 'Enviar a Revit',
+    'topbar.settings': 'Ajustes y archivo',
+    'topbar.settingsLanguage': 'Idioma',
+    'topbar.settingsUnits': 'Unidades',
+    'topbar.settingsWorkspace': 'Espacio de trabajo',
     'topbar.cuttingCosts': 'Corte y Costos',
     'topbar.copyLink': 'Copiar enlace',
     'topbar.linkCopied': 'Enlace copiado',
@@ -512,6 +524,7 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'inspector.manualHintTitle': 'Medidas estándar y edición manual',
     'inspector.manualHintBody':
       'Las barras deslizan entre medidas estándar recomendadas. Si deseas otra medida, escribe el número directamente; solo se limitará si rompe una holgura física o lógica.',
+    'inspector.manualHintToggle': 'Ayuda sobre medidas estándar y edición manual',
     'inspector.studioPresetsTitle': 'Presets de estudio',
     'inspector.studioPresetsHint': '1 clic',
     'inspector.customRange': 'Manual',
@@ -623,6 +636,7 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'error.resetTemplate': 'Restablecer plantilla',
     'error.resetWorkspace': 'Limpiar estado guardado y recargar',
     'error.reload': 'Recargar página',
+    'viewport.viewsTitle': 'Vistas de cámara',
     'viewport.renderModeLabel': 'Modo',
     'viewport.renderMode.cad': 'CAD',
     'viewport.renderMode.presentation': 'Presentación',
@@ -647,7 +661,7 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'viewport.shortcutsHint': '1–5 Vistas · F Encuadrar',
   },
   en: {
-    'app.title': 'MUEBLEGEN // REVIT 2024–2027',
+    'app.title': 'KubicBIM',
     'topbar.template': 'Template',
     'topbar.openCatalog': 'Open visual template catalog',
     'catalog.title': 'Visual Parametric Template Catalog',
@@ -680,6 +694,11 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'topbar.actionsMenu': 'File',
     'topbar.toggleInspector': 'Show or hide inspector panel',
     'topbar.bridgeStatus': 'Revit Bridge',
+    'topbar.sendToRevit': 'Send to Revit',
+    'topbar.settings': 'Settings & file',
+    'topbar.settingsLanguage': 'Language',
+    'topbar.settingsUnits': 'Units',
+    'topbar.settingsWorkspace': 'Workspace',
     'topbar.cuttingCosts': 'Cutting & Costs',
     'topbar.copyLink': 'Copy link',
     'topbar.linkCopied': 'Link copied',
@@ -849,6 +868,7 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'inspector.manualHintTitle': 'Standard sliders & manual input',
     'inspector.manualHintBody':
       'Sliders span standard recommended sizes. For custom dimensions, type the number directly into any field; values are only constrained by physical or logical clearances.',
+    'inspector.manualHintToggle': 'Help about standard dimensions and manual input',
     'inspector.studioPresetsTitle': 'Studio presets',
     'inspector.studioPresetsHint': '1-click',
     'inspector.customRange': 'Custom',
@@ -960,6 +980,7 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'error.resetTemplate': 'Reset template',
     'error.resetWorkspace': 'Clear saved workspace & reload',
     'error.reload': 'Reload page',
+    'viewport.viewsTitle': 'Camera views',
     'viewport.renderModeLabel': 'Mode',
     'viewport.renderMode.cad': 'CAD',
     'viewport.renderMode.presentation': 'Presentation',

@@ -39,6 +39,8 @@ interface FurnitureSceneProps {
   usageDirection: [number, number, number];
   frontSideLabel: '+Y' | '-Y' | '+X' | '-X';
   viewMode: CameraViewMode;
+  onSelectViewMode?: (mode: CameraViewMode) => void;
+  onFitView?: () => void;
   fitTrigger: number;
   language: Language;
   unitMode?: UnitMode;
@@ -572,6 +574,8 @@ export function FurnitureScene({
   usageDirection,
   frontSideLabel,
   viewMode,
+  onSelectViewMode,
+  onFitView,
   fitTrigger,
   language,
   unitMode = 'm',
@@ -841,6 +845,9 @@ export function FurnitureScene({
           activeBounds={model.activeBounds}
           unitMode={unitMode}
           language={language}
+          viewMode={viewMode}
+          onSelectViewMode={onSelectViewMode}
+          onFitView={onFitView}
           renderMode={renderMode}
           onChangeRenderMode={setRenderMode}
           showBounds={showBounds}

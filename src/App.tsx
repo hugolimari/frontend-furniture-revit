@@ -864,6 +864,8 @@ export default function App() {
                 usageDirection={activeTemplate.viewportHint.usageDirection}
                 frontSideLabel={activeTemplate.viewportHint.frontSideLabel}
                 viewMode={viewMode}
+                onSelectViewMode={setViewMode}
+                onFitView={() => setFitTrigger((v) => v + 1)}
                 fitTrigger={fitTrigger}
                 language={workspace.language}
                 unitMode={workspace.unitMode}

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Download, Info, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import {
   ARCHITECTURAL_FINISHES,
@@ -6,6 +6,7 @@ import {
   buildMaterialParamName,
   ClampNotice,
   exportSharedParametersTxt,
+  getStudioPresetThumbnailData,
   hasForbiddenRevitChars,
   IdentityOverride,
   Language,
@@ -115,6 +116,51 @@ function isPresetActive(
   return true;
 }
 
+function PresetSchematicSvg({
+  template,
+  preset,
+  active,
+}: {
+  template: TemplateDefinition;
+  preset: StudioPreset;
+  active: boolean;
+}) {
+  const thumb = useMemo(
+    () => getStudioPresetThumbnailData(template, preset),
+    [template, preset]
+  );
+
+  return (
+    <svg
+      viewBox={thumb.viewBox}
+      aria-hidden="true"
+      data-testid={`preset-schematic-${preset.id}`}
+      className="h-16 w-full bg-[#0A0C10]"
+    >
+      <polygon
+        points={thumb.floorPoints}
+        fill="none"
+        stroke={active ? '#3B82F6' : '#334155'}
+        strokeOpacity={active ? 0.55 : 0.65}
+        strokeWidth={0.7}
+        strokeDasharray="2.5 2"
+      />
+      {thumb.polygons.map((poly, idx) => (
+        <polygon
+          key={idx}
+          points={poly.points}
+          fill={active ? '#172554' : '#0E1117'}
+          fillOpacity={active ? 0.85 : 0.92}
+          stroke={active ? '#93C5FD' : '#E5E7EB'}
+          strokeOpacity={active ? 0.95 : 0.82}
+          strokeWidth={0.95}
+          strokeLinejoin="round"
+        />
+      ))}
+    </svg>
+  );
+}
+
 export function InspectorPanel({
   template,
   rawParams,
@@ -149,6 +195,31 @@ export function InspectorPanel({
   const [activeTab, setActiveTab] = useState<InspectorTab>('parameters');
   const [variantDraftName, setVariantDraftName] = useState('');
   const [variantErrorKey, setVariantErrorKey] = useState<string | null>(null);
+  const [manualHintOpen, setManualHintOpen] = useState(false);
+  const [manualHintPinned, setManualHintPinned] = useState(false);
+  const manualHintRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!manualHintOpen) return;
+    const handlePointerDown = (e: globalThis.PointerEvent) => {
+      if (manualHintRef.current && !manualHintRef.current.contains(e.target as Node)) {
+        setManualHintOpen(false);
+        setManualHintPinned(false);
+      }
+    };
+    const handleKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setManualHintOpen(false);
+        setManualHintPinned(false);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [manualHintOpen]);
 
   const hasIdentityOverride = Boolean(
     identityOverride &&
@@ -243,7 +314,7 @@ export function InspectorPanel({
                     {translate(language, 'inspector.studioPresetsHint')}
                   </span>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="grid grid-cols-2 gap-1.5">
                   {studioPresets.map((preset) => {
                     const active = isPresetActive(
                       preset,
@@ -255,29 +326,32 @@ export function InspectorPanel({
                       <button
                         key={preset.id}
                         type="button"
+                        data-testid={`studio-preset-${preset.id}`}
+                        aria-pressed={active}
                         title={preset.description[language]}
                         onClick={() => onApplyStudioPreset(preset)}
-                        className={`border px-2 py-1 text-left text-[11px] transition-colors ${
+                        className={`group flex flex-col overflow-hidden border text-left transition-colors ${
                           active
-                            ? 'border-[#2563EB] bg-[#2563EB]/20 text-[#DBEAFE]'
-                            : 'border-[#2A2F38] bg-[#141619] text-[#D1D5DB] hover:border-[#2563EB]'
+                            ? 'border-[#2563EB] bg-[#2563EB]/15 text-[#DBEAFE]'
+                            : 'border-[#2A2F38] bg-[#141619] text-[#D1D5DB] hover:border-[#2563EB]/80 hover:text-white'
                         }`}
                       >
-                        {preset.label[language]}
+                        <div className="border-b border-[#2A2F38]/80">
+                          <PresetSchematicSvg
+                            template={template}
+                            preset={preset}
+                            active={active}
+                          />
+                        </div>
+                        <span className="line-clamp-2 px-2 py-1.5 text-[10.5px] font-medium leading-tight">
+                          {preset.label[language]}
+                        </span>
                       </button>
                     );
                   })}
                 </div>
               </section>
             )}
-
-            <div className="border border-[#2A2F38] bg-[#0E1013]/80 p-2.5 text-[11px] leading-relaxed text-[#9CA3AF]">
-              <div className="flex items-center gap-1.5 font-mono-cad font-semibold text-[#D1D5DB]">
-                <Info className="h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
-                {translate(language, 'inspector.manualHintTitle')}
-              </div>
-              <p className="mt-1">{translate(language, 'inspector.manualHintBody')}</p>
-            </div>
 
             {notices.length > 0 && (
               <div className="border border-[#2563EB] bg-[#2563EB]/10 p-2.5 text-xs text-[#DBEAFE]">
@@ -303,11 +377,70 @@ export function InspectorPanel({
               </div>
             )}
 
-            {groupedParams.map(([groupTitle, items]) => (
+            {groupedParams.map(([groupTitle, items], groupIdx) => {
+              const hasDimensionsGroup = groupedParams.some(
+                ([title]) => title === 'Dimensiones' || title === 'Dimensions'
+              );
+              const showManualInfoTrigger = hasDimensionsGroup
+                ? groupTitle === 'Dimensiones' || groupTitle === 'Dimensions'
+                : groupIdx === 0;
+
+              return (
               <section key={groupTitle} className="border border-[#2A2F38] bg-[#0E1013]/50 p-2.5">
-                <h2 className="mb-1.5 border-b border-[#2A2F38] pb-1 font-mono-cad text-[11px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
-                  {groupTitle}
-                </h2>
+                <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-[#2A2F38] pb-1">
+                  <h2 className="font-mono-cad text-[11px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
+                    {groupTitle}
+                  </h2>
+                  {showManualInfoTrigger && (
+                    <div
+                      ref={manualHintRef}
+                      className="relative"
+                      onMouseEnter={() => setManualHintOpen(true)}
+                      onMouseLeave={() => {
+                        if (!manualHintPinned) setManualHintOpen(false);
+                      }}
+                    >
+                      <button
+                        type="button"
+                        data-testid="dimensions-help-btn"
+                        aria-label={translate(language, 'inspector.manualHintToggle')}
+                        aria-expanded={manualHintOpen}
+                        aria-controls="dimensions-manual-hint-tooltip"
+                        onFocus={() => setManualHintOpen(true)}
+                        onBlur={(e) => {
+                          if (!manualHintRef.current?.contains(e.relatedTarget as Node)) {
+                            setManualHintOpen(false);
+                            setManualHintPinned(false);
+                          }
+                        }}
+                        onClick={() => {
+                          setManualHintPinned((prev) => {
+                            const next = !prev;
+                            setManualHintOpen(next);
+                            return next;
+                          });
+                        }}
+                        className="flex h-4 w-4 items-center justify-center rounded-full border border-[#2A2F38] bg-[#141619] text-[#60A5FA] transition-colors hover:border-[#2563EB] hover:text-[#93C5FD] focus:border-[#2563EB] focus:outline-none"
+                      >
+                        <Info className="h-2.5 w-2.5" />
+                      </button>
+
+                      {manualHintOpen && (
+                        <div
+                          id="dimensions-manual-hint-tooltip"
+                          role="tooltip"
+                          data-testid="dimensions-help-tooltip"
+                          className="absolute right-0 top-full z-30 mt-1.5 w-64 border border-[#2563EB]/60 bg-[#141619] p-2.5 text-[11px] leading-relaxed text-[#9CA3AF] shadow-xl"
+                        >
+                          <p className="font-mono-cad font-semibold text-[#DBEAFE]">
+                            {translate(language, 'inspector.manualHintTitle')}
+                          </p>
+                          <p className="mt-1">{translate(language, 'inspector.manualHintBody')}</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
                 <div>
                   {items.map((desc) => {
                     const rawVal = rawParams[desc.id] ?? desc.defaultValue;
@@ -375,7 +508,8 @@ export function InspectorPanel({
                   })}
                 </div>
               </section>
-            ))}
+              );
+            })}
           </div>
         )}
 

@@ -1,4 +1,5 @@
 export * from './types';
+export * from './geometry/transforms';
 export * from './geometry/sanitizer';
 export * from './geometry/origin';
 export * from './compiler/compileRevit2027';

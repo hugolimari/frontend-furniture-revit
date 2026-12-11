@@ -1,4 +1,5 @@
 import {
+  computePrimitiveBounds,
   filterActivePrimitives,
   MaterialSpec,
   ModelIR,
@@ -204,9 +205,8 @@ function writePrimitiveSolid(
   prim: SolidPrimitive,
   zUpDirId: number
 ): number {
-  const depth = Math.max(0.001, prim.zFin - prim.zIni);
-
   if (prim.kind === 'box') {
+    const depth = Math.max(0.001, prim.zFin - prim.zIni);
     const dx = Math.max(0.001, prim.x2 - prim.x1);
     const dy = Math.max(0.001, prim.y2 - prim.y1);
     const cx = (prim.x1 + prim.x2) * 0.5;
@@ -219,6 +219,7 @@ function writePrimitiveSolid(
   }
 
   if (prim.kind === 'cylinder') {
+    const depth = Math.max(0.001, prim.zFin - prim.zIni);
     const axis = prim.axis ?? 'Z';
     const profileId = w.add(
       `IFCCIRCLEPROFILEDEF(.AREA.,${encodeIfcString(prim.id)},$,${fmtNum(prim.radius)})`
@@ -244,6 +245,7 @@ function writePrimitiveSolid(
   }
 
   if (prim.kind === 'polygon') {
+    const depth = Math.max(0.001, prim.zFin - prim.zIni);
     const outerPolyId = w.closedPolyline2D(prim.outer);
     let profileId: number;
     if (prim.holes && prim.holes.length > 0) {
@@ -263,6 +265,7 @@ function writePrimitiveSolid(
   }
 
   if (prim.kind === 'stadium') {
+    const depth = Math.max(0.001, prim.zFin - prim.zIni);
     const outerPts = sampleStadiumPoints(
       prim.cx,
       prim.cy,
@@ -295,22 +298,35 @@ function writePrimitiveSolid(
     return w.add(`IFCEXTRUDEDAREASOLID(#${profileId},#${placeId},#${zUpDirId},${fmtNum(depth)})`);
   }
 
-  // arc_band
-  const arcPts = sampleArcBandPoints(
-    prim.cx,
-    prim.cy,
-    prim.rInt,
-    prim.rExt,
-    prim.angIni,
-    prim.angFin,
-    24
-  );
-  const outerPolyId = w.closedPolyline2D(arcPts);
+  if (prim.kind === 'arc_band') {
+    const depth = Math.max(0.001, prim.zFin - prim.zIni);
+    const arcPts = sampleArcBandPoints(
+      prim.cx,
+      prim.cy,
+      prim.rInt,
+      prim.rExt,
+      prim.angIni,
+      prim.angFin,
+      24
+    );
+    const outerPolyId = w.closedPolyline2D(arcPts);
+    const profileId = w.add(
+      `IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,${encodeIfcString(prim.id)},#${outerPolyId})`
+    );
+    const placeId = w.placement3D([0, 0, prim.zIni]);
+    return w.add(`IFCEXTRUDEDAREASOLID(#${profileId},#${placeId},#${zUpDirId},${fmtNum(depth)})`);
+  }
+
+  // Bounding-box IFC solid fallback for revolve/sweep/blend (full B-Rep/mesh in Part 8B)
+  const [x1, x2, y1, y2, z1, z2] = computePrimitiveBounds(prim);
+  const dx = Math.max(0.001, x2 - x1);
+  const dy = Math.max(0.001, y2 - y1);
+  const dz = Math.max(0.001, z2 - z1);
   const profileId = w.add(
-    `IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,${encodeIfcString(prim.id)},#${outerPolyId})`
+    `IFCRECTANGLEPROFILEDEF(.AREA.,${encodeIfcString(prim.id)},$,${fmtNum(dx)},${fmtNum(dy)})`
   );
-  const placeId = w.placement3D([0, 0, prim.zIni]);
-  return w.add(`IFCEXTRUDEDAREASOLID(#${profileId},#${placeId},#${zUpDirId},${fmtNum(depth)})`);
+  const placeId = w.placement3D([(x1 + x2) * 0.5, (y1 + y2) * 0.5, z1]);
+  return w.add(`IFCEXTRUDEDAREASOLID(#${profileId},#${placeId},#${zUpDirId},${fmtNum(dz)})`);
 }
 
 /**
@@ -322,7 +338,7 @@ function writePrimitiveSolid(
 export function exportModelIfc(model: ModelIR, options: ExportIfcOptions = {}): string {
   const w = new StepWriter();
   const mapping = resolveIfcEntityMapping(model.category);
-  const activePrims = filterActivePrimitives(model);
+  const activePrims = filterActivePrimitives(model).filter((p) => !p.isVoid);
   const filename = options.filename ?? `${model.templateId}_mueblegen.ifc`;
   const timestampIso = (options.timestampIso ?? new Date().toISOString()).replace(/\.\d{3}Z$/, '');
   const epochSec = Math.floor(Date.parse(options.timestampIso ?? new Date().toISOString()) / 1000) || 1700000000;

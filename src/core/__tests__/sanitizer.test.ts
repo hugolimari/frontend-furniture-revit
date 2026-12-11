@@ -342,8 +342,12 @@ describe('sanitizer & geometry invariants', () => {
       })
     );
 
-    expect(out.primitives[0].zIni).toBe(1.485);
-    expect(out.primitives[0].zFin).toBe(1.515);
+    const p0 = out.primitives[0];
+    expect(p0.kind).toBe('cylinder');
+    if (p0.kind === 'cylinder') {
+      expect(p0.zIni).toBe(1.485);
+      expect(p0.zFin).toBe(1.515);
+    }
     expect(out.fullBounds).toEqual([0.1, 0.9, 0.1, 0.7, 0.78, 1.515]);
   });
 
@@ -392,7 +396,11 @@ describe('sanitizer & geometry invariants', () => {
         ],
       })
     );
-    expect(cylOnlyCz.primitives[0].zIni).toBe(1.485);
-    expect(cylOnlyCz.primitives[0].zFin).toBe(1.515);
+    const c0 = cylOnlyCz.primitives[0];
+    expect(c0.kind).toBe('cylinder');
+    if (c0.kind === 'cylinder') {
+      expect(c0.zIni).toBe(1.485);
+      expect(c0.zFin).toBe(1.515);
+    }
   });
 });

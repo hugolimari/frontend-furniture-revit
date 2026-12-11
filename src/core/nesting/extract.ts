@@ -136,6 +136,7 @@ export function extractPanelPieces(
   const pieces: NestingPieceInput[] = [];
 
   for (const prim of active) {
+    if (prim.isVoid) continue;
     if (inferPartRole(prim) !== 'panel') {
       continue;
     }
@@ -317,6 +318,7 @@ export function computeHardwareSummary(
   let nightstandPulls = 0;
 
   for (const prim of active) {
+    if (prim.isVoid) continue;
     const role = inferPartRole(prim);
     const id = prim.id.toLowerCase();
 

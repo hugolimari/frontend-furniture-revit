@@ -177,15 +177,24 @@ function renderPlanPrimitive(
     return `<path d="${parts.join(' ')}" fill="${fill}" fill-opacity="0.72" fill-rule="evenodd" stroke="${stroke}" stroke-width="${strokeWidth}" />`;
   }
 
-  const arcPts = sampleArcBandPoints(
-    prim.cx,
-    prim.cy,
-    prim.rInt,
-    prim.rExt,
-    prim.angIni,
-    prim.angFin
-  );
-  return `<path d="${pointsToSvgPath(arcPts, mapX, mapY)}" fill="${fill}" fill-opacity="0.72" stroke="${stroke}" stroke-width="${strokeWidth}" />`;
+  if (prim.kind === 'arc_band') {
+    const arcPts = sampleArcBandPoints(
+      prim.cx,
+      prim.cy,
+      prim.rInt,
+      prim.rExt,
+      prim.angIni,
+      prim.angFin
+    );
+    return `<path d="${pointsToSvgPath(arcPts, mapX, mapY)}" fill="${fill}" fill-opacity="0.72" stroke="${stroke}" stroke-width="${strokeWidth}" />`;
+  }
+
+  const [bx1, bx2, by1, by2] = computePrimitiveBounds(prim);
+  const rx = mapX(bx1);
+  const ry = mapY(by2);
+  const rw = Math.max(0.5, mapX(bx2) - rx);
+  const rh = Math.max(0.5, mapY(by1) - ry);
+  return `<rect x="${rx.toFixed(2)}" y="${ry.toFixed(2)}" width="${rw.toFixed(2)}" height="${rh.toFixed(2)}" fill="${fill}" fill-opacity="0.72" stroke="${stroke}" stroke-width="${strokeWidth}" />`;
 }
 
 function expandBoundsForSymbolicLine(
@@ -253,7 +262,7 @@ export function exportDrawingSvg(model: ModelIR, options?: ExportDrawingSvgOptio
   const includeSideElevation = options?.includeSideElevation ?? true;
   const showDimensions = options?.showDimensions ?? true;
 
-  const active = filterActivePrimitives(model);
+  const active = filterActivePrimitives(model).filter((p) => !p.isVoid);
   const activeSymbolic = filterActiveSymbolicLines(model);
   const matMap = buildMaterialMap(model);
   const [minX, maxX, minY, maxY, minZ, maxZ] = model.activeBounds;
@@ -505,7 +514,7 @@ export function exportSingleViewSvg(
   const viewBoxH = Math.max(240, Math.round(options?.height ?? 520));
   const showHeader = options?.showHeader ?? true;
 
-  const active = filterActivePrimitives(model);
+  const active = filterActivePrimitives(model).filter((p) => !p.isVoid);
   const activeSymbolic = filterActiveSymbolicLines(model);
   const matMap = buildMaterialMap(model);
   const [minX, maxX, minY, maxY, minZ, maxZ] = model.activeBounds;

@@ -57,12 +57,14 @@ describe('estanteriaTemplate & catalog', () => {
 
             // Side panels always reach Z = 0
             const leftSide = model.primitives.find((p) => p.id === 'costado_izq');
-            expect(leftSide?.zIni).toBe(0);
-            expect(leftSide?.zFin).toBe(resolved.alto_total);
+            expect(leftSide && 'zIni' in leftSide ? leftSide.zIni : undefined).toBe(0);
+            expect(leftSide && 'zFin' in leftSide ? leftSide.zFin : undefined).toBe(resolved.alto_total);
 
             // All primitives satisfy >= 0.003m
             for (const p of model.primitives) {
-              expect(p.zFin - p.zIni).toBeGreaterThanOrEqual(MIN_CURVE_METERS);
+              if ('zIni' in p) {
+                expect(p.zFin - p.zIni).toBeGreaterThanOrEqual(MIN_CURVE_METERS);
+              }
               if (p.kind === 'box') {
                 expect(p.x2 - p.x1).toBeGreaterThanOrEqual(MIN_CURVE_METERS);
                 expect(p.y2 - p.y1).toBeGreaterThanOrEqual(MIN_CURVE_METERS);

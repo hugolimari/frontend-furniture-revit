@@ -5,6 +5,7 @@ import {
   sampleCirclePoints,
   sampleStadiumPoints,
 } from '../export/shared';
+import { computePrimitiveBounds } from '../geometry/sanitizer';
 import {
   MaterialSpec,
   ModelIR,
@@ -194,6 +195,7 @@ function collectPrimitiveFaces(
   toCanonical: (x: number, y: number, z: number) => Vec3,
   faces: Face3D[]
 ): void {
+  if (prim.isVoid) return;
   if (prim.kind === 'box') {
     const contour: Array<[number, number]> = [
       [prim.x1, prim.y1],
@@ -258,17 +260,34 @@ function collectPrimitiveFaces(
     return;
   }
 
-  // arc_band
-  const arcPts = sampleArcBandPoints(
-    prim.cx,
-    prim.cy,
-    prim.rInt,
-    prim.rExt,
-    prim.angIni,
-    prim.angFin,
-    14
+  if (prim.kind === 'arc_band') {
+    const arcPts = sampleArcBandPoints(
+      prim.cx,
+      prim.cy,
+      prim.rInt,
+      prim.rExt,
+      prim.angIni,
+      prim.angFin,
+      14
+    );
+    addExtrudedContourFaces(faces, arcPts, prim.zIni, prim.zFin, rgb, toCanonical);
+    return;
+  }
+
+  const [bx1, bx2, by1, by2, bz1, bz2] = computePrimitiveBounds(prim);
+  addExtrudedContourFaces(
+    faces,
+    [
+      [bx1, by1],
+      [bx2, by1],
+      [bx2, by2],
+      [bx1, by2],
+    ],
+    bz1,
+    bz2,
+    rgb,
+    toCanonical
   );
-  addExtrudedContourFaces(faces, arcPts, prim.zIni, prim.zFin, rgb, toCanonical);
 }
 
 function projectTo2D(v: Vec3): [number, number] {

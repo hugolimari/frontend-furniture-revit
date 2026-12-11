@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Loop2D, MaterialSpec, SolidPrimitive } from '../core';
+import { computePrimitiveBounds, Loop2D, MaterialSpec, SolidPrimitive } from '../core';
 
 function appendStadiumPath(
   target: THREE.Path,
@@ -80,9 +80,8 @@ export interface BuiltPrimitiveGeometry {
 }
 
 export function buildPrimitiveGeometry(primitive: SolidPrimitive): BuiltPrimitiveGeometry {
-  const depth = primitive.zFin - primitive.zIni;
-
   if (primitive.kind === 'box') {
+    const depth = primitive.zFin - primitive.zIni;
     const dx = primitive.x2 - primitive.x1;
     const dy = primitive.y2 - primitive.y1;
     const geom = new THREE.BoxGeometry(dx, dy, depth);
@@ -98,6 +97,7 @@ export function buildPrimitiveGeometry(primitive: SolidPrimitive): BuiltPrimitiv
   }
 
   if (primitive.kind === 'cylinder') {
+    const depth = primitive.zFin - primitive.zIni;
     const axis = primitive.axis ?? 'Z';
     if (axis === 'X') {
       const x1 = primitive.xIni ?? primitive.cx - 0.1;
@@ -132,6 +132,7 @@ export function buildPrimitiveGeometry(primitive: SolidPrimitive): BuiltPrimitiv
   }
 
   if (primitive.kind === 'polygon') {
+    const depth = primitive.zFin - primitive.zIni;
     const shape = new THREE.Shape();
     const [x0, y0] = primitive.outer[0];
     shape.moveTo(x0, y0);
@@ -159,6 +160,7 @@ export function buildPrimitiveGeometry(primitive: SolidPrimitive): BuiltPrimitiv
   }
 
   if (primitive.kind === 'stadium') {
+    const depth = primitive.zFin - primitive.zIni;
     const shape = new THREE.Shape();
     appendStadiumPath(
       shape,
@@ -195,28 +197,41 @@ export function buildPrimitiveGeometry(primitive: SolidPrimitive): BuiltPrimitiv
     };
   }
 
-  // arc_band
-  const shape = new THREE.Shape();
-  shape.moveTo(
-    primitive.cx + primitive.rExt * Math.cos(primitive.angIni),
-    primitive.cy + primitive.rExt * Math.sin(primitive.angIni)
-  );
-  shape.absarc(primitive.cx, primitive.cy, primitive.rExt, primitive.angIni, primitive.angFin, false);
-  shape.lineTo(
-    primitive.cx + primitive.rInt * Math.cos(primitive.angFin),
-    primitive.cy + primitive.rInt * Math.sin(primitive.angFin)
-  );
-  shape.absarc(primitive.cx, primitive.cy, primitive.rInt, primitive.angFin, primitive.angIni, true);
-  shape.closePath();
+  if (primitive.kind === 'arc_band') {
+    const depth = primitive.zFin - primitive.zIni;
+    const shape = new THREE.Shape();
+    shape.moveTo(
+      primitive.cx + primitive.rExt * Math.cos(primitive.angIni),
+      primitive.cy + primitive.rExt * Math.sin(primitive.angIni)
+    );
+    shape.absarc(primitive.cx, primitive.cy, primitive.rExt, primitive.angIni, primitive.angFin, false);
+    shape.lineTo(
+      primitive.cx + primitive.rInt * Math.cos(primitive.angFin),
+      primitive.cy + primitive.rInt * Math.sin(primitive.angFin)
+    );
+    shape.absarc(primitive.cx, primitive.cy, primitive.rInt, primitive.angFin, primitive.angIni, true);
+    shape.closePath();
 
-  const geom = new THREE.ExtrudeGeometry(shape, {
-    depth,
-    bevelEnabled: false,
-    curveSegments: 48,
-  });
+    const geom = new THREE.ExtrudeGeometry(shape, {
+      depth,
+      bevelEnabled: false,
+      curveSegments: 48,
+    });
+    return {
+      geometry: geom,
+      position: [0, 0, primitive.zIni],
+      rotation: [0, 0, 0],
+    };
+  }
+
+  // Fallback AABB geometry for revolve/sweep/blend (full Lathe/Tube/Blend/CSG in Part 8B)
+  const [x1, x2, y1, y2, z1, z2] = computePrimitiveBounds(primitive);
+  const dx = Math.max(0.003, x2 - x1);
+  const dy = Math.max(0.003, y2 - y1);
+  const dz = Math.max(0.003, z2 - z1);
   return {
-    geometry: geom,
-    position: [0, 0, primitive.zIni],
+    geometry: new THREE.BoxGeometry(dx, dy, dz),
+    position: [(x1 + x2) * 0.5, (y1 + y2) * 0.5, (z1 + z2) * 0.5],
     rotation: [0, 0, 0],
   };
 }

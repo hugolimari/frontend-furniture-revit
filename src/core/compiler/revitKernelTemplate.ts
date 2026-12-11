@@ -17,23 +17,29 @@ from Autodesk.Revit.DB import (
     BuiltInParameter,
     Category,
     Color,
+    CombinableElementArray,
     ConnectorElement,
     CurveArrArray,
     CurveArray,
+    ElementTransformUtils,
     FamilyElementVisibility,
     FamilyElementVisibilityType,
     FilteredElementCollector,
     GenericForm,
     GraphicsStyleType,
     GroupTypeId,
+    InstanceVoidCutUtils,
     Line,
     Material,
     Options,
     PlanarFace,
     Plane,
+    ProfilePlaneLocation,
+    ReferenceArray,
     ReferencePlane,
     SketchPlane,
     Solid,
+    SolidSolidCutUtils,
     SpecTypeId,
     Transaction,
     UnitTypeId,
@@ -195,20 +201,405 @@ def loop_stadium(cx, cy, r_minor, half_straight, orientation, z_ft):
     return ca
 
 
-def loop_from_descriptor(desc, z_ft):
+def loop_from_descriptor_offset(desc, z_ft, offset_x_m=0.0, offset_y_m=0.0):
     ltype = desc["type"]
     if ltype == "points":
-        return loop_points(desc["points"], z_ft)
+        pts = desc["points"]
+        if offset_x_m != 0.0 or offset_y_m != 0.0:
+            pts = [[pt[0] + offset_x_m, pt[1] + offset_y_m] for pt in pts]
+        return loop_points(pts, z_ft)
     if ltype == "circle":
-        return loop_circle(desc["cx"], desc["cy"], desc["radius"], z_ft)
+        return loop_circle(desc["cx"] + offset_x_m, desc["cy"] + offset_y_m, desc["radius"], z_ft)
     return loop_stadium(
-        desc["cx"],
-        desc["cy"],
+        desc["cx"] + offset_x_m,
+        desc["cy"] + offset_y_m,
         desc["rMinor"],
         desc["halfStraight"],
         desc["orientation"],
         z_ft,
     )
+
+
+def loop_from_descriptor(desc, z_ft):
+    return loop_from_descriptor_offset(desc, z_ft, 0.0, 0.0)
+
+
+def compute_orthonormal_basis(axis_dir):
+    w = XYZ(float(axis_dir[0]), float(axis_dir[1]), float(axis_dir[2])).Normalize()
+    if math.hypot(w.X, w.Y) < 1e-6:
+        u = XYZ.BasisX
+        v = XYZ.BasisY if w.Z >= 0.0 else XYZ(0.0, -1.0, 0.0)
+    else:
+        u = XYZ.BasisZ.CrossProduct(w).Normalize()
+        v = w.CrossProduct(u).Normalize()
+    return u, v, w
+
+
+def xyz_from_m(vec3):
+    return XYZ(m_ft(float(vec3[0])), m_ft(float(vec3[1])), m_ft(float(vec3[2])))
+
+
+def build_revolution(doc, prim, is_solid):
+    origin_ft = xyz_from_m(prim["axisOrigin"])
+    axis_dir = prim.get("axisDirection") or [0.0, 0.0, 1.0]
+    u_vec, _v_vec, w_vec = compute_orthonormal_basis(axis_dir)
+
+    plane = Plane.CreateByOriginAndBasis(origin_ft, u_vec, w_vec)
+    sp = SketchPlane.Create(doc, plane)
+
+    prof_pts = prim["profile"]
+    pts_3d = []
+    min_h = None
+    max_h = None
+    for pt in prof_pts:
+        r_ft = m_ft(float(pt[0]))
+        h_ft = m_ft(float(pt[1]))
+        if min_h is None or h_ft < min_h:
+            min_h = h_ft
+        if max_h is None or h_ft > max_h:
+            max_h = h_ft
+        pts_3d.append(origin_ft.Add(u_vec.Multiply(r_ft)).Add(w_vec.Multiply(h_ft)))
+
+    ca = CurveArray()
+    n = len(pts_3d)
+    for i in range(n):
+        ca.Append(Line.CreateBound(pts_3d[i], pts_3d[(i + 1) % n]))
+    caa = CurveArrArray()
+    caa.Append(ca)
+
+    pad_ft = m_ft(0.02)
+    axis_p1 = origin_ft.Add(w_vec.Multiply(min_h - pad_ft))
+    axis_p2 = origin_ft.Add(w_vec.Multiply(max_h + pad_ft))
+    axis_line = Line.CreateBound(axis_p1, axis_p2)
+
+    start_ang = float(prim.get("startAngle", 0.0))
+    end_ang = start_ang + float(prim["angle"])
+    return doc.FamilyCreate.NewRevolution(is_solid, caa, sp, axis_line, start_ang, end_ang)
+
+
+def resolve_coplanar_path_plane(path_segments):
+    sample_pts = []
+    for seg in path_segments:
+        sample_pts.append(xyz_from_m(seg["start"]))
+        if seg["kind"] == "arc":
+            sample_pts.append(xyz_from_m(seg["mid"]))
+        sample_pts.append(xyz_from_m(seg["end"]))
+
+    if len(sample_pts) < 2:
+        return None
+
+    p0 = sample_pts[0]
+    v1 = None
+    for pt in sample_pts[1:]:
+        d = pt.Subtract(p0)
+        if d.GetLength() > 1e-6:
+            v1 = d.Normalize()
+            break
+    if v1 is None:
+        return None
+
+    normal = None
+    for pt in sample_pts[1:]:
+        d = pt.Subtract(p0)
+        cr = v1.CrossProduct(d)
+        if cr.GetLength() > 1e-6:
+            normal = cr.Normalize()
+            break
+
+    if normal is None:
+        # All points are collinear: construct any plane containing the line
+        u_vec, _v_vec, _w_vec = compute_orthonormal_basis([v1.X, v1.Y, v1.Z])
+        return Plane.CreateByNormalAndOrigin(u_vec, p0)
+
+    for pt in sample_pts:
+        if abs(pt.Subtract(p0).DotProduct(normal)) > 1e-4:
+            return None
+
+    return Plane.CreateByNormalAndOrigin(normal, p0)
+
+
+def build_sweep_curve(seg):
+    p_start = xyz_from_m(seg["start"])
+    p_end = xyz_from_m(seg["end"])
+    if seg["kind"] == "arc":
+        p_mid = xyz_from_m(seg["mid"])
+        return Arc.Create(p_start, p_end, p_mid)
+    return Line.CreateBound(p_start, p_end)
+
+
+def build_sweep(doc, prim, is_solid):
+    prof_caa = CurveArrArray()
+    prof_caa.Append(loop_from_descriptor(prim["profile"], 0.0))
+    sweep_profile = doc.Application.Create.NewCurveLoopsProfile(prof_caa)
+
+    loc_name = prim.get("profilePlaneLocation", "start")
+    if loc_name == "mid":
+        prof_loc = ProfilePlaneLocation.MidPoint
+    elif loc_name == "end":
+        prof_loc = ProfilePlaneLocation.End
+    else:
+        prof_loc = ProfilePlaneLocation.Start
+
+    path_segments = prim["path"]
+    curves = [build_sweep_curve(seg) for seg in path_segments]
+    coplanar_plane = resolve_coplanar_path_plane(path_segments)
+
+    if coplanar_plane is not None:
+        path_sp = SketchPlane.Create(doc, coplanar_plane)
+        path_ca = CurveArray()
+        for c in curves:
+            path_ca.Append(c)
+        return doc.FamilyCreate.NewSweep(is_solid, path_ca, path_sp, sweep_profile, 0, prof_loc)
+
+    # Non-coplanar 3D path: build ModelCurves on per-segment SketchPlanes and sweep along ReferenceArray
+    ref_array = ReferenceArray()
+    for c in curves:
+        if isinstance(c, Arc):
+            seg_plane = Plane.CreateByNormalAndOrigin(c.Normal, c.Center)
+        else:
+            p0 = c.GetEndPoint(0)
+            p1 = c.GetEndPoint(1)
+            dir_v = p1.Subtract(p0).Normalize()
+            u_vec, _v_vec, _w_vec = compute_orthonormal_basis([dir_v.X, dir_v.Y, dir_v.Z])
+            seg_plane = Plane.CreateByNormalAndOrigin(u_vec, p0)
+        seg_sp = SketchPlane.Create(doc, seg_plane)
+        mc = doc.FamilyCreate.NewModelCurve(c, seg_sp)
+        ref_array.Append(mc.GeometryCurve.Reference)
+
+    return doc.FamilyCreate.NewSweep(is_solid, ref_array, sweep_profile, 0, prof_loc)
+
+
+def build_blend(doc, sp_cache, prim, is_solid):
+    ini_m = float(prim["zIni"])
+    fin_m = float(prim["zFin"])
+    sp, ini_ft = get_or_create_sketch_plane(doc, sp_cache, ini_m, "Z")
+    depth_ft = m_ft(fin_m) - ini_ft
+    top_off = prim.get("topOffset") or [0.0, 0.0]
+    ox = float(top_off[0])
+    oy = float(top_off[1])
+    base_ca = loop_from_descriptor_offset(prim["bottomProfile"], ini_ft, 0.0, 0.0)
+    top_ca = loop_from_descriptor_offset(prim["topProfile"], ini_ft, ox, oy)
+    blend = doc.FamilyCreate.NewBlend(is_solid, top_ca, base_ca, sp)
+    blend.BottomOffset = 0.0
+    blend.TopOffset = depth_ft
+    return blend
+
+
+def loop_bounds_xy_m(desc, ox=0.0, oy=0.0):
+    ltype = desc["type"]
+    if ltype == "circle":
+        cx = float(desc["cx"]) + ox
+        cy = float(desc["cy"]) + oy
+        r = float(desc["radius"])
+        return cx - r, cx + r, cy - r, cy + r
+    if ltype == "stadium":
+        cx = float(desc["cx"]) + ox
+        cy = float(desc["cy"]) + oy
+        r = float(desc["rMinor"])
+        hs = float(desc["halfStraight"])
+        ext_x = (hs + r) if desc["orientation"] == "H" else r
+        ext_y = (hs + r) if desc["orientation"] == "V" else r
+        return cx - ext_x, cx + ext_x, cy - ext_y, cy + ext_y
+    xs = [float(pt[0]) + ox for pt in desc["points"]]
+    ys = [float(pt[1]) + oy for pt in desc["points"]]
+    return min(xs), max(xs), min(ys), max(ys)
+
+
+def compute_primitive_center_m(prim):
+    kind = prim["kind"]
+    if kind == "box":
+        return (
+            (float(prim["x1"]) + float(prim["x2"])) * 0.5,
+            (float(prim["y1"]) + float(prim["y2"])) * 0.5,
+            (float(prim["zIni"]) + float(prim["zFin"])) * 0.5,
+        )
+    if kind == "cylinder":
+        axis = prim.get("axis", "Z")
+        if axis == "X":
+            x1 = float(prim.get("xIni", prim["cx"] - 0.1))
+            x2 = float(prim.get("xFin", prim["cx"] + 0.1))
+            cz = float(prim.get("cz", (prim["zIni"] + prim["zFin"]) * 0.5))
+            return ((x1 + x2) * 0.5, float(prim["cy"]), cz)
+        if axis == "Y":
+            y1 = float(prim.get("yIni", prim["cy"] - 0.1))
+            y2 = float(prim.get("yFin", prim["cy"] + 0.1))
+            cz = float(prim.get("cz", (prim["zIni"] + prim["zFin"]) * 0.5))
+            return (float(prim["cx"]), (y1 + y2) * 0.5, cz)
+        return (float(prim["cx"]), float(prim["cy"]), (float(prim["zIni"]) + float(prim["zFin"])) * 0.5)
+    if kind == "polygon":
+        xs = [float(pt[0]) for pt in prim["outer"]]
+        ys = [float(pt[1]) for pt in prim["outer"]]
+        return ((min(xs) + max(xs)) * 0.5, (min(ys) + max(ys)) * 0.5, (float(prim["zIni"]) + float(prim["zFin"])) * 0.5)
+    if kind == "stadium":
+        return (float(prim["cx"]), float(prim["cy"]), (float(prim["zIni"]) + float(prim["zFin"])) * 0.5)
+    if kind == "arc_band":
+        ang_ini = float(prim["angIni"])
+        ang_fin = float(prim["angFin"])
+        cands = [ang_ini, ang_fin]
+        base_turn = math.floor(ang_ini / (2.0 * math.pi)) * 2.0 * math.pi
+        for turn in (-1, 0, 1, 2):
+            for card in (0.0, math.pi * 0.5, math.pi, math.pi * 1.5):
+                a = base_turn + turn * 2.0 * math.pi + card
+                if ang_ini <= a <= ang_fin:
+                    cands.append(a)
+        xs = []
+        ys = []
+        for a in cands:
+            ca = math.cos(a)
+            sa = math.sin(a)
+            for r in (float(prim["rInt"]), float(prim["rExt"])):
+                xs.append(float(prim["cx"]) + r * ca)
+                ys.append(float(prim["cy"]) + r * sa)
+        return ((min(xs) + max(xs)) * 0.5, (min(ys) + max(ys)) * 0.5, (float(prim["zIni"]) + float(prim["zFin"])) * 0.5)
+    if kind == "blend":
+        b_min_x, b_max_x, b_min_y, b_max_y = loop_bounds_xy_m(prim["bottomProfile"])
+        top_off = prim.get("topOffset") or [0.0, 0.0]
+        t_min_x, t_max_x, t_min_y, t_max_y = loop_bounds_xy_m(
+            prim["topProfile"], float(top_off[0]), float(top_off[1])
+        )
+        return (
+            (min(b_min_x, t_min_x) + max(b_max_x, t_max_x)) * 0.5,
+            (min(b_min_y, t_min_y) + max(b_max_y, t_max_y)) * 0.5,
+            (float(prim["zIni"]) + float(prim["zFin"])) * 0.5,
+        )
+    if kind == "revolve":
+        orig = prim["axisOrigin"]
+        u_vec, v_vec, w_vec = compute_orthonormal_basis(prim.get("axisDirection") or [0.0, 0.0, 1.0])
+        u_arr = (u_vec.X, u_vec.Y, u_vec.Z)
+        v_arr = (v_vec.X, v_vec.Y, v_vec.Z)
+        w_arr = (w_vec.X, w_vec.Y, w_vec.Z)
+        start_ang = float(prim.get("startAngle", 0.0))
+        end_ang = start_ang + float(prim["angle"])
+        full_circle = (end_ang - start_ang) >= (2.0 * math.pi - 1e-6)
+        b_min = [1e18, 1e18, 1e18]
+        b_max = [-1e18, -1e18, -1e18]
+        for pt in prim["profile"]:
+            r = float(pt[0])
+            h = float(pt[1])
+            for axis_i in range(3):
+                c = float(orig[axis_i]) + w_arr[axis_i] * h
+                a = r * u_arr[axis_i]
+                b = r * v_arr[axis_i]
+                amp = math.hypot(a, b)
+                if amp < 1e-10:
+                    if c < b_min[axis_i]:
+                        b_min[axis_i] = c
+                    if c > b_max[axis_i]:
+                        b_max[axis_i] = c
+                elif full_circle:
+                    if c - amp < b_min[axis_i]:
+                        b_min[axis_i] = c - amp
+                    if c + amp > b_max[axis_i]:
+                        b_max[axis_i] = c + amp
+                else:
+                    cands = [start_ang, end_ang]
+                    phi = math.atan2(b, a)
+                    base_k = int(math.floor((start_ang - phi) / math.pi)) - 1
+                    for k in range(base_k, base_k + 7):
+                        th = phi + k * math.pi
+                        if start_ang - 1e-9 <= th <= end_ang + 1e-9:
+                            cands.append(th)
+                    for th in cands:
+                        val = c + a * math.cos(th) + b * math.sin(th)
+                        if val < b_min[axis_i]:
+                            b_min[axis_i] = val
+                        if val > b_max[axis_i]:
+                            b_max[axis_i] = val
+        return (
+            (b_min[0] + b_max[0]) * 0.5,
+            (b_min[1] + b_max[1]) * 0.5,
+            (b_min[2] + b_max[2]) * 0.5,
+        )
+    if kind == "sweep":
+        xs = []
+        ys = []
+        zs = []
+        for seg in prim["path"]:
+            pts = [seg["start"], seg["end"]]
+            if seg["kind"] == "arc":
+                pts.append(seg["mid"])
+            for pt in pts:
+                xs.append(float(pt[0]))
+                ys.append(float(pt[1]))
+                zs.append(float(pt[2]))
+        return ((min(xs) + max(xs)) * 0.5, (min(ys) + max(ys)) * 0.5, (min(zs) + max(zs)) * 0.5)
+    return (0.0, 0.0, 0.0)
+
+
+def apply_local_rotation(doc, elem, prim):
+    rot = prim.get("rotation")
+    if not rot or len(rot) != 3:
+        return
+    rx = float(rot[0])
+    ry = float(rot[1])
+    rz = float(rot[2])
+    if abs(rx) < 1e-7 and abs(ry) < 1e-7 and abs(rz) < 1e-7:
+        return
+    piv_m = prim.get("pivot")
+    if not piv_m or len(piv_m) != 3:
+        piv_m = compute_primitive_center_m(prim)
+    piv_ft = xyz_from_m(piv_m)
+    if abs(rx) >= 1e-7:
+        axis_x = Line.CreateBound(piv_ft, piv_ft.Add(XYZ.BasisX))
+        ElementTransformUtils.RotateElement(doc, elem.Id, axis_x, rx)
+    if abs(ry) >= 1e-7:
+        axis_y = Line.CreateBound(piv_ft, piv_ft.Add(XYZ.BasisY))
+        ElementTransformUtils.RotateElement(doc, elem.Id, axis_y, ry)
+    if abs(rz) >= 1e-7:
+        axis_z = Line.CreateBound(piv_ft, piv_ft.Add(XYZ.BasisZ))
+        ElementTransformUtils.RotateElement(doc, elem.Id, axis_z, rz)
+
+
+def apply_void_cut(doc, solid_elem, void_elem):
+    if solid_elem is None or void_elem is None:
+        return False
+    try:
+        if InstanceVoidCutUtils.CanBeCutWithVoid(solid_elem) and InstanceVoidCutUtils.IsVoidInstanceCuttingElement(void_elem):
+            if not InstanceVoidCutUtils.InstanceVoidCutExists(solid_elem, void_elem):
+                InstanceVoidCutUtils.AddInstanceVoidCut(doc, solid_elem, void_elem)
+            return True
+    except Exception:
+        pass
+    try:
+        if SolidSolidCutUtils.IsAllowedForSolidCut(solid_elem):
+            SolidSolidCutUtils.AddCutBetweenSolids(doc, solid_elem, void_elem)
+            return True
+    except Exception:
+        pass
+    try:
+        comb = CombinableElementArray()
+        comb.Append(solid_elem)
+        comb.Append(void_elem)
+        doc.CombineElements(comb)
+        return True
+    except Exception:
+        return False
+
+
+def create_primitive_form(doc, sp_cache, prim, is_solid):
+    kind = prim["kind"]
+    if kind == "revolve":
+        return build_revolution(doc, prim, is_solid)
+    if kind == "sweep":
+        return build_sweep(doc, prim, is_solid)
+    if kind == "blend":
+        return build_blend(doc, sp_cache, prim, is_solid)
+
+    axis = prim.get("axis", "Z") if kind == "cylinder" else "Z"
+    if axis == "X":
+        ini_m = float(prim.get("xIni", prim["cx"] - 0.1))
+        fin_m = float(prim.get("xFin", prim["cx"] + 0.1))
+    elif axis == "Y":
+        ini_m = float(prim.get("yIni", prim["cy"] - 0.1))
+        fin_m = float(prim.get("yFin", prim["cy"] + 0.1))
+    else:
+        ini_m = float(prim["zIni"])
+        fin_m = float(prim["zFin"])
+
+    sp, ini_ft = get_or_create_sketch_plane(doc, sp_cache, ini_m, axis)
+    depth_ft = m_ft(fin_m) - ini_ft
+    caa = build_profile(prim, ini_ft)
+    return doc.FamilyCreate.NewExtrusion(is_solid, caa, sp, depth_ft)
 
 
 def build_arc_band_profile(p, z_ft):
@@ -847,26 +1238,21 @@ def main():
 
         sp_cache = {}
         subcat_cache = {}
-        for prim in payload["primitives"]:
+        created_forms = {}
+        solid_prims = [p for p in payload["primitives"] if not p.get("isVoid")]
+        void_prims = [p for p in payload["primitives"] if p.get("isVoid")]
+
+        for prim in solid_prims:
             current_prim_id = prim["id"]
             current_prim_kind = prim["kind"]
-            current_z_range = "%.4f..%.4f" % (prim["zIni"], prim["zFin"])
-
-            axis = prim.get("axis", "Z") if prim["kind"] == "cylinder" else "Z"
-            if axis == "X":
-                ini_m = float(prim.get("xIni", prim["cx"] - 0.1))
-                fin_m = float(prim.get("xFin", prim["cx"] + 0.1))
-            elif axis == "Y":
-                ini_m = float(prim.get("yIni", prim["cy"] - 0.1))
-                fin_m = float(prim.get("yFin", prim["cy"] + 0.1))
+            if "zIni" in prim and "zFin" in prim:
+                current_z_range = "%.4f..%.4f" % (prim["zIni"], prim["zFin"])
             else:
-                ini_m = float(prim["zIni"])
-                fin_m = float(prim["zFin"])
+                current_z_range = "3D"
 
-            sp, ini_ft = get_or_create_sketch_plane(doc, sp_cache, ini_m, axis)
-            depth_ft = m_ft(fin_m) - ini_ft
-            caa = build_profile(prim, ini_ft)
-            ext = doc.FamilyCreate.NewExtrusion(True, caa, sp, depth_ft)
+            ext = create_primitive_form(doc, sp_cache, prim, True)
+            apply_local_rotation(doc, ext, prim)
+            created_forms[prim["id"]] = ext
 
             p_mat = ext.get_Parameter(BuiltInParameter.MATERIAL_ID_PARAM)
             if p_mat is not None:
@@ -889,6 +1275,39 @@ def main():
                 p_is_vis = ext.get_Parameter(BuiltInParameter.IS_VISIBLE_PARAM)
                 if p_is_vis is not None:
                     fm.AssociateElementParameterToFamilyParameter(p_is_vis, fam_vis_params[vis_id])
+
+        void_cuts_applied = 0
+        if len(void_prims) > 0:
+            for prim in void_prims:
+                current_prim_id = prim["id"]
+                current_prim_kind = "void_%s" % prim["kind"]
+                if "zIni" in prim and "zFin" in prim:
+                    current_z_range = "%.4f..%.4f" % (prim["zIni"], prim["zFin"])
+                else:
+                    current_z_range = "3D"
+
+                void_form = create_primitive_form(doc, sp_cache, prim, False)
+                apply_local_rotation(doc, void_form, prim)
+                created_forms[prim["id"]] = void_form
+
+                configure_lod(void_form, prim["lod"])
+
+                vis_id = prim.get("visibilityParamId")
+                if vis_id and vis_id in fam_vis_params:
+                    p_is_vis = void_form.get_Parameter(BuiltInParameter.IS_VISIBLE_PARAM)
+                    if p_is_vis is not None:
+                        fm.AssociateElementParameterToFamilyParameter(p_is_vis, fam_vis_params[vis_id])
+
+            doc.Regenerate()
+            for prim in void_prims:
+                current_prim_id = prim["id"]
+                current_prim_kind = "void_cut"
+                current_z_range = "cut"
+                void_form = created_forms.get(prim["id"])
+                for target_id in (prim.get("cutTargetIds") or []):
+                    target_form = created_forms.get(target_id)
+                    if apply_void_cut(doc, target_form, void_form):
+                        void_cuts_applied += 1
 
         sym_lines = payload.get("symbolicLines", [])
         for sym in sym_lines:
@@ -941,10 +1360,12 @@ def main():
 
         t.Commit()
         summary_parts = [
-            u"%d sólidos" % len(payload["primitives"]),
+            u"%d sólidos" % len(solid_prims),
             u"%d parámetros de material" % len(fam_mat_params),
             u"%d planos de referencia fuertes" % ref_planes_count,
         ]
+        if len(void_prims) > 0:
+            summary_parts.append(u"%d vacíos (%d cortes)" % (len(void_prims), void_cuts_applied))
         if len(sym_lines) > 0:
             summary_parts.append(u"%d líneas simbólicas 2D" % len(sym_lines))
         if mep_count > 0:

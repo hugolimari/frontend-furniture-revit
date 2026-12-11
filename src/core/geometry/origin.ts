@@ -5,7 +5,9 @@ import {
   ModelIR,
   OriginMode,
   SolidPrimitive,
+  SweepPathSegment,
   SymbolicLine2D,
+  Vec3,
 } from '../types';
 import { quantizeMeters, validateModelIR } from './sanitizer';
 
@@ -89,11 +91,34 @@ function translateLoop2D(loop: Loop2D, dx: number, dy: number): Loop2D {
   };
 }
 
+function translateVec3XY(v: Vec3, dx: number, dy: number): Vec3 {
+  return [v[0] + dx, v[1] + dy, v[2]];
+}
+
+function translateSweepSegment(seg: SweepPathSegment, dx: number, dy: number): SweepPathSegment {
+  if (seg.kind === 'line') {
+    return {
+      kind: 'line',
+      start: translateVec3XY(seg.start, dx, dy),
+      end: translateVec3XY(seg.end, dx, dy),
+    };
+  }
+  return {
+    kind: 'arc',
+    start: translateVec3XY(seg.start, dx, dy),
+    mid: translateVec3XY(seg.mid, dx, dy),
+    end: translateVec3XY(seg.end, dx, dy),
+  };
+}
+
 function translatePrimitive(p: SolidPrimitive, dx: number, dy: number): SolidPrimitive {
+  const shiftedPivot = p.pivot ? { pivot: translateVec3XY(p.pivot, dx, dy) } : {};
+
   switch (p.kind) {
     case 'box':
       return {
         ...p,
+        ...shiftedPivot,
         x1: p.x1 + dx,
         x2: p.x2 + dx,
         y1: p.y1 + dy,
@@ -102,6 +127,7 @@ function translatePrimitive(p: SolidPrimitive, dx: number, dy: number): SolidPri
     case 'cylinder':
       return {
         ...p,
+        ...shiftedPivot,
         cx: p.cx + dx,
         cy: p.cy + dy,
         ...(p.xIni !== undefined ? { xIni: p.xIni + dx } : {}),
@@ -112,20 +138,42 @@ function translatePrimitive(p: SolidPrimitive, dx: number, dy: number): SolidPri
     case 'polygon':
       return {
         ...p,
+        ...shiftedPivot,
         outer: p.outer.map(([x, y]) => [x + dx, y + dy]),
         ...(p.holes ? { holes: p.holes.map((h) => translateLoop2D(h, dx, dy)) } : {}),
       };
     case 'stadium':
       return {
         ...p,
+        ...shiftedPivot,
         cx: p.cx + dx,
         cy: p.cy + dy,
       };
     case 'arc_band':
       return {
         ...p,
+        ...shiftedPivot,
         cx: p.cx + dx,
         cy: p.cy + dy,
+      };
+    case 'revolve':
+      return {
+        ...p,
+        ...shiftedPivot,
+        axisOrigin: translateVec3XY(p.axisOrigin, dx, dy),
+      };
+    case 'sweep':
+      return {
+        ...p,
+        ...shiftedPivot,
+        path: p.path.map((seg) => translateSweepSegment(seg, dx, dy)),
+      };
+    case 'blend':
+      return {
+        ...p,
+        ...shiftedPivot,
+        bottomProfile: translateLoop2D(p.bottomProfile, dx, dy),
+        topProfile: translateLoop2D(p.topProfile, dx, dy),
       };
   }
 }

@@ -66,7 +66,9 @@ describe('cocina_modular template & Revit 2027 compiler integration', () => {
 
           // Minimum extrusion & box dims invariant
           for (const p of model.primitives) {
-            expect(p.zFin - p.zIni).toBeGreaterThanOrEqual(MIN_CURVE_METERS);
+            if ('zIni' in p) {
+              expect(p.zFin - p.zIni).toBeGreaterThanOrEqual(MIN_CURVE_METERS);
+            }
             if (p.kind === 'box') {
               expect(p.x2 - p.x1).toBeGreaterThanOrEqual(MIN_CURVE_METERS);
               expect(p.y2 - p.y1).toBeGreaterThanOrEqual(MIN_CURVE_METERS);

@@ -81,9 +81,35 @@ function computePrimitiveMetrics(
         4 * prim.innerHole.rMinor * prim.innerHole.halfStraight;
       profileArea = Math.max(0, profileArea - holeArea);
     }
-  } else {
+  } else if (prim.kind === 'arc_band') {
     const sweep = Math.max(0, prim.angFin - prim.angIni);
     profileArea = 0.5 * sweep * (prim.rExt * prim.rExt - prim.rInt * prim.rInt);
+  } else if (prim.kind === 'blend') {
+    const aBot = computeLoopArea2D(prim.bottomProfile);
+    const aTop = computeLoopArea2D(prim.topProfile);
+    // Prismatoid / frustum volume formula: h/3 * (A1 + A2 + sqrt(A1*A2))
+    const h = Math.max(0, prim.zFin - prim.zIni);
+    const volumeM3 = (h / 3) * (aBot + aTop + Math.sqrt(aBot * aTop));
+    const areaM2 = Math.max(aBot, aTop);
+    return { areaM2, volumeM3 };
+  } else if (prim.kind === 'revolve') {
+    // Pappus's centroid theorem for revolution volume: V = angle * area * centroid_r
+    const profArea = Math.abs(signedArea2D(prim.profile));
+    const avgR =
+      prim.profile.reduce((acc, pt) => acc + pt[0], 0) / Math.max(1, prim.profile.length);
+    const volumeM3 = Math.max(0, prim.angle * avgR * profArea);
+    return { areaM2: (lengthMm / 1000) * (widthMm / 1000), volumeM3 };
+  } else {
+    // sweep: cross-section area * approximate trajectory extent
+    const secArea = computeLoopArea2D(prim.profile);
+    let approxLen = 0;
+    for (const seg of prim.path) {
+      const dxS = seg.end[0] - seg.start[0];
+      const dyS = seg.end[1] - seg.start[1];
+      const dzS = seg.end[2] - seg.start[2];
+      approxLen += Math.hypot(dxS, dyS, dzS);
+    }
+    return { areaM2: (lengthMm / 1000) * (widthMm / 1000), volumeM3: secArea * approxLen };
   }
   const volumeM3 = profileArea * dz;
   const areaM2 = dz <= Math.max(dx, dy) ? profileArea : (lengthMm / 1000) * (widthMm / 1000);
@@ -125,6 +151,7 @@ export function computeBomSummary(model: ModelIR): BomSummary {
   let orderCounter = 0;
 
   for (const prim of active) {
+    if (prim.isVoid) continue;
     const [x1, x2, y1, y2, z1, z2] = computePrimitiveBounds(prim);
     const dx = Math.max(0, x2 - x1);
     const dy = Math.max(0, y2 - y1);

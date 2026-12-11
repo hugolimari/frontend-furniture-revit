@@ -9,6 +9,8 @@ export type RevitCategoryId =
   | 'OST_GenericModel';
 
 export type ParamValue = number | boolean | string;
+export type Vec2 = [number, number];
+export type Vec3 = [number, number, number];
 export type Bounds3D = [number, number, number, number, number, number]; // [minX, maxX, minY, maxY, minZ, maxZ]
 
 export const MIN_CURVE_METERS = 0.003;
@@ -46,94 +48,154 @@ export type Loop2D =
       orientation: 'H' | 'V';
     };
 
-export type SolidPrimitive =
+export type SweepProfilePlaneLocation = 'start' | 'mid' | 'end';
+
+export type SweepPathSegment =
   | {
-      kind: 'box';
-      id: string;
-      x1: number;
-      y1: number;
-      x2: number;
-      y2: number;
-      zIni: number;
-      zFin: number;
-      materialId: string;
-      lod: LodVisibility;
-      visibilityParamId?: string;
-      partRole?: PartRole;
-      subcategory?: string;
-      edgeBanding?: Partial<EdgeBandSpec>;
+      kind: 'line';
+      start: Vec3;
+      end: Vec3;
     }
   | {
-      kind: 'cylinder';
-      id: string;
-      cx: number;
-      cy: number;
-      radius: number;
-      zIni: number;
-      zFin: number;
-      axis?: 'Z' | 'X' | 'Y';
-      xIni?: number;
-      xFin?: number;
-      yIni?: number;
-      yFin?: number;
-      cz?: number;
-      materialId: string;
-      lod: LodVisibility;
-      visibilityParamId?: string;
-      partRole?: PartRole;
-      subcategory?: string;
-      edgeBanding?: Partial<EdgeBandSpec>;
-    }
-  | {
-      kind: 'polygon';
-      id: string;
-      outer: Array<[number, number]>;
-      holes?: Loop2D[];
-      zIni: number;
-      zFin: number;
-      materialId: string;
-      lod: LodVisibility;
-      visibilityParamId?: string;
-      partRole?: PartRole;
-      subcategory?: string;
-      edgeBanding?: Partial<EdgeBandSpec>;
-    }
-  | {
-      kind: 'stadium';
-      id: string;
-      cx: number;
-      cy: number;
-      rMinor: number;
-      halfStraight: number;
-      orientation: 'H' | 'V';
-      innerHole?: { rMinor: number; halfStraight: number };
-      zIni: number;
-      zFin: number;
-      materialId: string;
-      lod: LodVisibility;
-      visibilityParamId?: string;
-      partRole?: PartRole;
-      subcategory?: string;
-      edgeBanding?: Partial<EdgeBandSpec>;
-    }
-  | {
-      kind: 'arc_band';
-      id: string;
-      cx: number;
-      cy: number;
-      rInt: number;
-      rExt: number;
-      angIni: number;
-      angFin: number;
-      zIni: number;
-      zFin: number;
-      materialId: string;
-      lod: LodVisibility;
-      visibilityParamId?: string;
-      partRole?: PartRole;
-      subcategory?: string;
-      edgeBanding?: Partial<EdgeBandSpec>;
+      kind: 'arc';
+      start: Vec3;
+      end: Vec3;
+      /** Any interior point on the 3D circular arc between `start` and `end`. */
+      mid: Vec3;
     };
+
+export interface PrimitiveBase {
+  id: string;
+  materialId: string;
+  lod: LodVisibility;
+  visibilityParamId?: string;
+  partRole?: PartRole;
+  subcategory?: string;
+  edgeBanding?: Partial<EdgeBandSpec>;
+  /**
+   * Optional local 3D Euler rotation `[rx, ry, rz]` in radians applied sequentially
+   * around world X -> Y -> Z (`M = Rz(rz) * Ry(ry) * Rx(rx)`) about `pivot`.
+   */
+  rotation?: Vec3;
+  /**
+   * Optional 3D rotation pivot `[x, y, z]` in meters (world space).
+   * Defaults to the center of the primitive's unrotated bounding box when omitted.
+   */
+  pivot?: Vec3;
+  /**
+   * When true, generates a Revit Void form (`isSolid = false`) instead of a solid
+   * and excludes this primitive from the positive furniture bounds envelope.
+   */
+  isVoid?: boolean;
+  /**
+   * Optional list of solid primitive IDs cut by this void primitive.
+   * Only valid when `isVoid` is `true`. Must reference existing non-void primitives and never self.
+   */
+  cutTargetIds?: string[];
+}
+
+export interface BoxPrimitive extends PrimitiveBase {
+  kind: 'box';
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  zIni: number;
+  zFin: number;
+}
+
+export interface CylinderPrimitive extends PrimitiveBase {
+  kind: 'cylinder';
+  cx: number;
+  cy: number;
+  radius: number;
+  zIni: number;
+  zFin: number;
+  axis?: 'Z' | 'X' | 'Y';
+  xIni?: number;
+  xFin?: number;
+  yIni?: number;
+  yFin?: number;
+  cz?: number;
+}
+
+export interface PolygonPrimitive extends PrimitiveBase {
+  kind: 'polygon';
+  outer: Array<[number, number]>;
+  holes?: Loop2D[];
+  zIni: number;
+  zFin: number;
+}
+
+export interface StadiumPrimitive extends PrimitiveBase {
+  kind: 'stadium';
+  cx: number;
+  cy: number;
+  rMinor: number;
+  halfStraight: number;
+  orientation: 'H' | 'V';
+  innerHole?: { rMinor: number; halfStraight: number };
+  zIni: number;
+  zFin: number;
+}
+
+export interface ArcBandPrimitive extends PrimitiveBase {
+  kind: 'arc_band';
+  cx: number;
+  cy: number;
+  rInt: number;
+  rExt: number;
+  angIni: number;
+  angFin: number;
+  zIni: number;
+  zFin: number;
+}
+
+export interface RevolvePrimitive extends PrimitiveBase {
+  kind: 'revolve';
+  /** Closed 2D profile polygon in `(radius >= 0, heightAlongAxis)` coordinates in meters. */
+  profile: Vec2[];
+  /** 3D point on the revolution axis in meters. */
+  axisOrigin: Vec3;
+  /** Revolution axis direction vector (defaults to `[0, 0, 1]`, normalized by sanitizer). */
+  axisDirection?: Vec3;
+  /** Revolution sweep angle in radians, in `[0.05, 2*PI]`. */
+  angle: number;
+  /** Optional start angle offset in radians (defaults to `0`). */
+  startAngle?: number;
+}
+
+export interface SweepPrimitive extends PrimitiveBase {
+  kind: 'sweep';
+  /** Closed 2D cross-section profile in local normal plane `(u, v)` in meters. */
+  profile: Loop2D;
+  /** Ordered, contiguous 3D trajectory composed of lines and 3-point circular arcs. */
+  path: SweepPathSegment[];
+  /** Location along the first path curve where the profile plane sits (defaults to `'start'`). */
+  profilePlaneLocation?: SweepProfilePlaneLocation;
+}
+
+export interface BlendPrimitive extends PrimitiveBase {
+  kind: 'blend';
+  /** Closed 2D bottom profile loop at `zIni`. */
+  bottomProfile: Loop2D;
+  /** Closed 2D top profile loop at `zFin`. */
+  topProfile: Loop2D;
+  zIni: number;
+  zFin: number;
+  /** Optional relative XY offset `[dx, dy]` in meters applied to `topProfile`. */
+  topOffset?: Vec2;
+}
+
+export type SolidPrimitive =
+  | BoxPrimitive
+  | CylinderPrimitive
+  | PolygonPrimitive
+  | StadiumPrimitive
+  | ArcBandPrimitive
+  | RevolvePrimitive
+  | SweepPrimitive
+  | BlendPrimitive;
 
 export type SymbolicLine2D =
   | {

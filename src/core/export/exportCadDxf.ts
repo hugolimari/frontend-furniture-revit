@@ -1,3 +1,4 @@
+import { computePrimitiveBounds } from '../geometry/sanitizer';
 import { ModelIR, SolidPrimitive, SymbolicLine2D } from '../types';
 import {
   buildMaterialMap,
@@ -238,16 +239,29 @@ function emitPrimitiveEntities(prim: SolidPrimitive, layer: string): string[] {
     return out;
   }
 
-  const arcPts = sampleArcBandPoints(
-    prim.cx,
-    prim.cy,
-    prim.rInt,
-    prim.rExt,
-    prim.angIni,
-    prim.angFin,
-    24
-  );
-  return emitExtrudedLoopFaces(layer, arcPts, prim.zIni, prim.zFin);
+  if (prim.kind === 'arc_band') {
+    const arcPts = sampleArcBandPoints(
+      prim.cx,
+      prim.cy,
+      prim.rInt,
+      prim.rExt,
+      prim.angIni,
+      prim.angFin,
+      24
+    );
+    return emitExtrudedLoopFaces(layer, arcPts, prim.zIni, prim.zFin);
+  }
+
+  // Fallback bounding box representation for 3D primitives (revolve/sweep/blend; full mesh in Part 8B)
+  const [x1, x2, y1, y2, z1, z2] = computePrimitiveBounds(prim);
+  return [
+    ...dxf3DFace(layer, [x1, y1, z1], [x2, y1, z1], [x2, y2, z1], [x1, y2, z1]),
+    ...dxf3DFace(layer, [x1, y1, z2], [x2, y1, z2], [x2, y2, z2], [x1, y2, z2]),
+    ...dxf3DFace(layer, [x1, y1, z1], [x2, y1, z1], [x2, y1, z2], [x1, y1, z2]),
+    ...dxf3DFace(layer, [x2, y1, z1], [x2, y2, z1], [x2, y2, z2], [x2, y1, z2]),
+    ...dxf3DFace(layer, [x2, y2, z1], [x1, y2, z1], [x1, y2, z2], [x2, y2, z2]),
+    ...dxf3DFace(layer, [x1, y2, z1], [x1, y1, z1], [x1, y1, z2], [x1, y2, z2]),
+  ];
 }
 
 /**
@@ -335,6 +349,7 @@ export function exportCadDxf(model: ModelIR): string {
 
   lines.push('0', 'SECTION', '2', 'ENTITIES');
   for (const prim of active) {
+    if (prim.isVoid) continue;
     const matId = matMap[prim.materialId]?.id ?? prim.materialId;
     lines.push(...emitPrimitiveEntities(prim, sanitizeLayerName(matId)));
   }

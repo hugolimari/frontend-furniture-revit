@@ -58,7 +58,9 @@ describe('mueble_tv_alistonado template & Revit 2027 compiler integration', () =
         }
 
         for (const p of model.primitives) {
-          expect(p.zFin - p.zIni).toBeGreaterThanOrEqual(MIN_CURVE_METERS);
+          if ('zIni' in p) {
+            expect(p.zFin - p.zIni).toBeGreaterThanOrEqual(MIN_CURVE_METERS);
+          }
         }
 
         const py = compileRevit2027(model);

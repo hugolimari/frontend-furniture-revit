@@ -313,7 +313,95 @@ export type UiMessageKey =
   | 'viewport.pieceMaterial'
   | 'viewport.pieceSizeMm'
   | 'viewport.pieceClose'
-  | 'viewport.shortcutsHint';
+  | 'viewport.shortcutsHint'
+  | 'viewport.brepErrorBadge'
+  | 'topbar.customBuilder'
+  | 'topbar.customBuilderTooltip'
+  | 'catalog.customBadge'
+  | 'catalog.filterCustom'
+  | 'catalog.openBuilder'
+  | 'catalog.editCustom'
+  | 'builder.title'
+  | 'builder.subtitle'
+  | 'builder.close'
+  | 'builder.selectTemplate'
+  | 'builder.newBlank'
+  | 'builder.duplicateFromExample'
+  | 'builder.duplicateCurrent'
+  | 'builder.deleteTemplate'
+  | 'builder.importJson'
+  | 'builder.exportJson'
+  | 'builder.saveApply'
+  | 'builder.savedBanner'
+  | 'builder.deletedBanner'
+  | 'builder.importedBanner'
+  | 'builder.importedRenamedBanner'
+  | 'builder.importReadError'
+  | 'builder.exportInvalidHint'
+  | 'builder.statusValid'
+  | 'builder.statusErrors'
+  | 'builder.click3dHint'
+  | 'builder.tab.parts'
+  | 'builder.tab.params'
+  | 'builder.tab.materials'
+  | 'builder.tab.meta'
+  | 'builder.parts.title'
+  | 'builder.parts.addPart'
+  | 'builder.parts.addRepeat'
+  | 'builder.parts.empty'
+  | 'builder.parts.selectHint'
+  | 'builder.parts.kind'
+  | 'builder.parts.id'
+  | 'builder.parts.material'
+  | 'builder.parts.role'
+  | 'builder.parts.subcategory'
+  | 'builder.parts.visibilityParam'
+  | 'builder.parts.none'
+  | 'builder.parts.when'
+  | 'builder.parts.transformTitle'
+  | 'builder.parts.enableRotation'
+  | 'builder.parts.voidTitle'
+  | 'builder.parts.isVoid'
+  | 'builder.parts.cutTargets'
+  | 'builder.parts.shorthandRepeat'
+  | 'builder.parts.repeatConfig'
+  | 'builder.parts.repeatVarName'
+  | 'builder.parts.repeatIndexVar'
+  | 'builder.parts.repeatCount'
+  | 'builder.parts.repeatStart'
+  | 'builder.parts.repeatStep'
+  | 'builder.parts.repeatVars'
+  | 'builder.parts.repeatChildren'
+  | 'builder.parts.addChildPart'
+  | 'builder.parts.vertices'
+  | 'builder.parts.addVertex'
+  | 'builder.parts.profileRz'
+  | 'builder.parts.addPoint'
+  | 'builder.parts.sweepPath'
+  | 'builder.parts.addLineSeg'
+  | 'builder.parts.addArcSeg'
+  | 'builder.parts.holes'
+  | 'builder.parts.addHole'
+  | 'builder.params.title'
+  | 'builder.params.addNumber'
+  | 'builder.params.addBoolean'
+  | 'builder.params.addEnum'
+  | 'builder.params.clampsTitle'
+  | 'builder.params.addClamp'
+  | 'builder.params.varsTitle'
+  | 'builder.params.addVar'
+  | 'builder.materials.title'
+  | 'builder.materials.add'
+  | 'builder.symbolic.title'
+  | 'builder.symbolic.addLine'
+  | 'builder.symbolic.addArc'
+  | 'builder.symbolic.addRepeat'
+  | 'builder.meta.title'
+  | 'builder.meta.rawJsonTitle'
+  | 'builder.meta.applyJson'
+  | 'builder.formula.availableVars'
+  | 'builder.formula.invalid'
+  | 'builder.emptySavedHint';
 
 const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
   es: {
@@ -659,6 +747,94 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'viewport.pieceSizeMm': 'Dimensiones',
     'viewport.pieceClose': 'Deseleccionar pieza',
     'viewport.shortcutsHint': '1–5 Vistas · F Encuadrar',
+    'viewport.brepErrorBadge': '{count} pieza(s) con error B-Rep',
+    'topbar.customBuilder': 'Plantillas Propias',
+    'topbar.customBuilderTooltip': 'Abrir Editor Visual de Plantillas Propias',
+    'catalog.customBadge': 'Propia',
+    'catalog.filterCustom': 'Propias',
+    'catalog.openBuilder': 'Editor de Plantillas Propias',
+    'catalog.editCustom': 'Editar plantilla propia',
+    'builder.title': 'Editor de Plantillas Propias',
+    'builder.subtitle': 'Crea, duplica y edita familias paramétricas declarativas con vista 3D en vivo.',
+    'builder.close': 'Cerrar editor',
+    'builder.selectTemplate': 'Plantilla activa en editor',
+    'builder.newBlank': 'Nueva desde cero',
+    'builder.duplicateFromExample': 'Duplicar ejemplo',
+    'builder.duplicateCurrent': 'Duplicar actual',
+    'builder.deleteTemplate': 'Eliminar',
+    'builder.importJson': 'Importar .json',
+    'builder.exportJson': 'Exportar .json',
+    'builder.saveApply': 'Guardar y usar',
+    'builder.savedBanner': 'Plantilla propia "{name}" guardada y activada.',
+    'builder.deletedBanner': 'Plantilla propia eliminada.',
+    'builder.importedBanner': 'Plantilla propia "{name}" importada correctamente.',
+    'builder.importedRenamedBanner': 'Plantilla importada como "{name}" (ID renombrado para evitar colisión).',
+    'builder.importReadError': 'No se pudo leer el archivo JSON de plantilla.',
+    'builder.exportInvalidHint': 'Corrige los errores antes de exportar o guardar.',
+    'builder.statusValid': 'Plantilla válida · {count} sólido(s)',
+    'builder.statusErrors': '{count} error(es) detectado(s)',
+    'builder.click3dHint': 'Haz clic en cualquier pieza del visor 3D para editarla aquí.',
+    'builder.tab.parts': 'Piezas',
+    'builder.tab.params': 'Parámetros',
+    'builder.tab.materials': 'Materiales / 2D',
+    'builder.tab.meta': 'General / JSON',
+    'builder.parts.title': 'Árbol de piezas geométricas',
+    'builder.parts.addPart': 'Añadir pieza',
+    'builder.parts.addRepeat': '+ Repeat',
+    'builder.parts.empty': 'Sin piezas todavía. Añade una primitiva o un bloque repeat.',
+    'builder.parts.selectHint': 'Selecciona una pieza de la lista o haz clic en el visor 3D.',
+    'builder.parts.kind': 'Tipo de geometría',
+    'builder.parts.id': 'ID de pieza (admite ${var})',
+    'builder.parts.material': 'Material',
+    'builder.parts.role': 'Rol BOM',
+    'builder.parts.subcategory': 'Subcategoría Revit',
+    'builder.parts.visibilityParam': 'Visibilidad Yes/No',
+    'builder.parts.none': 'Ninguna',
+    'builder.parts.when': 'Condición estructural (when)',
+    'builder.parts.transformTitle': 'Rotación 3D y Pivote',
+    'builder.parts.enableRotation': 'Habilitar rotación 3D (radianes ZYX)',
+    'builder.parts.voidTitle': 'Vacío / Corte Booleano (Void)',
+    'builder.parts.isVoid': 'Marcar como volumen vacío (isVoid)',
+    'builder.parts.cutTargets': 'IDs de sólidos a cortar (separados por coma)',
+    'builder.parts.shorthandRepeat': 'Repetición directa (repeat) en esta pieza',
+    'builder.parts.repeatConfig': 'Configuración del bloque repeat',
+    'builder.parts.repeatVarName': 'Variable de iteración (varName)',
+    'builder.parts.repeatIndexVar': 'Índice 0..N-1 opcional (indexVarName)',
+    'builder.parts.repeatCount': 'Cantidad (countExpr)',
+    'builder.parts.repeatStart': 'Inicio (startExpr)',
+    'builder.parts.repeatStep': 'Paso (stepExpr)',
+    'builder.parts.repeatVars': 'Variables locales del repeat',
+    'builder.parts.repeatChildren': 'Piezas hijas del repeat',
+    'builder.parts.addChildPart': '+ Pieza hija',
+    'builder.parts.vertices': 'Vértices 2D [x, y]',
+    'builder.parts.addVertex': '+ Vértice',
+    'builder.parts.profileRz': 'Perfil 2D [radio, z]',
+    'builder.parts.addPoint': '+ Punto',
+    'builder.parts.sweepPath': 'Trayectoria 3D (line / arc)',
+    'builder.parts.addLineSeg': '+ Línea',
+    'builder.parts.addArcSeg': '+ Arco',
+    'builder.parts.holes': 'Huecos interiores (holes)',
+    'builder.parts.addHole': '+ Hueco círculo',
+    'builder.params.title': 'Parámetros editables',
+    'builder.params.addNumber': '+ Número',
+    'builder.params.addBoolean': '+ Booleano',
+    'builder.params.addEnum': '+ Enum',
+    'builder.params.clampsTitle': 'Reglas de clamping',
+    'builder.params.addClamp': '+ Regla',
+    'builder.params.varsTitle': 'Variables y fórmulas globales',
+    'builder.params.addVar': '+ Variable',
+    'builder.materials.title': 'Materiales de la plantilla',
+    'builder.materials.add': '+ Material',
+    'builder.symbolic.title': 'Líneas simbólicas 2D (Planta / DXF / SVG)',
+    'builder.symbolic.addLine': '+ Línea 2D',
+    'builder.symbolic.addArc': '+ Arco 2D',
+    'builder.symbolic.addRepeat': '+ Repeat 2D',
+    'builder.meta.title': 'Metadatos e identidad BIM',
+    'builder.meta.rawJsonTitle': 'JSON CustomTemplateSpecV1 (edición directa)',
+    'builder.meta.applyJson': 'Aplicar JSON',
+    'builder.formula.availableVars': 'Variables disponibles',
+    'builder.formula.invalid': 'Error de fórmula',
+    'builder.emptySavedHint': 'Aún no tienes plantillas guardadas. Crea una desde cero o duplica un ejemplo.',
   },
   en: {
     'app.title': 'KubicBIM',
@@ -1003,6 +1179,94 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'viewport.pieceSizeMm': 'Dimensions',
     'viewport.pieceClose': 'Deselect part',
     'viewport.shortcutsHint': '1–5 Views · F Fit',
+    'viewport.brepErrorBadge': '{count} part(s) with B-Rep error',
+    'topbar.customBuilder': 'Custom Templates',
+    'topbar.customBuilderTooltip': 'Open Visual Custom Template Builder',
+    'catalog.customBadge': 'Custom',
+    'catalog.filterCustom': 'Custom',
+    'catalog.openBuilder': 'Custom Template Builder',
+    'catalog.editCustom': 'Edit custom template',
+    'builder.title': 'Custom Template Builder',
+    'builder.subtitle': 'Create, duplicate, and edit declarative parametric families with live 3D preview.',
+    'builder.close': 'Close builder',
+    'builder.selectTemplate': 'Active template in editor',
+    'builder.newBlank': 'New from scratch',
+    'builder.duplicateFromExample': 'Duplicate example',
+    'builder.duplicateCurrent': 'Duplicate current',
+    'builder.deleteTemplate': 'Delete',
+    'builder.importJson': 'Import .json',
+    'builder.exportJson': 'Export .json',
+    'builder.saveApply': 'Save & use',
+    'builder.savedBanner': 'Custom template "{name}" saved and activated.',
+    'builder.deletedBanner': 'Custom template deleted.',
+    'builder.importedBanner': 'Custom template "{name}" imported successfully.',
+    'builder.importedRenamedBanner': 'Template imported as "{name}" (ID renamed to avoid collision).',
+    'builder.importReadError': 'Could not read the template JSON file.',
+    'builder.exportInvalidHint': 'Fix validation errors before exporting or saving.',
+    'builder.statusValid': 'Valid template · {count} solid(s)',
+    'builder.statusErrors': '{count} error(s) detected',
+    'builder.click3dHint': 'Click any part in the 3D viewport to select and edit it here.',
+    'builder.tab.parts': 'Parts',
+    'builder.tab.params': 'Parameters',
+    'builder.tab.materials': 'Materials / 2D',
+    'builder.tab.meta': 'General / JSON',
+    'builder.parts.title': 'Geometric parts tree',
+    'builder.parts.addPart': 'Add part',
+    'builder.parts.addRepeat': '+ Repeat',
+    'builder.parts.empty': 'No parts yet. Add a primitive or a repeat block.',
+    'builder.parts.selectHint': 'Select a part from the list or click directly in the 3D viewport.',
+    'builder.parts.kind': 'Geometry kind',
+    'builder.parts.id': 'Part ID (supports ${var})',
+    'builder.parts.material': 'Material',
+    'builder.parts.role': 'BOM role',
+    'builder.parts.subcategory': 'Revit subcategory',
+    'builder.parts.visibilityParam': 'Yes/No visibility',
+    'builder.parts.none': 'None',
+    'builder.parts.when': 'Structural guard (when)',
+    'builder.parts.transformTitle': '3D Rotation & Pivot',
+    'builder.parts.enableRotation': 'Enable 3D rotation (ZYX radians)',
+    'builder.parts.voidTitle': 'Void / Boolean Cut',
+    'builder.parts.isVoid': 'Mark as void volume (isVoid)',
+    'builder.parts.cutTargets': 'Target solid IDs to cut (comma-separated)',
+    'builder.parts.shorthandRepeat': 'Direct repeat on this part',
+    'builder.parts.repeatConfig': 'Repeat block settings',
+    'builder.parts.repeatVarName': 'Loop variable (varName)',
+    'builder.parts.repeatIndexVar': 'Optional 0..N-1 index (indexVarName)',
+    'builder.parts.repeatCount': 'Count (countExpr)',
+    'builder.parts.repeatStart': 'Start (startExpr)',
+    'builder.parts.repeatStep': 'Step (stepExpr)',
+    'builder.parts.repeatVars': 'Repeat local variables',
+    'builder.parts.repeatChildren': 'Child parts inside repeat',
+    'builder.parts.addChildPart': '+ Child part',
+    'builder.parts.vertices': '2D Vertices [x, y]',
+    'builder.parts.addVertex': '+ Vertex',
+    'builder.parts.profileRz': '2D Profile [radius, z]',
+    'builder.parts.addPoint': '+ Point',
+    'builder.parts.sweepPath': '3D Path (line / arc)',
+    'builder.parts.addLineSeg': '+ Line',
+    'builder.parts.addArcSeg': '+ Arc',
+    'builder.parts.holes': 'Inner holes',
+    'builder.parts.addHole': '+ Circle hole',
+    'builder.params.title': 'Editable parameters',
+    'builder.params.addNumber': '+ Number',
+    'builder.params.addBoolean': '+ Boolean',
+    'builder.params.addEnum': '+ Enum',
+    'builder.params.clampsTitle': 'Clamping rules',
+    'builder.params.addClamp': '+ Rule',
+    'builder.params.varsTitle': 'Global formula variables',
+    'builder.params.addVar': '+ Variable',
+    'builder.materials.title': 'Template materials',
+    'builder.materials.add': '+ Material',
+    'builder.symbolic.title': '2D Symbolic lines (Plan / DXF / SVG)',
+    'builder.symbolic.addLine': '+ 2D Line',
+    'builder.symbolic.addArc': '+ 2D Arc',
+    'builder.symbolic.addRepeat': '+ 2D Repeat',
+    'builder.meta.title': 'Metadata & BIM identity',
+    'builder.meta.rawJsonTitle': 'CustomTemplateSpecV1 JSON (direct edit)',
+    'builder.meta.applyJson': 'Apply JSON',
+    'builder.formula.availableVars': 'Available variables',
+    'builder.formula.invalid': 'Formula error',
+    'builder.emptySavedHint': 'No custom templates saved yet. Create one from scratch or duplicate an example.',
   },
 };
 

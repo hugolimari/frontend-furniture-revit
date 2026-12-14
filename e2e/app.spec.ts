@@ -1141,4 +1141,213 @@ test.describe('MuebleGen E2E', () => {
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  test('13. Part 9B Visual Custom Template Builder: duplicate example, live formula & B-Rep error isolation + fix, persistence, catalog thumbnail, and .py/.svg export', async ({
+    page,
+  }) => {
+    const { pageErrors, consoleErrors } = trackRuntimeErrors(page);
+
+    await page.goto('/');
+    await expect(page.locator('canvas').first()).toBeVisible();
+
+    // 1) Open Visual Custom Template Builder from TopBar
+    await page.getByTestId('topbar-custom-builder-btn').click();
+    const builder = page.getByTestId('custom-builder-panel');
+    await expect(builder).toBeVisible();
+
+    // 2) Duplicate example credenza from CUSTOM_EXAMPLE_SPECS
+    await builder.getByTestId('builder-dup-example-custom_credenza_alistonada').click();
+    await expect(builder.getByTestId('builder-validation-status')).toHaveAttribute(
+      'data-valid',
+      'true'
+    );
+
+    // 3) Trigger live ExpressionError on costado_izq.x2 -> verify error message & disabled save without crashing WebGL
+    const x2Input = builder.getByTestId('part-field-x2');
+    await expect(x2Input).toBeVisible();
+    await x2Input.fill('variable_inexistente * 2');
+    await expect(builder.getByTestId('part-field-x2-error')).toContainText('UNKNOWN_IDENTIFIER');
+    await expect(builder.getByTestId('builder-validation-status')).toHaveAttribute(
+      'data-valid',
+      'false'
+    );
+    await expect(builder.getByTestId('builder-save-btn')).toBeDisabled();
+    await expect(page.locator('canvas').first()).toBeVisible();
+
+    // 4) Trigger single-part B-Rep geometry error (x2 = 0 -> zero width on costado_izq)
+    //    Verify red B-Rep highlight indicator in viewport while keeping rest of furniture rendered
+    await x2Input.fill('0');
+    await expect(builder.getByTestId('builder-brep-error-count')).toContainText('B-Rep: 1');
+    await expect(page.getByTestId('viewport-container')).toHaveAttribute(
+      'data-brep-error-count',
+      '1'
+    );
+    await expect(page.getByTestId('viewport-brep-error-badge')).toBeVisible();
+    await expect(builder.getByTestId('builder-part-row-0')).toHaveAttribute(
+      'data-has-error',
+      'true'
+    );
+
+    // 5) Fix via autocomplete suggestion (`espesor_tablero`) -> error clears live
+    await x2Input.click();
+    await x2Input.fill('espesor_t');
+    const suggestion = builder.getByTestId('part-field-x2-suggestion-espesor_tablero');
+    await expect(suggestion).toBeVisible();
+    await suggestion.dispatchEvent('mousedown');
+    await expect(x2Input).toHaveValue('espesor_tablero');
+    await expect(builder.getByTestId('builder-validation-status')).toHaveAttribute(
+      'data-valid',
+      'true'
+    );
+    await expect(page.getByTestId('viewport-container')).toHaveAttribute(
+      'data-brep-error-count',
+      '0'
+    );
+
+    // 6) Customize bilingual label in General tab, Save & Close
+    await builder.getByTestId('builder-tab-meta').click();
+    await builder.getByTestId('builder-meta-label-es').fill('Credenza Estudio 9B');
+    await builder.getByTestId('builder-meta-label-en').fill('Studio 9B Credenza');
+    await builder.getByTestId('builder-save-btn').click();
+    await expect(page.getByTestId('workspace-status-banner')).toContainText('Credenza Estudio 9B');
+    await builder.getByTestId('builder-close-btn').click();
+
+    // 7) Reload page and confirm custom template persisted in localStorage & Visual Catalog with SVG thumbnail
+    await page.waitForTimeout(350);
+    await page.reload();
+    await expect(page.locator('canvas').first()).toBeVisible();
+    await expect(page.getByTestId('template-catalog-trigger')).toHaveAttribute(
+      'data-active-template',
+      'custom_credenza_alistonada_copia'
+    );
+
+    await page.getByTestId('template-catalog-trigger').click();
+    const catalog = page.getByTestId('template-catalog-modal');
+    await expect(catalog).toBeVisible();
+    await catalog.getByTestId('catalog-env-custom').click();
+    const customCard = catalog.getByTestId('catalog-card-custom_credenza_alistonada_copia');
+    await expect(customCard).toBeVisible();
+    await expect(customCard).toContainText('Credenza Estudio 9B');
+    await expect(
+      catalog.getByTestId('catalog-thumb-custom_credenza_alistonada_copia')
+    ).toBeVisible();
+    await customCard.click();
+
+    // 8) Export .py and .svg for the user custom template and inspect payloads
+    await page.getByTestId('topbar-export-btn').click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toBeVisible();
+
+    const pyDownload = await readDownloadText(
+      Promise.all([
+        page.waitForEvent('download'),
+        dialog.getByRole('button', { name: 'Descargar .py' }).click(),
+      ]).then(([dl]) => dl)
+    );
+    expect(pyDownload.filename).toBe('custom_credenza_alistonada_copia_revit2027.py');
+    const payloadMatch = pyDownload.content.match(/PAYLOAD_B64 = \(([\s\S]*?)\)/);
+    expect(payloadMatch).not.toBeNull();
+    const b64 = Array.from(payloadMatch![1].matchAll(/"([^"]+)"/g), (m) => m[1]).join('');
+    const payload = JSON.parse(Buffer.from(b64, 'base64').toString('utf-8')) as {
+      templateId: string;
+      primitives: Array<{ id: string }>;
+    };
+    expect(payload.templateId).toBe('custom_credenza_alistonada_copia');
+    expect(payload.primitives.length).toBeGreaterThan(20);
+    expect(payload.primitives.some((p) => p.id === 'repisa_1')).toBe(true);
+
+    const svgDownload = await readDownloadText(
+      Promise.all([
+        page.waitForEvent('download'),
+        dialog.getByRole('button', { name: /\.SVG/i }).click(),
+      ]).then(([dl]) => dl)
+    );
+    expect(svgDownload.filename).toMatch(/\.svg$/);
+    expect(svgDownload.content).toContain('<svg');
+    expect(svgDownload.content).not.toContain('NaN');
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('14. Part 9B Studio .json Custom Template export/import round-trip, blank creation, and cross-browser shareable URL', async ({
+    page,
+    context,
+  }) => {
+    const { pageErrors, consoleErrors } = trackRuntimeErrors(page);
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+
+    await page.goto('/');
+    await expect(page.locator('canvas').first()).toBeVisible();
+
+    // 1) Open Builder, start a fresh blank template, add a cylinder part & save
+    await page.getByTestId('topbar-custom-builder-btn').click();
+    const builder = page.getByTestId('custom-builder-panel');
+    await builder.getByTestId('builder-new-blank-btn').click();
+    await builder.getByTestId('builder-new-part-kind').selectOption('cylinder');
+    await builder.getByTestId('builder-add-part-btn').click();
+
+    await builder.getByTestId('builder-tab-meta').click();
+    await builder.getByTestId('builder-meta-id').fill('custom_banco_estudio');
+    await builder.getByTestId('builder-meta-label-es').fill('Banco de Estudio Custom');
+    await builder.getByTestId('builder-meta-label-en').fill('Custom Studio Bench');
+    await builder.getByTestId('builder-save-btn').click();
+    await expect(page.getByTestId('workspace-status-banner')).toContainText(
+      'Banco de Estudio Custom'
+    );
+
+    // 2) Export CustomTemplateSpecV1 .json file for studio sharing
+    const jsonDownload = await readDownloadText(
+      Promise.all([
+        page.waitForEvent('download'),
+        builder.getByTestId('builder-export-json-btn').click(),
+      ]).then(([dl]) => dl)
+    );
+    expect(jsonDownload.filename).toBe('custom_banco_estudio.custom-template.json');
+    const exportedSpec = JSON.parse(jsonDownload.content) as {
+      schemaVersion: number;
+      id: string;
+      parts: unknown[];
+    };
+    expect(exportedSpec.schemaVersion).toBe(1);
+    expect(exportedSpec.id).toBe('custom_banco_estudio');
+    expect(exportedSpec.parts.length).toBe(4);
+
+    // 3) Delete the saved template, then re-import it from the exported .json file
+    await builder.getByTestId('builder-delete-btn').click();
+    await expect(page.getByTestId('workspace-status-banner')).toContainText('eliminada');
+
+    await builder.getByTestId('builder-import-json-input').setInputFiles(jsonDownload.path);
+    await expect(page.getByTestId('workspace-status-banner')).toContainText(
+      'Banco de Estudio Custom'
+    );
+    await expect(page.getByTestId('template-catalog-trigger')).toHaveAttribute(
+      'data-active-template',
+      'custom_banco_estudio'
+    );
+
+    // 4) Copy shareable URL and hydrate into a clean browser tab with empty localStorage
+    await builder.getByTestId('builder-close-btn').click();
+    await page.getByTestId('topbar-share-link-btn').click();
+    const copiedUrl = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copiedUrl).toContain('#s=');
+
+    const freshPage = await context.newPage();
+    const freshErrors = trackRuntimeErrors(freshPage);
+    await freshPage.addInitScript(() => {
+      window.localStorage.clear();
+    });
+    await freshPage.goto(copiedUrl);
+    await expect(freshPage.locator('canvas').first()).toBeVisible();
+    await expect(freshPage.getByTestId('template-catalog-trigger')).toHaveAttribute(
+      'data-active-template',
+      'custom_banco_estudio'
+    );
+    await freshPage.close();
+
+    expect(freshErrors.pageErrors).toEqual([]);
+    expect(freshErrors.consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
 });

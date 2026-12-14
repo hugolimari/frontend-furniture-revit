@@ -15,6 +15,7 @@ interface PrimitiveMeshProps {
   visible: boolean;
   renderMode?: ViewportRenderMode;
   isSelected?: boolean;
+  isError?: boolean;
   onSelect?: (primitiveId: string) => void;
   onHoverChange?: (primitiveId: string, hovered: boolean) => void;
 }
@@ -27,20 +28,28 @@ export function PrimitiveMesh({
   visible,
   renderMode = 'cad',
   isSelected = false,
+  isError = false,
   onSelect,
   onHoverChange,
 }: PrimitiveMeshProps) {
   const [isHovered, setIsHovered] = useState(false);
   const isVoid = Boolean(primitive.isVoid);
 
-  const { geometry, position, rotation } = useMemo(
-    () => buildPrimitiveGeometry(primitive),
-    [primitive]
-  );
+  const { geometry, position, rotation } = useMemo(() => {
+    try {
+      return buildPrimitiveGeometry(primitive);
+    } catch {
+      return {
+        geometry: new THREE.BoxGeometry(0.06, 0.06, 0.06),
+        position: [0, 0, 0.03] as [number, number, number],
+        rotation: [0, 0, 0] as [number, number, number],
+      };
+    }
+  }, [primitive]);
 
-  const voidEdgesGeometry = useMemo(
-    () => (isVoid ? new THREE.EdgesGeometry(geometry, 25) : null),
-    [geometry, isVoid]
+  const edgesGeometry = useMemo(
+    () => (isVoid || isError ? new THREE.EdgesGeometry(geometry, 25) : null),
+    [geometry, isVoid, isError]
   );
 
   useEffect(() => {
@@ -51,9 +60,9 @@ export function PrimitiveMesh({
 
   useEffect(() => {
     return () => {
-      voidEdgesGeometry?.dispose();
+      edgesGeometry?.dispose();
     };
-  }, [voidEdgesGeometry]);
+  }, [edgesGeometry]);
 
   useEffect(() => {
     if (!visible && isHovered) {
@@ -115,7 +124,20 @@ export function PrimitiveMesh({
       onPointerOver={handlePointerOver}
       onPointerOut={handlePointerOut}
     >
-      {isVoid ? (
+      {isError ? (
+        <meshStandardMaterial
+          key="brep-error"
+          color="#EF4444"
+          emissive="#DC2626"
+          emissiveIntensity={isSelected ? 0.85 : isHovered ? 0.7 : 0.55}
+          roughness={0.45}
+          metalness={0.05}
+          transparent
+          opacity={isSelected ? 0.9 : 0.78}
+          polygonOffset
+          polygonOffsetFactor={-1}
+        />
+      ) : isVoid ? (
         <meshBasicMaterial
           key="void"
           color={isSelected ? '#EA580C' : '#F97316'}
@@ -148,12 +170,22 @@ export function PrimitiveMesh({
           emissiveIntensity={emissiveIntensity}
         />
       )}
-      {isVoid && voidEdgesGeometry && (
-        <lineSegments geometry={voidEdgesGeometry} raycast={NOOP_RAYCAST}>
+      {(isVoid || isError) && edgesGeometry && (
+        <lineSegments geometry={edgesGeometry} raycast={NOOP_RAYCAST}>
           <lineBasicMaterial
-            color={isSelected ? '#2563EB' : isHovered ? '#60A5FA' : '#F97316'}
+            color={
+              isError
+                ? isSelected
+                  ? '#FEF08A'
+                  : '#FCA5A5'
+                : isSelected
+                  ? '#2563EB'
+                  : isHovered
+                    ? '#60A5FA'
+                    : '#F97316'
+            }
             transparent
-            opacity={0.9}
+            opacity={isError ? 0.98 : 0.9}
           />
         </lineSegments>
       )}

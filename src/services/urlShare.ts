@@ -1,17 +1,25 @@
 import { deflateSync, inflateSync } from 'fflate';
 import {
   ClampNotice,
-  getTemplateById,
+  compileCustomTemplate,
+  CustomTemplateSpecV1,
   IdentityOverride,
   Language,
   MaterialFinishOverride,
   OriginMode,
   ParamValue,
   RevitCategoryId,
+  TemplateDefinition,
   TypeVariantSpec,
   UnitMode,
+  validateCustomTemplateSpec,
   WorkspacePresetV1,
 } from '../core';
+import {
+  getActiveCustomTemplateSpec,
+  isNativeTemplateId,
+  resolveTemplateById,
+} from './customTemplates';
 import { parseImportedPresetJson } from './presets';
 import {
   buildDefaultMaterialsMap,
@@ -35,6 +43,8 @@ export interface SharePayloadV1 {
   f?: Record<string, MaterialFinishOverride>;
   i?: IdentityOverride;
   tv?: TypeVariantSpec[];
+  /** Embedded CustomTemplateSpecV1 when sharing a user-created template across browsers. */
+  cs?: CustomTemplateSpecV1;
 }
 
 export type ShareHydrationErrorKey =
@@ -44,7 +54,12 @@ export type ShareHydrationErrorKey =
 
 export type ShareHydrationResult =
   | { status: 'none' }
-  | { status: 'ok'; preset: WorkspacePresetV1; notices: ClampNotice[] }
+  | {
+      status: 'ok';
+      preset: WorkspacePresetV1;
+      notices: ClampNotice[];
+      customTemplateSpec?: CustomTemplateSpecV1;
+    }
   | { status: 'error'; errorKey: ShareHydrationErrorKey };
 
 const BASE64URL_REGEX = /^[A-Za-z0-9_-]+$/;
@@ -99,8 +114,14 @@ export function base64UrlToBytes(token: string): Uint8Array | null {
  * Extracts only the active template configuration from the full workspace into a compact
  * versioned share payload (omitting unchanged defaults to keep URLs short).
  */
-export function buildActiveSharePayload(workspace: WorkspacePresetV1): SharePayloadV1 {
-  const tpl = getTemplateById(workspace.activeTemplateId);
+export function buildActiveSharePayload(
+  workspace: WorkspacePresetV1,
+  customSpecOverride?: CustomTemplateSpecV1
+): SharePayloadV1 {
+  const customSpec = customSpecOverride ?? getActiveCustomTemplateSpec(workspace.activeTemplateId);
+  const tpl =
+    resolveTemplateById(workspace.activeTemplateId) ??
+    (customSpec ? compileCustomTemplate(customSpec) : undefined);
   if (!tpl) {
     return {
       v: 1,
@@ -167,6 +188,7 @@ export function buildActiveSharePayload(workspace: WorkspacePresetV1): SharePayl
     ...(Object.keys(changedFinishes).length > 0 ? { f: changedFinishes } : {}),
     ...(identity && Object.keys(identity).length > 0 ? { i: { ...identity } } : {}),
     ...(typeVariants && typeVariants.length > 0 ? { tv: structuredClone(typeVariants) } : {}),
+    ...(customSpec ? { cs: validateCustomTemplateSpec(customSpec) } : {}),
   };
 }
 
@@ -267,7 +289,27 @@ export function hydrateWorkspaceFromShareHash(
     return { status: 'error', errorKey: 'share.invalidLink' };
   }
 
-  const tpl = getTemplateById(raw.t);
+  let embeddedCustomSpec: CustomTemplateSpecV1 | undefined;
+  let extraCustomTemplates: TemplateDefinition[] | undefined;
+
+  if (raw.cs !== undefined) {
+    if (!isPlainObject(raw.cs)) {
+      return { status: 'error', errorKey: 'share.invalidLink' };
+    }
+    try {
+      const validated = validateCustomTemplateSpec(raw.cs);
+      if (isNativeTemplateId(validated.id) || validated.id !== raw.t) {
+        return { status: 'error', errorKey: 'share.invalidLink' };
+      }
+      const compiled = compileCustomTemplate(validated);
+      embeddedCustomSpec = validated;
+      extraCustomTemplates = [compiled];
+    } catch {
+      return { status: 'error', errorKey: 'share.invalidLink' };
+    }
+  }
+
+  const tpl = resolveTemplateById(raw.t, extraCustomTemplates);
   if (!tpl) {
     return { status: 'error', errorKey: 'share.unknownTemplate' };
   }
@@ -302,7 +344,7 @@ export function hydrateWorkspaceFromShareHash(
   }
 
   // Validate active template slice through the exact presets.ts + resolveParams() pipeline
-  const cleanCandidate = createDefaultWorkspaceState();
+  const cleanCandidate = createDefaultWorkspaceState(extraCustomTemplates);
   cleanCandidate.activeTemplateId = tpl.id;
   cleanCandidate.language = raw.l === 'en' ? 'en' : 'es';
   cleanCandidate.unitMode = raw.u === 'mm' ? 'mm' : 'm';
@@ -339,13 +381,18 @@ export function hydrateWorkspaceFromShareHash(
     };
   }
 
-  const parsed = parseImportedPresetJson(JSON.stringify(cleanCandidate));
+  const parsed = parseImportedPresetJson(JSON.stringify(cleanCandidate), extraCustomTemplates);
   if (!parsed.ok) {
     return { status: 'error', errorKey: 'share.invalidLink' };
   }
 
   if (!baseWorkspace) {
-    return { status: 'ok', preset: parsed.preset, notices: parsed.notices };
+    return {
+      status: 'ok',
+      preset: parsed.preset,
+      notices: parsed.notices,
+      ...(embeddedCustomSpec ? { customTemplateSpec: embeddedCustomSpec } : {}),
+    };
   }
 
   // Merge validated active template config onto the user's base workspace
@@ -402,5 +449,6 @@ export function hydrateWorkspaceFromShareHash(
     status: 'ok',
     preset: mergedWorkspace,
     notices: parsed.notices,
+    ...(embeddedCustomSpec ? { customTemplateSpec: embeddedCustomSpec } : {}),
   };
 }

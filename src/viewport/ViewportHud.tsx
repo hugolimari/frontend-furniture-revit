@@ -1,4 +1,4 @@
-import { Box, Eye, Grid3x3, Layers, Maximize2, Plug, Ruler, Sparkles, User, X } from 'lucide-react';
+import { AlertTriangle, Box, Eye, Grid3x3, Layers, Maximize2, Plug, Ruler, Sparkles, User, X } from 'lucide-react';
 import { Bounds3D, Language, MaterialSpec, SolidPrimitive, UnitMode } from '../core';
 import { translate } from '../i18n/strings';
 import { ViewportRenderMode } from './proceduralTextures';
@@ -34,6 +34,8 @@ interface ViewportHudProps {
   selectedMaterial: MaterialSpec | null;
   onClearSelection: () => void;
   hiddenByLodCount: number;
+  errorPrimitiveCount?: number;
+  isSelectedError?: boolean;
 }
 
 const LOD_MODES: Array<{ id: LodSimulationMode; key: string }> = [
@@ -77,6 +79,8 @@ export function ViewportHud({
   selectedMaterial,
   onClearSelection,
   hiddenByLodCount,
+  errorPrimitiveCount = 0,
+  isSelectedError = false,
 }: ViewportHudProps) {
   const { dx, dy, dz } = computeBoundsDimensions(activeBounds);
   const selectedDims = selectedPrimitive
@@ -87,6 +91,7 @@ export function ViewportHud({
     <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-3">
       {/* Top row: Live Bounds HUD (left) & Selected Piece HUD (right) */}
       <div className="flex items-start justify-between gap-2">
+        <div className="flex flex-col items-start gap-1.5">
         {showBounds ? (
           <div
             data-testid="live-bounds-hud"
@@ -116,6 +121,19 @@ export function ViewportHud({
         ) : (
           <div />
         )}
+        {errorPrimitiveCount > 0 && (
+          <div
+            role="status"
+            data-testid="viewport-brep-error-badge"
+            className="pointer-events-auto flex items-center gap-1.5 border border-[#EF4444]/80 bg-[#1F1215]/95 px-2.5 py-1 font-mono-cad text-[11px] text-[#FCA5A5] shadow-md backdrop-blur-sm"
+          >
+            <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#EF4444]" />
+            <span>
+              {translate(language, 'viewport.brepErrorBadge', { count: errorPrimitiveCount })}
+            </span>
+          </div>
+        )}
+        </div>
 
         <div className="flex flex-col items-end gap-2">
           {onSelectViewMode && (
@@ -205,6 +223,11 @@ export function ViewportHud({
                 <div className="flex items-baseline justify-between gap-2">
                   <dt className="text-[#9CA3AF]">ID</dt>
                   <dd className="font-mono-cad flex items-center gap-1.5 truncate text-[#E5E7EB]">
+                    {isSelectedError && (
+                      <span className="border border-[#EF4444]/80 bg-[#EF4444]/20 px-1 py-0 text-[9px] font-semibold text-[#FCA5A5]">
+                        B-REP
+                      </span>
+                    )}
                     {selectedPrimitive.isVoid && (
                       <span className="border border-orange-500/60 bg-orange-500/20 px-1 py-0 text-[9px] font-semibold text-orange-300">
                         VOID

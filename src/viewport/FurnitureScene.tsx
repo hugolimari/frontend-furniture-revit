@@ -45,6 +45,12 @@ interface FurnitureSceneProps {
   language: Language;
   unitMode?: UnitMode;
   onRegisterCapture?: (captureFn: (() => ViewportCaptureResult | null) | null) => void;
+  /** Optional external selection synchronization (e.g., Visual Custom Template Builder). */
+  selectedPrimitiveIds?: readonly string[];
+  /** Primitive IDs with B-Rep geometry errors to highlight exclusively in red. */
+  errorPrimitiveIds?: readonly string[];
+  /** Callback invoked when the user clicks a 3D piece (or clears selection on empty canvas). */
+  onSelectPrimitive?: (primitiveId: string | null) => void;
 }
 
 const NOOP_RAYCAST: THREE.Object3D['raycast'] = () => {};
@@ -580,6 +586,9 @@ export function FurnitureScene({
   language,
   unitMode = 'm',
   onRegisterCapture,
+  selectedPrimitiveIds,
+  errorPrimitiveIds,
+  onSelectPrimitive,
 }: FurnitureSceneProps) {
   const gridGroupRef = useRef<THREE.Group | null>(null);
   const overlaysGroupRef = useRef<THREE.Group | null>(null);
@@ -641,19 +650,34 @@ export function FurnitureScene({
     );
   }, [model.connectors, model.derivedParams, resolvedParams]);
 
+  const errorIdSet = useMemo(() => new Set(errorPrimitiveIds ?? []), [errorPrimitiveIds]);
+
+  const activeSelectedIdSet = useMemo(() => {
+    if (selectedPrimitiveIds !== undefined) {
+      return new Set(selectedPrimitiveIds);
+    }
+    return selectedPrimitiveId ? new Set([selectedPrimitiveId]) : new Set<string>();
+  }, [selectedPrimitiveIds, selectedPrimitiveId]);
+
   const selectedPrimitive = useMemo(() => {
-    if (!selectedPrimitiveId) return null;
+    if (activeSelectedIdSet.size === 0) return null;
+    if (selectedPrimitiveId && activeSelectedIdSet.has(selectedPrimitiveId)) {
+      const exact = primitiveVisibility.entries.find(
+        (item) => item.primitive.id === selectedPrimitiveId && item.visible
+      );
+      if (exact) return exact.primitive;
+    }
     const match = primitiveVisibility.entries.find(
-      (item) => item.primitive.id === selectedPrimitiveId && item.visible
+      (item) => activeSelectedIdSet.has(item.primitive.id) && item.visible
     );
     return match ? match.primitive : null;
-  }, [primitiveVisibility.entries, selectedPrimitiveId]);
+  }, [primitiveVisibility.entries, activeSelectedIdSet, selectedPrimitiveId]);
 
   useEffect(() => {
-    if (selectedPrimitiveId && !selectedPrimitive) {
+    if (selectedPrimitiveIds === undefined && selectedPrimitiveId && !selectedPrimitive) {
       setSelectedPrimitiveId(null);
     }
-  }, [selectedPrimitiveId, selectedPrimitive]);
+  }, [selectedPrimitiveIds, selectedPrimitiveId, selectedPrimitive]);
 
   const selectedMaterial = selectedPrimitive
     ? materialMap[selectedPrimitive.materialId] ?? null
@@ -702,6 +726,8 @@ export function FurnitureScene({
       <div
         data-testid="viewport-container"
         data-render-mode={renderMode}
+        data-brep-error-count={errorIdSet.size}
+        data-brep-error-ids={Array.from(errorIdSet).join(',')}
         className={`relative h-full w-full ${
           renderMode === 'presentation' ? 'bg-[#181C22]' : 'bg-[#0E1013]'
         } ${hoveredPrimitiveId ? 'cursor-pointer' : ''}`}
@@ -709,7 +735,10 @@ export function FurnitureScene({
         <Canvas
           shadows
           dpr={[1, 2]}
-          onPointerMissed={() => setSelectedPrimitiveId(null)}
+          onPointerMissed={() => {
+            setSelectedPrimitiveId(null);
+            onSelectPrimitive?.(null);
+          }}
           onCreated={({ gl }) => {
             const dom = gl.domElement;
             dom.addEventListener(
@@ -804,6 +833,8 @@ export function FurnitureScene({
             <group ref={furnitureGroupRef}>
               {primitiveVisibility.entries.map(({ primitive, visible }) => {
                 const mat = materialMap[primitive.materialId] ?? model.materials[0];
+                const isSelected = activeSelectedIdSet.has(primitive.id);
+                const isError = errorIdSet.has(primitive.id);
                 return (
                   <PrimitiveMesh
                     key={primitive.id}
@@ -811,10 +842,16 @@ export function FurnitureScene({
                     material={mat}
                     visible={visible}
                     renderMode={renderMode}
-                    isSelected={selectedPrimitive?.id === primitive.id}
-                    onSelect={(id) =>
-                      setSelectedPrimitiveId((prev) => (prev === id ? null : id))
-                    }
+                    isSelected={isSelected}
+                    isError={isError}
+                    onSelect={(id) => {
+                      if (onSelectPrimitive) {
+                        setSelectedPrimitiveId(id);
+                        onSelectPrimitive(id);
+                      } else {
+                        setSelectedPrimitiveId((prev) => (prev === id ? null : id));
+                      }
+                    }}
                     onHoverChange={handleHoverChange}
                   />
                 );
@@ -863,8 +900,13 @@ export function FurnitureScene({
           onToggleMep={() => setShowMep((prev) => !prev)}
           selectedPrimitive={selectedPrimitive}
           selectedMaterial={selectedMaterial}
-          onClearSelection={() => setSelectedPrimitiveId(null)}
+          onClearSelection={() => {
+            setSelectedPrimitiveId(null);
+            onSelectPrimitive?.(null);
+          }}
           hiddenByLodCount={primitiveVisibility.hiddenByLodCount}
+          errorPrimitiveCount={errorIdSet.size}
+          isSelectedError={selectedPrimitive ? errorIdSet.has(selectedPrimitive.id) : false}
         />
       </div>
     </WebGLErrorBoundary>

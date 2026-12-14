@@ -1,10 +1,8 @@
 import {
   clampShininess,
   clampSmoothness,
-  getTemplateById,
   hasForbiddenRevitChars,
   IdentityOverride,
-  listTemplates,
   MaterialFinishOverride,
   OriginMode,
   ParamValue,
@@ -14,6 +12,7 @@ import {
   TypeVariantSpec,
   WorkspacePresetV1,
 } from '../core';
+import { listAllTemplates, resolveTemplateById } from './customTemplates';
 
 export const WORKSPACE_STORAGE_KEY = 'mueblegen:workspace:v1';
 
@@ -44,8 +43,10 @@ export function buildDefaultMaterialsMap(
   return map;
 }
 
-export function createDefaultWorkspaceState(): WorkspacePresetV1 {
-  const templates = listTemplates();
+export function createDefaultWorkspaceState(
+  extraCustomTemplates?: readonly TemplateDefinition[]
+): WorkspacePresetV1 {
+  const templates = listAllTemplates(extraCustomTemplates);
   const first = templates[0];
   const paramsByTemplate: Record<string, Record<string, ParamValue>> = {};
   const materialsByTemplate: Record<string, Record<string, [number, number, number]>> = {};
@@ -110,7 +111,10 @@ function sanitizeIdentityFields(rec: Record<string, unknown>, includeTypeName: b
   return cleaned;
 }
 
-export function sanitizeWorkspacePreset(raw: unknown): WorkspacePresetV1 | null {
+export function sanitizeWorkspacePreset(
+  raw: unknown,
+  extraCustomTemplates?: readonly TemplateDefinition[]
+): WorkspacePresetV1 | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return null;
   }
@@ -119,7 +123,8 @@ export function sanitizeWorkspacePreset(raw: unknown): WorkspacePresetV1 | null 
     return null;
   }
 
-  const defaults = createDefaultWorkspaceState();
+  const defaults = createDefaultWorkspaceState(extraCustomTemplates);
+  const lookupTemplate = (id: string) => resolveTemplateById(id, extraCustomTemplates);
   const language = obj.language === 'en' ? 'en' : 'es';
   const unitMode = obj.unitMode === 'mm' ? 'mm' : 'm';
   const originMode: OriginMode =
@@ -128,14 +133,14 @@ export function sanitizeWorkspacePreset(raw: unknown): WorkspacePresetV1 | null 
       : 'corner';
 
   const activeTemplateId =
-    typeof obj.activeTemplateId === 'string' && getTemplateById(obj.activeTemplateId)
+    typeof obj.activeTemplateId === 'string' && lookupTemplate(obj.activeTemplateId)
       ? obj.activeTemplateId
       : defaults.activeTemplateId;
 
   const categoryOverrides: Partial<Record<string, RevitCategoryId>> = {};
   if (obj.categoryOverrides && typeof obj.categoryOverrides === 'object' && !Array.isArray(obj.categoryOverrides)) {
     for (const [tid, cat] of Object.entries(obj.categoryOverrides as Record<string, unknown>)) {
-      if (getTemplateById(tid) && typeof cat === 'string' && VALID_CATEGORIES.has(cat as RevitCategoryId)) {
+      if (lookupTemplate(tid) && typeof cat === 'string' && VALID_CATEGORIES.has(cat as RevitCategoryId)) {
         categoryOverrides[tid] = cat as RevitCategoryId;
       }
     }
@@ -148,7 +153,7 @@ export function sanitizeWorkspacePreset(raw: unknown): WorkspacePresetV1 | null 
     !Array.isArray(obj.identityOverrides)
   ) {
     for (const [tid, entry] of Object.entries(obj.identityOverrides as Record<string, unknown>)) {
-      if (!getTemplateById(tid) || !entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      if (!lookupTemplate(tid) || !entry || typeof entry !== 'object' || Array.isArray(entry)) {
         continue;
       }
       const cleaned = sanitizeIdentityFields(entry as Record<string, unknown>, true);
@@ -161,7 +166,7 @@ export function sanitizeWorkspacePreset(raw: unknown): WorkspacePresetV1 | null 
   const paramsByTemplate = { ...defaults.paramsByTemplate };
   if (obj.paramsByTemplate && typeof obj.paramsByTemplate === 'object' && !Array.isArray(obj.paramsByTemplate)) {
     for (const [tid, pObj] of Object.entries(obj.paramsByTemplate as Record<string, unknown>)) {
-      const tpl = getTemplateById(tid);
+      const tpl = lookupTemplate(tid);
       if (!tpl || !pObj || typeof pObj !== 'object' || Array.isArray(pObj)) continue;
 
       const merged: Record<string, ParamValue> = { ...defaults.paramsByTemplate[tid] };
@@ -195,7 +200,7 @@ export function sanitizeWorkspacePreset(raw: unknown): WorkspacePresetV1 | null 
     !Array.isArray(obj.materialsByTemplate)
   ) {
     for (const [tid, mObj] of Object.entries(obj.materialsByTemplate as Record<string, unknown>)) {
-      const tpl = getTemplateById(tid);
+      const tpl = lookupTemplate(tid);
       if (!tpl || !mObj || typeof mObj !== 'object' || Array.isArray(mObj)) continue;
       const mergedMats: Record<string, [number, number, number]> = {
         ...defaults.materialsByTemplate[tid],
@@ -244,7 +249,7 @@ export function sanitizeWorkspacePreset(raw: unknown): WorkspacePresetV1 | null 
     for (const [tid, fObj] of Object.entries(
       obj.materialFinishesByTemplate as Record<string, unknown>
     )) {
-      const tpl = getTemplateById(tid);
+      const tpl = lookupTemplate(tid);
       if (!tpl || !fObj || typeof fObj !== 'object' || Array.isArray(fObj)) continue;
       const cleanedForTpl: Record<string, MaterialFinishOverride> = {
         ...(materialFinishesByTemplate[tid] ?? {}),
@@ -279,7 +284,7 @@ export function sanitizeWorkspacePreset(raw: unknown): WorkspacePresetV1 | null 
     for (const [tid, rawList] of Object.entries(
       obj.typeVariantsByTemplate as Record<string, unknown>
     )) {
-      const tpl = getTemplateById(tid);
+      const tpl = lookupTemplate(tid);
       if (!tpl || !Array.isArray(rawList)) continue;
       const validVisIds = new Set(
         tpl.params.filter((p) => p.revitBinding === 'visibility_yesno').map((p) => p.id)

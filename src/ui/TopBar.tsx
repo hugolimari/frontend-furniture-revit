@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Blocks,
   Check,
   ChevronDown,
   Code2,
@@ -46,6 +47,8 @@ interface TopBarProps {
   onOpenExport: () => void;
   onOpenCatalog?: () => void;
   onOpenCutting?: () => void;
+  isCustomBuilderOpen?: boolean;
+  onToggleCustomBuilder?: () => void;
   onCopyShareLink?: () => void | Promise<void>;
   shareCopyState?: 'idle' | 'copied' | 'failed';
   shareAnnouncement?: string;
@@ -107,6 +110,8 @@ export function TopBar({
   onOpenExport,
   onOpenCatalog,
   onOpenCutting,
+  isCustomBuilderOpen = false,
+  onToggleCustomBuilder,
   onCopyShareLink,
   shareCopyState = 'idle',
   shareAnnouncement = '',
@@ -205,6 +210,24 @@ export function TopBar({
             e.target.value = '';
           }}
         />
+
+        {onToggleCustomBuilder && (
+          <button
+            type="button"
+            data-testid="topbar-custom-builder-btn"
+            aria-pressed={isCustomBuilderOpen}
+            onClick={onToggleCustomBuilder}
+            title={translate(language, 'topbar.customBuilderTooltip')}
+            className={`flex items-center gap-1.5 border px-2 py-1.5 font-mono-cad text-[11px] transition-colors sm:px-2.5 ${
+              isCustomBuilderOpen
+                ? 'border-[#2563EB] bg-[#2563EB]/25 text-[#DBEAFE]'
+                : 'border-[#2A2F38] bg-[#0E1013] text-[#D1D5DB] hover:border-[#2563EB] hover:text-white'
+            }`}
+          >
+            <Blocks className="h-3.5 w-3.5 text-[#A78BFA]" />
+            <span className="hidden xl:inline">{translate(language, 'topbar.customBuilder')}</span>
+          </button>
+        )}
 
         {onOpenCutting && (
           <button

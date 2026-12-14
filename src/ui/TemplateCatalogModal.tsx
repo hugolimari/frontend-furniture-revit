@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, LayoutGrid, Search, X } from 'lucide-react';
+import { Blocks, Check, LayoutGrid, Pencil, Search, X } from 'lucide-react';
 import {
   countTemplatesByEnvironment,
   filterTemplatesCatalog,
@@ -22,6 +22,8 @@ interface TemplateCatalogModalProps {
   onSelectTemplate: (templateId: string) => void;
   language: Language;
   unitMode: UnitMode;
+  customTemplateIds?: ReadonlySet<string>;
+  onOpenCustomBuilder?: (templateId?: string) => void;
 }
 
 const ENV_BADGE_STYLES: Record<TemplateEnvironment, string> = {
@@ -39,8 +41,25 @@ function formatCompactDims(dims: [number, number, number], unitMode: UnitMode): 
   return `${dims[0].toFixed(2)} × ${dims[1].toFixed(2)} × ${dims[2].toFixed(2)} m`;
 }
 
+function safeThumbnailData(template: TemplateDefinition) {
+  try {
+    return getTemplateThumbnailData(template);
+  } catch {
+    return {
+      templateId: template.id,
+      viewBox: '0 0 220 148',
+      width: 220,
+      height: 148,
+      floorPoints: '40,110 180,110 180,130 40,130',
+      polygons: [],
+      dimensionsMeters: [0, 0, 0] as [number, number, number],
+      primitiveCount: 0,
+    };
+  }
+}
+
 function TemplateThumbnailSvg({ template }: { template: TemplateDefinition }) {
-  const thumb = useMemo(() => getTemplateThumbnailData(template), [template]);
+  const thumb = useMemo(() => safeThumbnailData(template), [template]);
 
   return (
     <svg
@@ -95,11 +114,13 @@ export function TemplateCatalogModal({
   onSelectTemplate,
   language,
   unitMode,
+  customTemplateIds,
+  onOpenCustomBuilder,
 }: TemplateCatalogModalProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState('');
-  const [selectedEnv, setSelectedEnv] = useState<TemplateEnvironment | 'all'>('all');
+  const [selectedEnv, setSelectedEnv] = useState<TemplateEnvironment | 'all' | 'custom'>('all');
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -152,15 +173,24 @@ export function TemplateCatalogModal({
   }, []);
 
   const envCounts = useMemo(() => countTemplatesByEnvironment(templates), [templates]);
-
-  const filteredTemplates = useMemo(
+  const customCount = useMemo(
     () =>
-      filterTemplatesCatalog(templates, {
-        query,
-        environment: selectedEnv,
-      }),
-    [templates, query, selectedEnv]
+      customTemplateIds
+        ? templates.filter((t) => customTemplateIds.has(t.id)).length
+        : 0,
+    [templates, customTemplateIds]
   );
+
+  const filteredTemplates = useMemo(() => {
+    const base =
+      selectedEnv === 'custom' && customTemplateIds
+        ? templates.filter((t) => customTemplateIds.has(t.id))
+        : templates;
+    return filterTemplatesCatalog(base, {
+      query,
+      environment: selectedEnv === 'custom' ? 'all' : selectedEnv,
+    });
+  }, [templates, query, selectedEnv, customTemplateIds]);
 
   const handleChoose = (templateId: string) => {
     onSelectTemplate(templateId);
@@ -190,14 +220,30 @@ export function TemplateCatalogModal({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={translate(language, 'catalog.close')}
-          className="border border-[#2A2F38] bg-[#0E1013] p-1.5 text-[#9CA3AF] hover:text-[#E5E7EB]"
-        >
-          <X className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-2">
+          {onOpenCustomBuilder && (
+            <button
+              type="button"
+              data-testid="catalog-open-builder-btn"
+              onClick={() => {
+                onClose();
+                onOpenCustomBuilder();
+              }}
+              className="flex items-center gap-1.5 border border-[#8B5CF6]/70 bg-[#8B5CF6]/15 px-2.5 py-1.5 font-mono-cad text-[11px] font-medium text-[#DDD6FE] transition-colors hover:bg-[#8B5CF6]/30"
+            >
+              <Blocks className="h-3.5 w-3.5" />
+              <span>{translate(language, 'catalog.openBuilder')}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={translate(language, 'catalog.close')}
+            className="border border-[#2A2F38] bg-[#0E1013] p-1.5 text-[#9CA3AF] hover:text-[#E5E7EB]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       {/* Live Search & Environment Filter Bar */}
@@ -291,6 +337,23 @@ export function TemplateCatalogModal({
               </button>
             );
           })}
+
+          {customCount > 0 && (
+            <button
+              type="button"
+              data-testid="catalog-env-custom"
+              aria-pressed={selectedEnv === 'custom'}
+              onClick={() => setSelectedEnv('custom')}
+              className={`flex items-center gap-1.5 border px-2.5 py-1 font-mono-cad text-[11px] transition-colors ${
+                selectedEnv === 'custom'
+                  ? 'border-[#8B5CF6] bg-[#7C3AED] text-white'
+                  : 'border-[#8B5CF6]/40 bg-[#141619] text-[#DDD6FE] hover:border-[#8B5CF6] hover:text-white'
+              }`}
+            >
+              <span>{translate(language, 'catalog.filterCustom')}</span>
+              <span className="opacity-80">{customCount}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -326,63 +389,93 @@ export function TemplateCatalogModal({
           >
             {filteredTemplates.map((tpl) => {
               const isActive = tpl.id === activeTemplateId;
+              const isCustom = Boolean(customTemplateIds?.has(tpl.id));
               const env = getTemplateEnvironment(tpl);
-              const thumb = getTemplateThumbnailData(tpl);
+              const thumb = safeThumbnailData(tpl);
 
               return (
-                <button
+                <div
                   key={tpl.id}
-                  type="button"
-                  data-testid={`catalog-card-${tpl.id}`}
-                  data-environment={env}
-                  aria-pressed={isActive}
-                  onClick={() => handleChoose(tpl.id)}
-                  className={`group flex flex-col overflow-hidden border text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${
-                    isActive
-                      ? 'border-[#2563EB] bg-[#172033]/70'
-                      : 'border-[#2A2F38] bg-[#0E1013] hover:border-[#2563EB]/80 hover:bg-[#141923]'
-                  }`}
+                  data-custom-template={isCustom ? 'true' : 'false'}
+                  className="relative flex flex-col"
                 >
-                  <div className="relative border-b border-[#2A2F38]">
-                    {isOpen && <TemplateThumbnailSvg template={tpl} />}
-                    <span
-                      className={`absolute left-2 top-2 border px-1.5 py-0.5 font-mono-cad text-[10px] ${ENV_BADGE_STYLES[env]}`}
-                    >
-                      {getTemplateEnvironmentLabel(env, language)}
-                    </span>
-                    {isActive && (
-                      <span className="absolute right-2 top-2 inline-flex items-center gap-1 border border-[#2563EB] bg-[#2563EB] px-1.5 py-0.5 font-mono-cad text-[10px] font-medium text-white">
-                        <Check className="h-2.5 w-2.5" />
-                        {translate(language, 'catalog.activeBadge')}
-                      </span>
-                    )}
-                    <span className="absolute bottom-1.5 right-2 bg-[#0E1013]/85 px-1.5 py-0.5 font-mono-cad text-[10px] text-[#9CA3AF]">
-                      {formatCompactDims(thumb.dimensionsMeters, unitMode)}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-1 flex-col justify-between p-3">
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <h2 className="font-mono-cad text-xs font-semibold text-[#E5E7EB] group-hover:text-white">
-                          {tpl.label[language]}
-                        </h2>
+                  <button
+                    type="button"
+                    data-testid={`catalog-card-${tpl.id}`}
+                    data-environment={env}
+                    data-custom-template={isCustom ? 'true' : 'false'}
+                    aria-pressed={isActive}
+                    onClick={() => handleChoose(tpl.id)}
+                    className={`group flex flex-1 flex-col overflow-hidden border text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${
+                      isActive
+                        ? 'border-[#2563EB] bg-[#172033]/70'
+                        : 'border-[#2A2F38] bg-[#0E1013] hover:border-[#2563EB]/80 hover:bg-[#141923]'
+                    }`}
+                  >
+                    <div className="relative border-b border-[#2A2F38]">
+                      {isOpen && <TemplateThumbnailSvg template={tpl} />}
+                      <div className="absolute left-2 top-2 flex items-center gap-1">
+                        <span
+                          className={`border px-1.5 py-0.5 font-mono-cad text-[10px] ${ENV_BADGE_STYLES[env]}`}
+                        >
+                          {getTemplateEnvironmentLabel(env, language)}
+                        </span>
+                        {isCustom && (
+                          <span className="border border-[#A855F7]/60 bg-[#7C3AED]/30 px-1.5 py-0.5 font-mono-cad text-[10px] font-medium text-[#E9D5FF]">
+                            {translate(language, 'catalog.customBadge')}
+                          </span>
+                        )}
                       </div>
-                      <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-[#9CA3AF]">
-                        {tpl.description[language]}
-                      </p>
-                    </div>
-
-                    <div className="mt-2.5 flex items-center justify-between border-t border-[#2A2F38]/80 pt-2 font-mono-cad text-[10px] text-[#6B7280]">
-                      <span>{tpl.defaultCategory}</span>
-                      <span>
-                        {translate(language, 'catalog.solidsBadge', {
-                          count: thumb.primitiveCount,
-                        })}
+                      {isActive && (
+                        <span className="absolute right-2 top-2 inline-flex items-center gap-1 border border-[#2563EB] bg-[#2563EB] px-1.5 py-0.5 font-mono-cad text-[10px] font-medium text-white">
+                          <Check className="h-2.5 w-2.5" />
+                          {translate(language, 'catalog.activeBadge')}
+                        </span>
+                      )}
+                      <span className="absolute bottom-1.5 right-2 bg-[#0E1013]/85 px-1.5 py-0.5 font-mono-cad text-[10px] text-[#9CA3AF]">
+                        {formatCompactDims(thumb.dimensionsMeters, unitMode)}
                       </span>
                     </div>
-                  </div>
-                </button>
+
+                    <div className="flex flex-1 flex-col justify-between p-3">
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <h2 className="font-mono-cad text-xs font-semibold text-[#E5E7EB] group-hover:text-white">
+                            {tpl.label[language]}
+                          </h2>
+                        </div>
+                        <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-[#9CA3AF]">
+                          {tpl.description[language]}
+                        </p>
+                      </div>
+
+                      <div className="mt-2.5 flex items-center justify-between border-t border-[#2A2F38]/80 pt-2 font-mono-cad text-[10px] text-[#6B7280]">
+                        <span>{tpl.defaultCategory}</span>
+                        <span>
+                          {translate(language, 'catalog.solidsBadge', {
+                            count: thumb.primitiveCount,
+                          })}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+
+                  {isCustom && onOpenCustomBuilder && (
+                    <button
+                      type="button"
+                      data-testid={`catalog-edit-custom-${tpl.id}`}
+                      aria-label={`${translate(language, 'catalog.editCustom')}: ${tpl.label[language]}`}
+                      title={translate(language, 'catalog.editCustom')}
+                      onClick={() => {
+                        onClose();
+                        onOpenCustomBuilder(tpl.id);
+                      }}
+                      className="absolute bottom-2 right-2 z-10 border border-[#8B5CF6]/70 bg-[#141619]/95 p-1 text-[#DDD6FE] hover:bg-[#7C3AED] hover:text-white"
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
               );
             })}
           </div>

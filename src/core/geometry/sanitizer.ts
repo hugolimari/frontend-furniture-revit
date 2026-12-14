@@ -287,7 +287,7 @@ function normalizeSubcategory(
   return trimmed;
 }
 
-function normalizeSymbolicLine(s: SymbolicLine2D): SymbolicLine2D {
+export function normalizeSymbolicLine(s: SymbolicLine2D): SymbolicLine2D {
   const z = quantizeMeters(s.z ?? 0, s.id);
   const subcategory = normalizeSubcategory(s.subcategory, s.id);
 
@@ -670,7 +670,7 @@ function normalizeBlendPrimitive(
   };
 }
 
-function normalizePrimitive(p: SolidPrimitive): SolidPrimitive {
+export function normalizePrimitive(p: SolidPrimitive): SolidPrimitive {
   const subcategory = normalizeSubcategory(p.subcategory, p.id);
   const rotation = normalizeRotation(p.rotation, p.id);
   const pivot = normalizePivot(p.pivot, p.id);

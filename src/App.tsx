@@ -7,10 +7,12 @@ import {
   BridgeHealthResponseV1,
   clampShininess,
   clampSmoothness,
+  compileCustomTemplate,
+  CustomTemplateSpecV1,
+  encodePartPathKey,
+  evaluateCustomTemplatePreview,
   getStudioPresetsForTemplate,
-  getTemplateById,
   IdentityOverride,
-  listTemplates,
   MaterialFinishOverride,
   MaterialSpec,
   OriginMode,
@@ -19,9 +21,23 @@ import {
   StudioPreset,
   TypeVariantMaterialOverride,
   TypeVariantSpec,
+  validateCustomTemplateSpec,
   WorkspacePresetV1,
 } from './core';
 import { translate } from './i18n/strings';
+import {
+  compileCustomTemplateRegistry,
+  createBlankCustomTemplateSpec,
+  duplicateCustomTemplateSpec,
+  exportCustomTemplateJsonFile,
+  importCustomTemplateJsonText,
+  isNativeTemplateId,
+  listAllTemplates,
+  loadCustomTemplateSpecs,
+  resolveTemplateById,
+  saveCustomTemplateSpecs,
+  setActiveCustomTemplates,
+} from './services/customTemplates';
 import { copyTextToClipboard } from './services/exporter';
 import {
   createDefaultPdfTitleBlock,
@@ -52,6 +68,7 @@ import {
   saveWorkspaceState,
 } from './services/storage';
 import { buildShareableUrl, hydrateWorkspaceFromShareHash } from './services/urlShare';
+import { CustomTemplateBuilderPanel, PartPath } from './ui/customBuilder';
 import { CuttingCostModal } from './ui/CuttingCostModal';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { ExportModal } from './ui/ExportModal';
@@ -67,21 +84,42 @@ interface StatusBanner {
   message: string;
 }
 
+function mergeCustomSpecList(
+  specs: readonly CustomTemplateSpecV1[],
+  incoming: CustomTemplateSpecV1
+): CustomTemplateSpecV1[] {
+  const exists = specs.some((s) => s.id === incoming.id);
+  if (exists) {
+    return specs.map((s) => (s.id === incoming.id ? incoming : s));
+  }
+  return [...specs, incoming];
+}
+
 function loadInitialWorkspaceWithShare(): {
   workspace: WorkspacePresetV1;
+  customSpecs: CustomTemplateSpecV1[];
   banner: StatusBanner | null;
 } {
+  let loadedSpecs = loadCustomTemplateSpecs();
+  setActiveCustomTemplates(loadedSpecs);
+
   const localWs = loadWorkspaceState();
   if (typeof window === 'undefined' || !window.location.hash) {
-    return { workspace: localWs, banner: null };
+    return { workspace: localWs, customSpecs: loadedSpecs, banner: null };
   }
   const hydrated = hydrateWorkspaceFromShareHash(window.location.hash, localWs);
   if (hydrated.status === 'none') {
-    return { workspace: localWs, banner: null };
+    return { workspace: localWs, customSpecs: loadedSpecs, banner: null };
   }
   if (hydrated.status === 'ok') {
+    if (hydrated.customTemplateSpec) {
+      loadedSpecs = mergeCustomSpecList(loadedSpecs, hydrated.customTemplateSpec);
+      setActiveCustomTemplates(loadedSpecs);
+      saveCustomTemplateSpecs(loadedSpecs);
+    }
     return {
       workspace: hydrated.preset,
+      customSpecs: loadedSpecs,
       banner: {
         kind: 'ok',
         message:
@@ -95,6 +133,7 @@ function loadInitialWorkspaceWithShare(): {
   }
   return {
     workspace: localWs,
+    customSpecs: loadedSpecs,
     banner: {
       kind: 'error',
       message: translate(localWs.language, hydrated.errorKey),
@@ -103,12 +142,29 @@ function loadInitialWorkspaceWithShare(): {
 }
 
 export default function App() {
-  const templates = useMemo(() => listTemplates(), []);
   const [initialBoot] = useState(() => loadInitialWorkspaceWithShare());
+  const [customSpecs, setCustomSpecs] = useState<CustomTemplateSpecV1[]>(initialBoot.customSpecs);
+  const customEntries = useMemo(() => compileCustomTemplateRegistry(customSpecs), [customSpecs]);
+  const compiledCustomTemplates = useMemo(
+    () => customEntries.map((e) => e.template),
+    [customEntries]
+  );
+  const customTemplateIdSet = useMemo(
+    () => new Set(customEntries.map((e) => e.spec.id)),
+    [customEntries]
+  );
+  const templates = useMemo(
+    () => listAllTemplates(compiledCustomTemplates),
+    [compiledCustomTemplates]
+  );
+
   const [workspace, setWorkspace] = useState<WorkspacePresetV1>(initialBoot.workspace);
   const [viewMode, setViewMode] = useState<CameraViewMode>('iso');
   const [fitTrigger, setFitTrigger] = useState(0);
   const [isInspectorOpen, setIsInspectorOpen] = useState(true);
+  const [isCustomBuilderOpen, setIsCustomBuilderOpen] = useState(false);
+  const [draftCustomSpec, setDraftCustomSpec] = useState<CustomTemplateSpecV1 | null>(null);
+  const [selectedBuilderPartPath, setSelectedBuilderPartPath] = useState<PartPath | null>([0]);
   const [isCatalogOpen, setIsCatalogOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isCuttingOpen, setIsCuttingOpen] = useState(false);
@@ -149,6 +205,11 @@ export default function App() {
   }, [pdfTitleBlock]);
 
   useEffect(() => {
+    setActiveCustomTemplates(customSpecs);
+    saveCustomTemplateSpecs(customSpecs);
+  }, [customSpecs]);
+
+  useEffect(() => {
     const handleHashChange = () => {
       const hydrated = hydrateWorkspaceFromShareHash(
         window.location.hash,
@@ -156,6 +217,15 @@ export default function App() {
       );
       if (hydrated.status === 'none') return;
       if (hydrated.status === 'ok') {
+        if (hydrated.customTemplateSpec) {
+          const incoming = hydrated.customTemplateSpec;
+          setCustomSpecs((prev) => {
+            const next = mergeCustomSpecList(prev, incoming);
+            setActiveCustomTemplates(next);
+            saveCustomTemplateSpecs(next);
+            return next;
+          });
+        }
         setWorkspace(hydrated.preset);
         setFitTrigger((v) => v + 1);
         setPresetBanner({
@@ -250,8 +320,8 @@ export default function App() {
   }, [viewMode, isExportOpen, isCuttingOpen, isCatalogOpen]);
 
   const activeTemplate = useMemo(
-    () => getTemplateById(workspace.activeTemplateId) ?? templates[0],
-    [workspace.activeTemplateId, templates]
+    () => resolveTemplateById(workspace.activeTemplateId, compiledCustomTemplates) ?? templates[0],
+    [workspace.activeTemplateId, compiledCustomTemplates, templates]
   );
 
   const rawParams = useMemo(
@@ -345,6 +415,249 @@ export default function App() {
     () => getStudioPresetsForTemplate(activeTemplate.id),
     [activeTemplate.id]
   );
+
+  // Live resilient preview while Visual Custom Template Builder is open
+  const builderPreview = useMemo(() => {
+    if (!isCustomBuilderOpen || !draftCustomSpec) return null;
+    return evaluateCustomTemplatePreview(
+      draftCustomSpec,
+      workspace.paramsByTemplate[draftCustomSpec.id]
+    );
+  }, [isCustomBuilderOpen, draftCustomSpec, workspace.paramsByTemplate]);
+
+  const selectedBuilderPrimitiveIds = useMemo(() => {
+    if (!isCustomBuilderOpen || !builderPreview || !selectedBuilderPartPath) {
+      return undefined;
+    }
+    const key = encodePartPathKey(selectedBuilderPartPath);
+    return builderPreview.partPathToPrimitives[key] ?? [];
+  }, [isCustomBuilderOpen, builderPreview, selectedBuilderPartPath]);
+
+  const handleViewportSelectPrimitive = useCallback(
+    (primitiveId: string | null) => {
+      if (!isCustomBuilderOpen || !builderPreview) return;
+      if (!primitiveId) {
+        setSelectedBuilderPartPath(null);
+        return;
+      }
+      const pathKey = builderPreview.primitiveToPartPath[primitiveId];
+      if (pathKey) {
+        setSelectedBuilderPartPath(pathKey.split('.').map(Number));
+      }
+    },
+    [isCustomBuilderOpen, builderPreview]
+  );
+
+  const handleOpenCustomBuilder = useCallback(
+    (targetTemplateId?: string) => {
+      const existingIds = new Set(customSpecs.map((s) => s.id));
+      const candidateId = targetTemplateId ?? activeTemplate.id;
+      const matched =
+        customSpecs.find((s) => s.id === candidateId) ?? customSpecs[0] ?? null;
+      const nextDraft = matched
+        ? structuredClone(matched)
+        : createBlankCustomTemplateSpec(existingIds);
+      setDraftCustomSpec(nextDraft);
+      setSelectedBuilderPartPath(nextDraft.parts.length > 0 ? [0] : null);
+      setIsCustomBuilderOpen(true);
+      setFitTrigger((v) => v + 1);
+    },
+    [customSpecs, activeTemplate.id]
+  );
+
+  const handleToggleCustomBuilder = useCallback(() => {
+    if (isCustomBuilderOpen) {
+      setIsCustomBuilderOpen(false);
+    } else {
+      handleOpenCustomBuilder();
+    }
+  }, [isCustomBuilderOpen, handleOpenCustomBuilder]);
+
+  const handleNewBlankCustomSpec = () => {
+    const existingIds = new Set(customSpecs.map((s) => s.id));
+    const blank = createBlankCustomTemplateSpec(existingIds);
+    setDraftCustomSpec(blank);
+    setSelectedBuilderPartPath(blank.parts.length > 0 ? [0] : null);
+    setFitTrigger((v) => v + 1);
+  };
+
+  const handleDuplicateExampleSpec = (example: CustomTemplateSpecV1) => {
+    const existingIds = new Set(customSpecs.map((s) => s.id));
+    const dup = duplicateCustomTemplateSpec(example, existingIds);
+    setDraftCustomSpec(dup);
+    setSelectedBuilderPartPath(dup.parts.length > 0 ? [0] : null);
+    setFitTrigger((v) => v + 1);
+  };
+
+  const handleDuplicateCurrentDraft = () => {
+    if (!draftCustomSpec) return;
+    const existingIds = new Set(customSpecs.map((s) => s.id));
+    existingIds.add(draftCustomSpec.id);
+    try {
+      const dup = duplicateCustomTemplateSpec(draftCustomSpec, existingIds);
+      setDraftCustomSpec(dup);
+      setSelectedBuilderPartPath(dup.parts.length > 0 ? [0] : null);
+    } catch {
+      const cloned = structuredClone(draftCustomSpec);
+      cloned.id = `${cloned.id}_copy`;
+      setDraftCustomSpec(cloned);
+    }
+  };
+
+  const handleLoadSavedCustomSpec = (id: string) => {
+    const found = customSpecs.find((s) => s.id === id);
+    if (!found) return;
+    setDraftCustomSpec(structuredClone(found));
+    setSelectedBuilderPartPath(found.parts.length > 0 ? [0] : null);
+    setFitTrigger((v) => v + 1);
+  };
+
+  const activateCustomTemplateInWorkspace = (spec: CustomTemplateSpecV1) => {
+    const compiled = compileCustomTemplate(spec);
+    setWorkspace((prev) => ({
+      ...prev,
+      activeTemplateId: compiled.id,
+      paramsByTemplate: {
+        ...prev.paramsByTemplate,
+        [compiled.id]: {
+          ...buildDefaultParams(compiled),
+          ...(prev.paramsByTemplate[compiled.id] ?? {}),
+        },
+      },
+      materialsByTemplate: {
+        ...prev.materialsByTemplate,
+        [compiled.id]: {
+          ...buildDefaultMaterialsMap(compiled),
+          ...(prev.materialsByTemplate[compiled.id] ?? {}),
+        },
+      },
+    }));
+    setFitTrigger((v) => v + 1);
+  };
+
+  const handleSaveCustomDraft = () => {
+    if (!draftCustomSpec) return;
+    try {
+      const validated = validateCustomTemplateSpec(draftCustomSpec);
+      if (isNativeTemplateId(validated.id)) {
+        setPresetBanner({
+          kind: 'error',
+          message: `ID "${validated.id}" is reserved by a native template. Choose a unique custom ID.`,
+        });
+        return;
+      }
+      const existing = customSpecs.find((s) => s.id === validated.id);
+      const versioned: CustomTemplateSpecV1 = {
+        ...validated,
+        version: existing ? existing.version + 1 : validated.version,
+      };
+      const compiled = compileCustomTemplate(versioned);
+      const defaults = buildDefaultParams(compiled);
+      const { resolved: defResolved } = compiled.resolveParams(defaults);
+      const matsMap = Object.fromEntries(compiled.defaultMaterials.map((m) => [m.id, m]));
+      compiled.buildModel(defResolved, matsMap, compiled.defaultCategory);
+
+      const nextSpecs = mergeCustomSpecList(customSpecs, versioned);
+      setActiveCustomTemplates(nextSpecs);
+      saveCustomTemplateSpecs(nextSpecs);
+      setCustomSpecs(nextSpecs);
+      setDraftCustomSpec(structuredClone(versioned));
+      activateCustomTemplateInWorkspace(versioned);
+      setPresetBanner({
+        kind: 'ok',
+        message: translate(workspace.language, 'builder.savedBanner', {
+          name: versioned.label[workspace.language],
+        }),
+      });
+    } catch (err) {
+      setPresetBanner({
+        kind: 'error',
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+  };
+
+  const handleDeleteCustomSpec = (id: string) => {
+    const nextSpecs = customSpecs.filter((s) => s.id !== id);
+    setActiveCustomTemplates(nextSpecs);
+    saveCustomTemplateSpecs(nextSpecs);
+    setCustomSpecs(nextSpecs);
+
+    if (workspace.activeTemplateId === id) {
+      const fallbackTpl = listAllTemplates(
+        compileCustomTemplateRegistry(nextSpecs).map((e) => e.template)
+      )[0];
+      setWorkspace((prev) => ({
+        ...prev,
+        activeTemplateId: fallbackTpl.id,
+      }));
+    }
+
+    if (draftCustomSpec?.id === id) {
+      const nextDraft =
+        nextSpecs[0] !== undefined
+          ? structuredClone(nextSpecs[0])
+          : createBlankCustomTemplateSpec(new Set());
+      setDraftCustomSpec(nextDraft);
+      setSelectedBuilderPartPath(nextDraft.parts.length > 0 ? [0] : null);
+    }
+
+    setPresetBanner({
+      kind: 'ok',
+      message: translate(workspace.language, 'builder.deletedBanner'),
+    });
+  };
+
+  const handleImportCustomTemplateFile = async (file: File) => {
+    let raw: string;
+    try {
+      raw = await file.text();
+    } catch {
+      setPresetBanner({
+        kind: 'error',
+        message: translate(workspace.language, 'builder.importReadError'),
+      });
+      return;
+    }
+
+    const existingIds = new Set(customSpecs.map((s) => s.id));
+    const result = importCustomTemplateJsonText(raw, existingIds);
+    if (!result.ok) {
+      setPresetBanner({
+        kind: 'error',
+        message: `[${result.error.code}] ${result.error.path}: ${result.error.message}`,
+      });
+      return;
+    }
+
+    const nextSpecs = mergeCustomSpecList(customSpecs, result.spec);
+    setActiveCustomTemplates(nextSpecs);
+    saveCustomTemplateSpecs(nextSpecs);
+    setCustomSpecs(nextSpecs);
+    setDraftCustomSpec(structuredClone(result.spec));
+    setSelectedBuilderPartPath(result.spec.parts.length > 0 ? [0] : null);
+    activateCustomTemplateInWorkspace(result.spec);
+    setPresetBanner({
+      kind: 'ok',
+      message: translate(
+        workspace.language,
+        result.renamedFrom ? 'builder.importedRenamedBanner' : 'builder.importedBanner',
+        { name: result.spec.label[workspace.language] }
+      ),
+    });
+  };
+
+  const handleExportCustomTemplateJson = () => {
+    if (!draftCustomSpec) return;
+    try {
+      exportCustomTemplateJsonFile(draftCustomSpec);
+    } catch (err) {
+      setPresetBanner({
+        kind: 'error',
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+  };
 
   const handleChangeParam = (paramId: string, value: ParamValue) => {
     setWorkspace((prev) => ({
@@ -795,6 +1108,8 @@ export default function App() {
         }}
         onOpenCatalog={() => setIsCatalogOpen(true)}
         onOpenCutting={() => setIsCuttingOpen(true)}
+        isCustomBuilderOpen={isCustomBuilderOpen}
+        onToggleCustomBuilder={handleToggleCustomBuilder}
         onOpenExport={() => {
           setOpenBridgeSettingsOnExport(false);
           setIsExportOpen(true);
@@ -825,7 +1140,7 @@ export default function App() {
               </button>
             </div>
           )}
-          {buildError ? (
+          {buildError && !isCustomBuilderOpen ? (
             <div
               role="alert"
               className="flex h-full w-full items-center justify-center bg-[#0E1013] p-6 text-[#E5E7EB]"
@@ -856,13 +1171,28 @@ export default function App() {
               scope="viewport"
               language={workspace.language}
               onReset={handleResetTemplate}
-              resetKeys={[activeTemplate.id, resolved, model]}
+              resetKeys={[
+                isCustomBuilderOpen ? draftCustomSpec?.id : activeTemplate.id,
+                isCustomBuilderOpen ? builderPreview?.previewModel : model,
+              ]}
             >
               <FurnitureScene
-                model={model}
-                resolvedParams={resolved}
-                usageDirection={activeTemplate.viewportHint.usageDirection}
-                frontSideLabel={activeTemplate.viewportHint.frontSideLabel}
+                model={
+                  isCustomBuilderOpen && builderPreview ? builderPreview.previewModel : model
+                }
+                resolvedParams={
+                  isCustomBuilderOpen && builderPreview ? builderPreview.resolvedParams : resolved
+                }
+                usageDirection={
+                  isCustomBuilderOpen && draftCustomSpec?.viewportHint
+                    ? draftCustomSpec.viewportHint.usageDirection
+                    : activeTemplate.viewportHint.usageDirection
+                }
+                frontSideLabel={
+                  isCustomBuilderOpen && draftCustomSpec?.viewportHint
+                    ? draftCustomSpec.viewportHint.frontSideLabel
+                    : activeTemplate.viewportHint.frontSideLabel
+                }
                 viewMode={viewMode}
                 onSelectViewMode={setViewMode}
                 onFitView={() => setFitTrigger((v) => v + 1)}
@@ -870,47 +1200,77 @@ export default function App() {
                 language={workspace.language}
                 unitMode={workspace.unitMode}
                 onRegisterCapture={handleRegisterCapture}
+                selectedPrimitiveIds={selectedBuilderPrimitiveIds}
+                errorPrimitiveIds={
+                  isCustomBuilderOpen && builderPreview
+                    ? builderPreview.errorPrimitiveIds
+                    : undefined
+                }
+                onSelectPrimitive={
+                  isCustomBuilderOpen ? handleViewportSelectPrimitive : undefined
+                }
               />
             </ErrorBoundary>
           )}
         </main>
 
-        {isInspectorOpen && (
-          <InspectorPanel
-            template={activeTemplate}
-            rawParams={rawParams}
-            resolvedParams={resolved}
-            notices={notices}
-            model={model}
-            materialsMap={materialsMap}
-            category={activeCategory}
-            originMode={activeOriginMode}
-            studioPresets={studioPresets}
-            autoIdentity={{
-              typeName: fallbackModel.typeName,
-              description: fallbackModel.identity.description,
-              typeComments: fallbackModel.identity.typeComments,
-            }}
-            identityOverride={activeIdentityOverride}
-            sharedParametersPath={sharedParametersPath}
-            typeVariants={activeTypeVariants}
+        {isCustomBuilderOpen && draftCustomSpec && builderPreview ? (
+          <CustomTemplateBuilderPanel
             language={workspace.language}
-            unitMode={workspace.unitMode}
-            onChangeParam={handleChangeParam}
-            onApplyStudioPreset={handleApplyStudioPreset}
-            onChangeMaterialRgb={handleChangeMaterialRgb}
-            onChangeMaterialFinish={handleChangeMaterialFinish}
-            onApplyMaterialPreset={handleApplyMaterialPreset}
-            onResetMaterials={handleResetMaterials}
-            onChangeCategory={handleChangeCategory}
-            onChangeOriginMode={handleChangeOriginMode}
-            onChangeIdentity={handleChangeIdentity}
-            onResetIdentity={handleResetIdentity}
-            onChangeSharedParametersPath={handleChangeSharedParametersPath}
-            onAddTypeVariant={handleAddTypeVariant}
-            onApplyTypeVariant={handleApplyTypeVariant}
-            onDeleteTypeVariant={handleDeleteTypeVariant}
+            savedSpecs={customSpecs}
+            draftSpec={draftCustomSpec}
+            preview={builderPreview}
+            selectedPartPath={selectedBuilderPartPath}
+            onSelectPartPath={setSelectedBuilderPartPath}
+            onChangeDraftSpec={setDraftCustomSpec}
+            onLoadSavedSpec={handleLoadSavedCustomSpec}
+            onNewBlank={handleNewBlankCustomSpec}
+            onDuplicateExample={handleDuplicateExampleSpec}
+            onDuplicateCurrent={handleDuplicateCurrentDraft}
+            onSaveDraft={handleSaveCustomDraft}
+            onDeleteSavedSpec={handleDeleteCustomSpec}
+            onImportJsonFile={handleImportCustomTemplateFile}
+            onExportJson={handleExportCustomTemplateJson}
+            onClose={() => setIsCustomBuilderOpen(false)}
           />
+        ) : (
+          isInspectorOpen && (
+            <InspectorPanel
+              template={activeTemplate}
+              rawParams={rawParams}
+              resolvedParams={resolved}
+              notices={notices}
+              model={model}
+              materialsMap={materialsMap}
+              category={activeCategory}
+              originMode={activeOriginMode}
+              studioPresets={studioPresets}
+              autoIdentity={{
+                typeName: fallbackModel.typeName,
+                description: fallbackModel.identity.description,
+                typeComments: fallbackModel.identity.typeComments,
+              }}
+              identityOverride={activeIdentityOverride}
+              sharedParametersPath={sharedParametersPath}
+              typeVariants={activeTypeVariants}
+              language={workspace.language}
+              unitMode={workspace.unitMode}
+              onChangeParam={handleChangeParam}
+              onApplyStudioPreset={handleApplyStudioPreset}
+              onChangeMaterialRgb={handleChangeMaterialRgb}
+              onChangeMaterialFinish={handleChangeMaterialFinish}
+              onApplyMaterialPreset={handleApplyMaterialPreset}
+              onResetMaterials={handleResetMaterials}
+              onChangeCategory={handleChangeCategory}
+              onChangeOriginMode={handleChangeOriginMode}
+              onChangeIdentity={handleChangeIdentity}
+              onResetIdentity={handleResetIdentity}
+              onChangeSharedParametersPath={handleChangeSharedParametersPath}
+              onAddTypeVariant={handleAddTypeVariant}
+              onApplyTypeVariant={handleApplyTypeVariant}
+              onDeleteTypeVariant={handleDeleteTypeVariant}
+            />
+          )
         )}
       </div>
 
@@ -925,6 +1285,8 @@ export default function App() {
         }}
         language={workspace.language}
         unitMode={workspace.unitMode}
+        customTemplateIds={customTemplateIdSet}
+        onOpenCustomBuilder={handleOpenCustomBuilder}
       />
 
       <CuttingCostModal

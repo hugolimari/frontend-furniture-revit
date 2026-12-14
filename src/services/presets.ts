@@ -1,4 +1,5 @@
-import { ClampNotice, getTemplateById, listTemplates, WorkspacePresetV1 } from '../core';
+import { ClampNotice, TemplateDefinition, WorkspacePresetV1 } from '../core';
+import { listAllTemplates, resolveTemplateById } from './customTemplates';
 import { sanitizeWorkspacePreset } from './storage';
 
 export type PresetImportResult =
@@ -10,7 +11,10 @@ export function exportWorkspacePresetJson(state: WorkspacePresetV1): string {
   return JSON.stringify(sanitized ?? state, null, 2);
 }
 
-export function parseImportedPresetJson(rawJson: string): PresetImportResult {
+export function parseImportedPresetJson(
+  rawJson: string,
+  extraCustomTemplates?: readonly TemplateDefinition[]
+): PresetImportResult {
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawJson);
@@ -18,13 +22,14 @@ export function parseImportedPresetJson(rawJson: string): PresetImportResult {
     return { ok: false, errorKey: 'presets.invalidJson' };
   }
 
-  const sanitized = sanitizeWorkspacePreset(parsed);
+  const sanitized = sanitizeWorkspacePreset(parsed, extraCustomTemplates);
   if (!sanitized) {
     return { ok: false, errorKey: 'presets.invalidSchema' };
   }
 
+  const allTemplates = listAllTemplates(extraCustomTemplates);
   const notices: ClampNotice[] = [];
-  for (const tpl of listTemplates()) {
+  for (const tpl of allTemplates) {
     const resolvedResult = tpl.resolveParams(sanitized.paramsByTemplate[tpl.id] ?? {});
     sanitized.paramsByTemplate[tpl.id] = { ...resolvedResult.resolved };
     if (tpl.id === sanitized.activeTemplateId || resolvedResult.notices.length > 0) {
@@ -42,8 +47,8 @@ export function parseImportedPresetJson(rawJson: string): PresetImportResult {
   });
 
   // Ensure activeTemplateId resolves to a registered template
-  if (!getTemplateById(sanitized.activeTemplateId)) {
-    sanitized.activeTemplateId = listTemplates()[0].id;
+  if (!resolveTemplateById(sanitized.activeTemplateId, extraCustomTemplates)) {
+    sanitized.activeTemplateId = allTemplates[0].id;
   }
 
   return { ok: true, preset: sanitized, notices: uniqueNotices };

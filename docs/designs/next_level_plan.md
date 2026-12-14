@@ -15,7 +15,7 @@
 **Recomendación firme: 1 chat nuevo y limpio por cada Parte** (y dividir en sub-chats `A/B` en las partes marcadas como *XL*).
 
 ### Por qué NO hacerlo todo en un solo chat
-- Este plan abarca 12 bloques con dominios muy distintos (Playwright/CI, Revit API/IronPython, algoritmos de Nesting 2D, generación PDF, shaders/PBR, OpenBIM/IFC, geometría 3D avanzada, compilador de expresiones, compositor multi-mueble e IA).
+- Este plan abarca 12 bloques con dominios muy distintos (Playwright/CI, Revit API/IronPython, algoritmos de Nesting 2D, generación PDF, shaders/PBR, OpenBIM/IFC, geometría 3D avanzada, compilador de expresiones, compositor multi-mueble y pulido/empaquetado v1.0).
 - En un solo chat el contexto se saturaría rápidamente, aumentando el riesgo de decisiones inconsistentes, diffs gigantes difíciles de revisar y regresiones cruzadas.
 - Ya comprobaste con `improvements_plan.md` (Partes 1 a 6 completadas con 82 tests en verde) que el flujo **1 Parte = 1 Chat = 1 Commit/PR limpio** mantiene la calidad alta.
 
@@ -43,8 +43,8 @@
 | **Parte 8** | Fase 3: Motor & Espacios | Motor 3D más allá del 2.5D: Rotaciones 3D, `sweep`, `revolve`, `blend` y `void` | XL | Parte 2 | `[x] Completada` |
 | **Parte 9** | Fase 3: Motor & Espacios | Creador Visual de Plantillas Propias (`CustomTemplateSpecV1` + parser seguro + `repeat`) | XL | Ninguna (mejor tras Parte 8) | `[x] Completada` |
 | **Parte 10** | Fase 3: Motor & Espacios | Compositor de Ambientes Multi-Mueble (muros, circulaciones, export `.zip` y BOM global) | XL | Parte 5 y Parte 7 recomendadas | `[x] Completada` |
-| **Parte 11** | Fase 4: IA & Ecosistema | Copiloto de Diseño Paramétrico con IA (lenguaje natural → parámetros o `CustomTemplateSpecV1`) | L | Parte 9 recomendada | `[ ] Pendiente` |
-| **Parte 12** | Fase 4: IA & Ecosistema | *(Opcional SaaS)* Generador `.rfa` directo en la nube (Autodesk Platform Services) | XL | Parte 3 | `[ ] Pendiente` |
+| **Parte 11** | Fase 4: Pulido v1.0 & Ecosistema | Pulido v1.0 100 % offline: Drag 3D en ambiente, Undo/Redo (`Ctrl+Z`/`Ctrl+Y`), Auto-distribuidor determinista sin IA, Code-Splitting y `README.md` final | M | Parte 10 | `[ ] Pendiente` |
+| **Parte 12** | Fase 4: Pulido v1.0 & Ecosistema | *(Opcional SaaS)* Generador `.rfa` directo en la nube (Autodesk Platform Services) | XL | Parte 3 | `[ ] Opcional` |
 
 ---
 
@@ -271,21 +271,28 @@
 
 ---
 
-## Fase 4 — Inteligencia Artificial y Ecosistema Cloud Opcional
+## Fase 4 — Pulido v1.0 (100 % Offline) y Ecosistema Cloud Opcional
 
-### Parte 11 — Copiloto de Diseño Paramétrico con IA (Opcional / BYOK)
+### Parte 11 — Pulido v1.0: Drag 3D, Undo/Redo, Auto-Distribuidor Determinista, Code-Splitting y Documentación Final
 
-**Objetivo:** Aprovechar que el motor es 100 % declarativo y validado para acelerar el diseño desde lenguaje natural.
+**Objetivo:** Dejar **KubicBIM v1.0** listo para producción 100 % cliente/offline (sin LLM ni backend), con interacción directa fluida en el visor 3D, historial deshacer/rehacer, optimización de carga y documentación actualizada.
 
 **Alcance:**
-- Panel lateral colapsable de **Asistente IA** (desactivado por defecto; el usuario puede conectar su propia API key o un endpoint compatible OpenAI/Gemini sin depender de servidor propio obligatorio).
-- **Modo 1 — Configurar plantilla existente:** Prompt en español/inglés (*"cocina en L de 3.20 × 2.10 m en nogal con alacena y tarja doble"*) → tool-calling estructurado contra el catálogo y `ParamDescriptor[]` → vista previa de cambios con botón **Aplicar / Deshacer**.
-- **Modo 2 — Generar plantilla nueva:** Prompt → genera JSON `CustomTemplateSpecV1` → pasa por `validateModelIR()` con auto-reparación si hay violaciones B-Rep antes de mostrarse al usuario.
-- **Modo 3 — Asistente de espacio** (si Parte 10 está activa): proponer distribución de muebles dentro de las dimensiones de la sala.
+- **Auto-distribuidor determinista 100 % offline (`src/core/room/autoLayout.ts`):**
+  - Algoritmo puro y determinista (sin IA/LLM) que reacomoda automáticamente los muebles actuales del ambiente contra muros libres respetando puertas, abatimientos, ventanas y circulación mínima (`>= minCirculationMeters`), reportando antes/después de colisiones y alertas.
+  - Nuevos ambientes de inicio rápido en el compositor (`bath` / Baño, `bedroom` / Dormitorio, `reception` / Recepción) además de Oficina, Cocina y Sala vacía.
+- **Interacción 3D directa y Undo/Redo (`src/viewport/RoomScene.tsx` + `src/App.tsx`):**
+  - Arrastre directo con puntero en el plano XY del suelo 3D en modo Ambiente (con snap magnético en vivo a muros, esquinas y muebles vecinos + desactivación automática de OrbitControls durante el arrastre).
+  - Historial **Deshacer / Rehacer (`Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z`)** en modo Mueble y modo Ambiente con botones discretos en UI.
+- **Optimización de bundle (`vite.config.ts` + carga diferida):**
+  - Dividir el chunk principal (`index-*.js` actualmente ~955 kB) con `React.lazy` / `manualChunks` para que el bundle inicial quede holgadamente por debajo del aviso de 800 kB sin romper ningún flujo offline.
+- **Documentación y preparación de release (`frontend/README.md`):**
+  - Actualizar `frontend/README.md` reflejando KubicBIM v1.0 completo (Partes 1–11, arquitectura de capas, 13 plantillas + Creador Propio + Compositor de Ambientes + Export `.zip`/IFC4/USDZ/Nesting/PDF/Revit Bridge).
 
 **Criterios de aceptación:**
-1. La app sigue funcionando 100 % offline cuando el módulo IA no está configurado.
-2. Ninguna salida de la IA puede inyectar código ni producir geometría inválida (todo pasa por esquemas estrictos y `validateModelIR`).
+1. El auto-distribuidor determinista resuelve colisiones y respeta puertas/circulación mínima en tests unitarios sin dependencias externas.
+2. Arrastrar un mueble en 3D y usar `Ctrl+Z` / `Ctrl+Y` funciona de forma fluida en navegador real (verificado en Playwright E2E).
+3. `npm run build` no emite advertencias de chunks `> 800 kB` y `npm run typecheck && npm test && npm run test:e2e` pasan al 100 %.
 
 ---
 

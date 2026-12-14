@@ -41,7 +41,7 @@
 | **Parte 6** | Fase 2: Carpintería & Producto | Ficha Técnica PDF Multipágina y Links Compartibles por URL sin backend | M | Parte 5 (opcional para incluir planchas) | `[x] Completada` |
 | **Parte 7** | Fase 2: Carpintería & Producto | Catálogo Visual con miniaturas, Visor 3D Presentación (PBR procedural) y Export `.ifc` + `.usdz` | L | Ninguna | `[x] Completada` |
 | **Parte 8** | Fase 3: Motor & Espacios | Motor 3D más allá del 2.5D: Rotaciones 3D, `sweep`, `revolve`, `blend` y `void` | XL | Parte 2 | `[x] Completada` |
-| **Parte 9** | Fase 3: Motor & Espacios | Creador Visual de Plantillas Propias (`CustomTemplateSpecV1` + parser seguro + `repeat`) | XL | Ninguna (mejor tras Parte 8) | `[ ] Pendiente` |
+| **Parte 9** | Fase 3: Motor & Espacios | Creador Visual de Plantillas Propias (`CustomTemplateSpecV1` + parser seguro + `repeat`) | XL | Ninguna (mejor tras Parte 8) | `[~] 9A Completada / 9B Pendiente` |
 | **Parte 10** | Fase 3: Motor & Espacios | Compositor de Ambientes Multi-Mueble (muros, circulaciones, export `.zip` y BOM global) | XL | Parte 5 y Parte 7 recomendadas | `[ ] Pendiente` |
 | **Parte 11** | Fase 4: IA & Ecosistema | Copiloto de Diseño Paramétrico con IA (lenguaje natural → parámetros o `CustomTemplateSpecV1`) | L | Parte 9 recomendada | `[ ] Pendiente` |
 | **Parte 12** | Fase 4: IA & Ecosistema | *(Opcional SaaS)* Generador `.rfa` directo en la nube (Autodesk Platform Services) | XL | Parte 3 | `[ ] Pendiente` |
@@ -239,6 +239,10 @@
 **Criterios de aceptación:**
 1. El parser rechaza sintaxis inválida, referencias circulares y divisiones por cero con mensajes claros.
 2. Una plantilla creada por el usuario se exporta a `.py`, `.glb`, `.dxf`, `.svg` y `.csv` igual que una nativa.
+
+> **Estado de ejecución:**
+> - `[x] Parte 9A` — Motor declarativo puro en `src/core/custom/` (`CustomTemplateSpecV1`, parser/evaluador seguro de expresiones sin `eval`/`Function`, bloques `repeat`, reglas de clamping topológicas, validación/normalización estricta JSON, adaptador `compileCustomTemplate(spec): TemplateDefinition`, 2 plantillas de ejemplo y suite unitaria exhaustiva de extremo a extremo).
+> - `[ ] Parte 9B` — Editor visual en UI (`src/ui/customBuilder/`), selección directa 3D, resaltado de piezas con error B-Rep e importación/exportación `.json`.
 
 ---
 

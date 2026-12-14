@@ -6,6 +6,7 @@ export * from './geometry/origin';
 export * from './compiler/compileRevit2027';
 export * from './bridge/protocol';
 export * from './nesting';
+export * from './custom';
 export {
   filterActivePrimitives,
   filterActiveSymbolicLines,

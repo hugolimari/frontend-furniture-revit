@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   Archive,
   Blocks,
@@ -13,10 +13,12 @@ import {
   PanelRightOpen,
   PlugZap,
   Plus,
+  Redo2,
   RotateCcw,
   Save,
   Scissors,
   Settings,
+  Undo2,
   Upload,
 } from 'lucide-react';
 import {
@@ -30,7 +32,10 @@ import { translate } from '../i18n/strings';
 import { BridgeConnectionStatus } from '../services/revitBridge';
 import { WorkspaceMode } from '../services/roomStorage';
 import { CameraViewMode } from '../viewport/ViewportControls';
-import { TemplateCatalogModal } from './TemplateCatalogModal';
+
+const LazyTemplateCatalogModal = lazy(() =>
+  import('./TemplateCatalogModal').then((m) => ({ default: m.TemplateCatalogModal }))
+);
 
 interface TopBarProps {
   templates: TemplateDefinition[];
@@ -65,6 +70,10 @@ interface TopBarProps {
   roomName?: string;
   onAddRoomFurniture?: () => void;
   onOpenRoomExport?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
 }
 
 function KubicBrandMark() {
@@ -133,6 +142,10 @@ export function TopBar({
   roomName,
   onAddRoomFurniture,
   onOpenRoomExport,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
 }: TopBarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const settingsMenuRef = useRef<HTMLDivElement>(null);
@@ -166,15 +179,15 @@ export function TopBar({
   }, [settingsOpen]);
 
   return (
-    <header className="flex h-[48px] shrink-0 items-center justify-between gap-3 border-b border-[#2A2F38] bg-[#141619] px-3">
+    <header className="flex h-[48px] shrink-0 items-center justify-between gap-2 border-b border-[#2A2F38] bg-[#141619] px-3">
       {/* Left: KubicBIM Identity + Visual Template Catalog Trigger */}
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
         <div className="flex shrink-0 items-center gap-2" data-testid="brand-wordmark">
           <KubicBrandMark />
           <span className="font-brand text-[15px] font-bold tracking-tight text-[#F9FAFB]">
             Kubic<span className="font-semibold text-[#60A5FA]">BIM</span>
           </span>
-          <span className="hidden rounded-sm border border-[#2A2F38] bg-[#0E1013] px-1.5 py-0.5 font-mono-cad text-[9px] uppercase tracking-wider text-[#9CA3AF] xl:inline">
+          <span className="hidden rounded-sm border border-[#2A2F38] bg-[#0E1013] px-1.5 py-0.5 font-mono-cad text-[9px] uppercase tracking-wider text-[#9CA3AF] 2xl:inline">
             Revit 24–27
           </span>
         </div>
@@ -217,9 +230,9 @@ export function TopBar({
           </div>
         )}
 
-        <div className="flex min-w-0 items-center gap-1.5 border-l border-[#2A2F38] pl-3">
+        <div className="flex min-w-0 items-center gap-1.5 border-l border-[#2A2F38] pl-2">
           {workspaceMode === 'room' ? (
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <span
                 data-testid="topbar-room-name"
                 className="truncate font-mono-cad text-xs font-medium text-[#E5E7EB]"
@@ -231,10 +244,10 @@ export function TopBar({
                   type="button"
                   data-testid="topbar-room-add-btn"
                   onClick={onAddRoomFurniture}
-                  className="flex items-center gap-1 border border-[#2563EB]/70 bg-[#2563EB]/20 px-2 py-1 font-mono-cad text-[11px] text-[#DBEAFE] transition-colors hover:bg-[#2563EB]/35"
+                  className="flex shrink-0 items-center gap-1 border border-[#2563EB]/70 bg-[#2563EB]/20 px-2 py-1 font-mono-cad text-[11px] text-[#DBEAFE] transition-colors hover:bg-[#2563EB]/35"
                 >
                   <Plus className="h-3 w-3" />
-                  <span className="hidden md:inline">{translate(language, 'room.addFurniture')}</span>
+                  <span className="hidden xl:inline">{translate(language, 'room.addFurniture')}</span>
                 </button>
               )}
             </div>
@@ -253,14 +266,14 @@ export function TopBar({
                   setInternalCatalogOpen(true);
                 }
               }}
-              className="flex min-w-0 max-w-[200px] items-center gap-1.5 border border-[#2A2F38] bg-[#0E1013] px-2.5 py-1.5 text-left text-xs text-[#E5E7EB] transition-colors hover:border-[#2563EB] focus:border-[#2563EB] focus:outline-none sm:max-w-[260px] lg:max-w-[300px]"
+              className="flex min-w-0 max-w-[180px] items-center gap-1.5 border border-[#2A2F38] bg-[#0E1013] px-2 py-1.5 text-left text-xs text-[#E5E7EB] transition-colors hover:border-[#2563EB] focus:border-[#2563EB] focus:outline-none sm:max-w-[210px] xl:max-w-[260px]"
             >
               <LayoutGrid aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
               <span className="truncate font-medium">
                 {activeTemplate?.label[language] ?? activeTemplateId}
               </span>
               {activeEnvLabel && (
-                <span className="hidden shrink-0 border border-[#2A2F38] bg-[#141619] px-1.5 py-0.5 font-mono-cad text-[10px] text-[#9CA3AF] sm:inline">
+                <span className="hidden shrink-0 border border-[#2A2F38] bg-[#141619] px-1.5 py-0.5 font-mono-cad text-[10px] text-[#9CA3AF] 2xl:inline">
                   {activeEnvLabel}
                 </span>
               )}
@@ -271,7 +284,7 @@ export function TopBar({
       </div>
 
       {/* Right: Secondary utilities + Settings gear + Protagonist Revit/Export CTAs */}
-      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
         <input
           ref={fileInputRef}
           type="file"
@@ -285,6 +298,37 @@ export function TopBar({
             e.target.value = '';
           }}
         />
+
+        {(onUndo || onRedo) && (
+          <div
+            role="group"
+            aria-label={`${translate(language, 'topbar.undo')} / ${translate(language, 'topbar.redo')}`}
+            className="flex items-center border border-[#2A2F38] bg-[#0E1013]"
+          >
+            <button
+              type="button"
+              data-testid="topbar-undo-btn"
+              disabled={!canUndo}
+              onClick={onUndo}
+              aria-label={translate(language, 'topbar.undoTitle')}
+              title={translate(language, 'topbar.undoTitle')}
+              className="flex items-center px-1.5 py-1.5 text-[#D1D5DB] transition-colors hover:bg-[#1E242E] hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <Undo2 aria-hidden="true" className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              data-testid="topbar-redo-btn"
+              disabled={!canRedo}
+              onClick={onRedo}
+              aria-label={translate(language, 'topbar.redoTitle')}
+              title={translate(language, 'topbar.redoTitle')}
+              className="flex items-center border-l border-[#2A2F38] px-1.5 py-1.5 text-[#D1D5DB] transition-colors hover:bg-[#1E242E] hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <Redo2 aria-hidden="true" className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
 
         {onToggleCustomBuilder && (
           <button
@@ -313,7 +357,7 @@ export function TopBar({
             className="flex items-center gap-1.5 border border-[#2A2F38] bg-[#0E1013] px-2 py-1.5 font-mono-cad text-[11px] text-[#D1D5DB] transition-colors hover:border-[#2563EB] hover:text-white sm:px-2.5"
           >
             <Scissors className="h-3.5 w-3.5 text-[#60A5FA]" />
-            <span className="hidden md:inline">{translate(language, 'topbar.cuttingCosts')}</span>
+            <span className="hidden xl:inline">{translate(language, 'topbar.cuttingCosts')}</span>
           </button>
         )}
 
@@ -338,7 +382,7 @@ export function TopBar({
               ) : (
                 <Link2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
               )}
-              <span className="hidden lg:inline">
+              <span className="hidden 2xl:inline">
                 {shareCopyState === 'copied'
                   ? translate(language, 'topbar.linkCopied')
                   : shareCopyState === 'failed'
@@ -558,16 +602,18 @@ export function TopBar({
         </div>
       </div>
 
-      {!onOpenCatalog && (
-        <TemplateCatalogModal
-          isOpen={internalCatalogOpen}
-          onClose={() => setInternalCatalogOpen(false)}
-          templates={templates}
-          activeTemplateId={activeTemplateId}
-          onSelectTemplate={onSelectTemplate}
-          language={language}
-          unitMode={unitMode}
-        />
+      {!onOpenCatalog && internalCatalogOpen && (
+        <Suspense fallback={null}>
+          <LazyTemplateCatalogModal
+            isOpen={internalCatalogOpen}
+            onClose={() => setInternalCatalogOpen(false)}
+            templates={templates}
+            activeTemplateId={activeTemplateId}
+            onSelectTemplate={onSelectTemplate}
+            language={language}
+            unitMode={unitMode}
+          />
+        </Suspense>
       )}
     </header>
   );

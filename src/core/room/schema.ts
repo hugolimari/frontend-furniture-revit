@@ -22,7 +22,7 @@ export const ROOM_WALL_IDS: readonly RoomWallId[] = ['north', 'south', 'east', '
 export type RoomOpeningKind = 'door' | 'window_opening';
 export type DoorSwingDirection = 'inward' | 'outward';
 export type DoorHingeSide = 'left' | 'right';
-export type RoomPresetId = 'office' | 'kitchen' | 'empty';
+export type RoomPresetId = 'office' | 'kitchen' | 'bath' | 'bedroom' | 'reception' | 'empty';
 
 export interface RoomOpeningSpec {
   id: string;
@@ -561,6 +561,244 @@ export function createDefaultRoomScene(preset: RoomPresetId = 'office'): RoomSce
             largo_total: 2.4,
             ancho_total: 1.0,
             Mostrar_Taburetes: false,
+          },
+        },
+      ],
+    };
+  }
+
+  if (preset === 'bath') {
+    return {
+      schemaVersion: ROOM_SCENE_SCHEMA_VERSION,
+      id: 'room_bath_1',
+      name: 'Baño / Sanitario',
+      minCirculationMeters: DEFAULT_MIN_CIRCULATION_METERS,
+      snap: baseSnap,
+      envelope: {
+        width: 3.6,
+        depth: 3.0,
+        ceilingHeight: 2.6,
+        wallThickness: DEFAULT_WALL_THICKNESS_METERS,
+        walls: baseWalls,
+        openings: [
+          {
+            id: 'door_main',
+            kind: 'door',
+            wall: 'south',
+            offset: 0.3,
+            width: 0.8,
+            height: 2.1,
+            sillHeight: 0,
+            swingDirection: 'inward',
+            hingeSide: 'left',
+            swingAngleDeg: 90,
+            label: 'Acceso',
+          },
+          {
+            id: 'glazing_east',
+            kind: 'window_opening',
+            wall: 'east',
+            offset: 0.8,
+            width: 1.1,
+            height: 0.9,
+            sillHeight: 1.3,
+            label: 'Ventana Alta',
+          },
+        ],
+      },
+      instances: [
+        {
+          id: 'inst_lavamanos_1',
+          templateId: 'lavamanos',
+          name: 'Lavamanos Doble',
+          position: [2.85, 2.7, 0],
+          rotationDeg: 180,
+          originMode: 'center',
+          params: {
+            modo: 'straight',
+            ancho_total_x: 1.5,
+            profundidad_meson: 0.6,
+            cantidad_bachas: 2,
+          },
+        },
+        {
+          id: 'inst_estanteria_bano_1',
+          templateId: 'estanteria',
+          name: 'Mueble Auxiliar',
+          position: [0.45, 2.825, 0],
+          rotationDeg: 0,
+          originMode: 'center',
+          params: {
+            ancho_total: 0.9,
+            profundidad: 0.35,
+            alto_total: 1.85,
+          },
+        },
+      ],
+    };
+  }
+
+  if (preset === 'bedroom') {
+    return {
+      schemaVersion: ROOM_SCENE_SCHEMA_VERSION,
+      id: 'room_bedroom_1',
+      name: 'Dormitorio Principal',
+      minCirculationMeters: DEFAULT_MIN_CIRCULATION_METERS,
+      snap: baseSnap,
+      envelope: {
+        width: 5.2,
+        depth: 4.5,
+        ceilingHeight: 2.7,
+        wallThickness: DEFAULT_WALL_THICKNESS_METERS,
+        walls: baseWalls,
+        openings: [
+          {
+            id: 'door_main',
+            kind: 'door',
+            wall: 'south',
+            offset: 0.35,
+            width: 0.9,
+            height: 2.1,
+            sillHeight: 0,
+            swingDirection: 'inward',
+            hingeSide: 'left',
+            swingAngleDeg: 90,
+            label: 'Acceso',
+          },
+          {
+            id: 'glazing_east',
+            kind: 'window_opening',
+            wall: 'east',
+            offset: 1.3,
+            width: 1.6,
+            height: 1.3,
+            sillHeight: 0.9,
+            label: 'Ventana Este',
+          },
+        ],
+      },
+      instances: [
+        {
+          id: 'inst_cama_1',
+          templateId: 'cama_cabecera',
+          name: 'Cama Queen',
+          position: [2.95, 3.4, 0],
+          rotationDeg: 180,
+          originMode: 'center',
+          params: {
+            ancho_colchon: 1.6,
+            largo_colchon: 2.0,
+            ancho_buro: 0.45,
+            Mostrar_Buros: true,
+          },
+        },
+        {
+          id: 'inst_closet_1',
+          templateId: 'closet_vestidor',
+          name: 'Clóset Vestidor',
+          position: [0.3, 3.5, 0],
+          rotationDeg: 90,
+          originMode: 'center',
+          params: {
+            ancho_total: 2.0,
+            profundidad: 0.6,
+            alto_total: 2.2,
+            Mostrar_Cajones_Abiertos: false,
+          },
+        },
+        {
+          id: 'inst_tv_1',
+          templateId: 'mueble_tv_alistonado',
+          name: 'Mueble TV',
+          position: [4.3, 0.215, 0],
+          rotationDeg: 180,
+          originMode: 'center',
+          params: {
+            ancho_total: 1.8,
+            profundidad_credenza: 0.42,
+            alto_total: 2.0,
+          },
+        },
+      ],
+    };
+  }
+
+  if (preset === 'reception') {
+    return {
+      schemaVersion: ROOM_SCENE_SCHEMA_VERSION,
+      id: 'room_reception_1',
+      name: 'Recepción / Lobby',
+      minCirculationMeters: DEFAULT_MIN_CIRCULATION_METERS,
+      snap: baseSnap,
+      envelope: {
+        width: 6.2,
+        depth: 5.0,
+        ceilingHeight: 3.0,
+        wallThickness: DEFAULT_WALL_THICKNESS_METERS,
+        walls: baseWalls,
+        openings: [
+          {
+            id: 'door_main',
+            kind: 'door',
+            wall: 'south',
+            offset: 0.45,
+            width: 1.0,
+            height: 2.2,
+            sillHeight: 0,
+            swingDirection: 'inward',
+            hingeSide: 'left',
+            swingAngleDeg: 90,
+            label: 'Acceso Principal',
+          },
+          {
+            id: 'glazing_south',
+            kind: 'window_opening',
+            wall: 'south',
+            offset: 2.6,
+            width: 2.8,
+            height: 1.6,
+            sillHeight: 0.85,
+            label: 'Ventanal Fachada',
+          },
+        ],
+      },
+      instances: [
+        {
+          id: 'inst_recepcion_1',
+          templateId: 'recepcion_curva',
+          name: 'Mostrador Recepción',
+          position: [3.1, 3.1, 0],
+          rotationDeg: 0,
+          originMode: 'center',
+          params: {
+            radio_exterior: 1.45,
+            profundidad_mostrador: 0.7,
+            angulo_barrido_deg: 110,
+          },
+        },
+        {
+          id: 'inst_banca_1',
+          templateId: 'banca_jardinera',
+          name: 'Banca Espera',
+          position: [5.875, 2.7, 0],
+          rotationDeg: 270,
+          originMode: 'center',
+          params: {
+            largo_total: 2.2,
+            profundidad_total: 0.65,
+          },
+        },
+        {
+          id: 'inst_estanteria_rec_1',
+          templateId: 'estanteria',
+          name: 'Exhibidor Oeste',
+          position: [0.175, 4.2, 0],
+          rotationDeg: 90,
+          originMode: 'center',
+          params: {
+            ancho_total: 1.6,
+            profundidad: 0.35,
+            alto_total: 2.1,
           },
         },
       ],

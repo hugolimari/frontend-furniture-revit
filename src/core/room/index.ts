@@ -2,6 +2,7 @@ export * from './schema';
 export * from './geometry';
 export * from './snap';
 export * from './analysis';
+export * from './autoLayout';
 export * from './naming';
 export * from './consolidation';
 export * from './exportRevitMaster';

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, RotateCcw, X } from 'lucide-react';
 import {
   applyIdentityOverride,
@@ -26,6 +26,7 @@ import {
   TypeVariantMaterialOverride,
   TypeVariantSpec,
   validateCustomTemplateSpec,
+  Vec3,
   WorkspacePresetV1,
 } from './core';
 import { translate } from './i18n/strings';
@@ -78,19 +79,40 @@ import {
   loadWorkspaceState,
   saveWorkspaceState,
 } from './services/storage';
+import { resolveUndoRedoShortcut, useUndoableState } from './services/undoHistory';
 import { buildShareableUrl, hydrateWorkspaceFromShareHash } from './services/urlShare';
-import { CustomTemplateBuilderPanel, PartPath } from './ui/customBuilder';
-import { CuttingCostModal } from './ui/CuttingCostModal';
+import type { PartPath } from './ui/customBuilder';
 import { ErrorBoundary } from './ui/ErrorBoundary';
-import { ExportModal } from './ui/ExportModal';
 import { InspectorPanel } from './ui/InspectorPanel';
-import { RoomComposerPanel, RoomExportModal, RoomExportModalTab } from './ui/room';
-import { TemplateCatalogModal } from './ui/TemplateCatalogModal';
+import type { RoomExportModalTab } from './ui/room';
 import { TopBar } from './ui/TopBar';
 import { FurnitureScene, ViewportCaptureResult } from './viewport/FurnitureScene';
-import { RoomScene } from './viewport/RoomScene';
 import { CameraViewMode } from './viewport/ViewportControls';
 import { resolveViewportShortcut } from './viewport/viewportHelpers';
+
+const LazyCustomTemplateBuilderPanel = lazy(() =>
+  import('./ui/customBuilder/CustomTemplateBuilderPanel').then((m) => ({
+    default: m.CustomTemplateBuilderPanel,
+  }))
+);
+const LazyCuttingCostModal = lazy(() =>
+  import('./ui/CuttingCostModal').then((m) => ({ default: m.CuttingCostModal }))
+);
+const LazyExportModal = lazy(() =>
+  import('./ui/ExportModal').then((m) => ({ default: m.ExportModal }))
+);
+const LazyRoomComposerPanel = lazy(() =>
+  import('./ui/room/RoomComposerPanel').then((m) => ({ default: m.RoomComposerPanel }))
+);
+const LazyRoomExportModal = lazy(() =>
+  import('./ui/room/RoomExportModal').then((m) => ({ default: m.RoomExportModal }))
+);
+const LazyTemplateCatalogModal = lazy(() =>
+  import('./ui/TemplateCatalogModal').then((m) => ({ default: m.TemplateCatalogModal }))
+);
+const LazyRoomScene = lazy(() =>
+  import('./viewport/RoomScene').then((m) => ({ default: m.RoomScene }))
+);
 
 interface StatusBanner {
   kind: 'ok' | 'error';
@@ -171,13 +193,18 @@ export default function App() {
     [compiledCustomTemplates]
   );
 
-  const [workspace, setWorkspace] = useState<WorkspacePresetV1>(initialBoot.workspace);
+  const workspaceHistory = useUndoableState<WorkspacePresetV1>(initialBoot.workspace);
+  const workspace = workspaceHistory.state;
+  const setWorkspace = workspaceHistory.setState;
+
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() => loadWorkspaceMode());
-  const [roomScene, setRoomScene] = useState<RoomSceneSpecV1>(() => loadRoomSceneState());
-  const [selectedRoomInstanceId, setSelectedRoomInstanceId] = useState<string | null>(() => {
-    const loaded = loadRoomSceneState();
-    return loaded.instances[0]?.id ?? null;
-  });
+
+  const roomHistory = useUndoableState<RoomSceneSpecV1>(() => loadRoomSceneState());
+  const roomScene = roomHistory.state;
+  const setRoomScene = roomHistory.setState;
+  const [selectedRoomInstanceId, setSelectedRoomInstanceId] = useState<string | null>(
+    () => roomScene.instances[0]?.id ?? null
+  );
   const [isRoomAddCatalogOpen, setIsRoomAddCatalogOpen] = useState(false);
   const [isRoomExportOpen, setIsRoomExportOpen] = useState(false);
   const [roomExportTab, setRoomExportTab] = useState<RoomExportModalTab>('bundle');
@@ -188,6 +215,7 @@ export default function App() {
   const [draftCustomSpec, setDraftCustomSpec] = useState<CustomTemplateSpecV1 | null>(null);
   const [selectedBuilderPartPath, setSelectedBuilderPartPath] = useState<PartPath | null>([0]);
   const [isCatalogOpen, setIsCatalogOpen] = useState(false);
+  const [hasOpenedCatalog, setHasOpenedCatalog] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isCuttingOpen, setIsCuttingOpen] = useState(false);
   const [cuttingState, setCuttingState] = useState<StoredCuttingStudioState>(() =>
@@ -217,6 +245,7 @@ export default function App() {
   const capture3DRef = useRef<(() => ViewportCaptureResult | null) | null>(null);
   const shareCopyTimerRef = useRef<number | null>(null);
   const lastShareAnnouncementRef = useRef('');
+  const roomDragSnapshotRef = useRef<RoomSceneSpecV1 | null>(null);
 
   useEffect(() => {
     saveBridgeConfig(bridgeConfig);
@@ -339,13 +368,88 @@ export default function App() {
     return () => window.removeEventListener('beforeunload', handleUnload);
   }, []);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const action = resolveViewportShortcut(
-        e,
-        viewMode,
-        isExportOpen || isCuttingOpen || isCatalogOpen || isRoomAddCatalogOpen
+  const syncSelectedRoomInstance = useCallback((nextRoom: RoomSceneSpecV1 | null) => {
+    if (!nextRoom) return;
+    setSelectedRoomInstanceId((cur) => {
+      if (cur && nextRoom.instances.some((i) => i.id === cur)) {
+        return cur;
+      }
+      return nextRoom.instances[0]?.id ?? null;
+    });
+  }, []);
+
+  const handleUndoRoom = useCallback(() => {
+    const restored = roomHistory.undo();
+    syncSelectedRoomInstance(restored);
+  }, [roomHistory, syncSelectedRoomInstance]);
+
+  const handleRedoRoom = useCallback(() => {
+    const restored = roomHistory.redo();
+    syncSelectedRoomInstance(restored);
+  }, [roomHistory, syncSelectedRoomInstance]);
+
+  const handleUndo = useCallback(() => {
+    if (latestWorkspaceModeRef.current === 'room') {
+      handleUndoRoom();
+    } else {
+      workspaceHistory.undo();
+    }
+  }, [handleUndoRoom, workspaceHistory]);
+
+  const handleRedo = useCallback(() => {
+    if (latestWorkspaceModeRef.current === 'room') {
+      handleRedoRoom();
+    } else {
+      workspaceHistory.redo();
+    }
+  }, [handleRedoRoom, workspaceHistory]);
+
+  const handleRoomDragStart = useCallback(() => {
+    roomDragSnapshotRef.current = latestRoomSceneRef.current;
+  }, []);
+
+  const handleRoomDragMove = useCallback(
+    (instanceId: string, nextPosition: Vec3) => {
+      setRoomScene(
+        (prev) => ({
+          ...prev,
+          instances: prev.instances.map((inst) =>
+            inst.id === instanceId ? { ...inst, position: nextPosition } : inst
+          ),
+        }),
+        { recordHistory: false }
       );
+    },
+    [setRoomScene]
+  );
+
+  const handleRoomDragEnd = useCallback(
+    (_instanceId: string, moved: boolean) => {
+      const snapshot = roomDragSnapshotRef.current;
+      roomDragSnapshotRef.current = null;
+      if (moved && snapshot) {
+        roomHistory.pushSnapshot(snapshot);
+      }
+    },
+    [roomHistory]
+  );
+
+  useEffect(() => {
+    const anyModalOpen =
+      isExportOpen || isCuttingOpen || isCatalogOpen || isRoomAddCatalogOpen || isRoomExportOpen;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const undoAction = resolveUndoRedoShortcut(e, anyModalOpen);
+      if (undoAction) {
+        e.preventDefault();
+        if (undoAction === 'undo') {
+          handleUndo();
+        } else {
+          handleRedo();
+        }
+        return;
+      }
+
+      const action = resolveViewportShortcut(e, viewMode, anyModalOpen);
       if (!action) return;
       e.preventDefault();
       if (action.type === 'view') {
@@ -356,7 +460,16 @@ export default function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [viewMode, isExportOpen, isCuttingOpen, isCatalogOpen, isRoomAddCatalogOpen]);
+  }, [
+    viewMode,
+    isExportOpen,
+    isCuttingOpen,
+    isCatalogOpen,
+    isRoomAddCatalogOpen,
+    isRoomExportOpen,
+    handleUndo,
+    handleRedo,
+  ]);
 
   const activeTemplate = useMemo(
     () => resolveTemplateById(workspace.activeTemplateId, compiledCustomTemplates) ?? templates[0],
@@ -455,13 +568,15 @@ export default function App() {
     [activeTemplate.id]
   );
 
+  const resolveRoomTemplate = useCallback(
+    (id: string) => resolveTemplateById(id, compiledCustomTemplates),
+    [compiledCustomTemplates]
+  );
+
   // Live Multi-Furniture Room Composer spatial evaluation (supports native + custom Part 9 templates)
   const roomEvaluation = useMemo(
-    () =>
-      evaluateRoomScene(roomScene, (id) =>
-        resolveTemplateById(id, compiledCustomTemplates)
-      ),
-    [roomScene, compiledCustomTemplates]
+    () => evaluateRoomScene(roomScene, resolveRoomTemplate),
+    [roomScene, resolveRoomTemplate]
   );
 
   const handleChangeWorkspaceMode = useCallback((nextMode: WorkspaceMode) => {
@@ -750,16 +865,22 @@ export default function App() {
   };
 
   const handleChangeParam = (paramId: string, value: ParamValue) => {
-    setWorkspace((prev) => ({
-      ...prev,
-      paramsByTemplate: {
-        ...prev.paramsByTemplate,
-        [activeTemplate.id]: {
-          ...(prev.paramsByTemplate[activeTemplate.id] ?? buildDefaultParams(activeTemplate)),
-          [paramId]: value,
+    setWorkspace((prev) => {
+      const current = prev.paramsByTemplate[activeTemplate.id] ?? buildDefaultParams(activeTemplate);
+      if (current[paramId] === value) {
+        return prev;
+      }
+      return {
+        ...prev,
+        paramsByTemplate: {
+          ...prev.paramsByTemplate,
+          [activeTemplate.id]: {
+            ...current,
+            [paramId]: value,
+          },
         },
-      },
-    }));
+      };
+    });
   };
 
   const handleChangeMaterialRgb = (materialId: string, rgb: [number, number, number]) => {
@@ -1179,9 +1300,17 @@ export default function App() {
         onSelectViewMode={setViewMode}
         onFitView={() => setFitTrigger((v) => v + 1)}
         unitMode={workspace.unitMode}
-        onChangeUnitMode={(unitMode) => setWorkspace((prev) => ({ ...prev, unitMode }))}
+        onChangeUnitMode={(unitMode) =>
+          setWorkspace((prev) => ({ ...prev, unitMode }), { recordHistory: false })
+        }
         language={workspace.language}
-        onChangeLanguage={(language) => setWorkspace((prev) => ({ ...prev, language }))}
+        onChangeLanguage={(language) =>
+          setWorkspace((prev) => ({ ...prev, language }), { recordHistory: false })
+        }
+        canUndo={workspaceMode === 'room' ? roomHistory.canUndo : workspaceHistory.canUndo}
+        canRedo={workspaceMode === 'room' ? roomHistory.canRedo : workspaceHistory.canRedo}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
         isInspectorOpen={isInspectorOpen}
         onToggleInspector={() => setIsInspectorOpen((prev) => !prev)}
         onResetTemplate={handleResetTemplate}
@@ -1196,7 +1325,10 @@ export default function App() {
           setOpenBridgeSettingsOnExport(bridgeStatus !== 'connected');
           setIsExportOpen(true);
         }}
-        onOpenCatalog={() => setIsCatalogOpen(true)}
+        onOpenCatalog={() => {
+          setHasOpenedCatalog(true);
+          setIsCatalogOpen(true);
+        }}
         onOpenCutting={() => {
           if (workspaceMode === 'room') {
             setRoomExportTab('production');
@@ -1210,7 +1342,10 @@ export default function App() {
         workspaceMode={workspaceMode}
         onChangeWorkspaceMode={handleChangeWorkspaceMode}
         roomName={roomScene.name}
-        onAddRoomFurniture={() => setIsRoomAddCatalogOpen(true)}
+        onAddRoomFurniture={() => {
+          setHasOpenedCatalog(true);
+          setIsRoomAddCatalogOpen(true);
+        }}
         onOpenRoomExport={() => {
           setRoomExportTab('bundle');
           setIsRoomExportOpen(true);
@@ -1252,18 +1387,29 @@ export default function App() {
               onReset={() => setRoomScene(loadRoomSceneState())}
               resetKeys={[roomScene.id]}
             >
-              <RoomScene
-                scene={roomScene}
-                evaluation={roomEvaluation}
-                selectedInstanceId={selectedRoomInstanceId}
-                onSelectInstance={setSelectedRoomInstanceId}
-                viewMode={viewMode}
-                onSelectViewMode={setViewMode}
-                onFitView={() => setFitTrigger((v) => v + 1)}
-                fitTrigger={fitTrigger}
-                language={workspace.language}
-                unitMode={workspace.unitMode}
-              />
+              <Suspense
+                fallback={
+                  <div className="flex h-full w-full items-center justify-center bg-[#0E1013] font-mono-cad text-xs text-[#9CA3AF]">
+                    {workspace.language === 'es' ? 'Cargando ambiente 3D...' : 'Loading 3D room...'}
+                  </div>
+                }
+              >
+                <LazyRoomScene
+                  scene={roomScene}
+                  evaluation={roomEvaluation}
+                  selectedInstanceId={selectedRoomInstanceId}
+                  onSelectInstance={setSelectedRoomInstanceId}
+                  onMoveInstance={handleRoomDragMove}
+                  onDragInstanceStart={handleRoomDragStart}
+                  onDragInstanceEnd={handleRoomDragEnd}
+                  viewMode={viewMode}
+                  onSelectViewMode={setViewMode}
+                  onFitView={() => setFitTrigger((v) => v + 1)}
+                  fitTrigger={fitTrigger}
+                  language={workspace.language}
+                  unitMode={workspace.unitMode}
+                />
+              </Suspense>
             </ErrorBoundary>
           ) : buildError && !isCustomBuilderOpen ? (
             <div
@@ -1341,40 +1487,62 @@ export default function App() {
 
         {workspaceMode === 'room' ? (
           isInspectorOpen && (
-            <RoomComposerPanel
-              scene={roomScene}
-              evaluation={roomEvaluation}
-              selectedInstanceId={selectedRoomInstanceId}
-              onSelectInstance={setSelectedRoomInstanceId}
-              onChangeScene={setRoomScene}
-              onOpenAddFurnitureCatalog={() => setIsRoomAddCatalogOpen(true)}
-              onOpenRoomExport={() => {
-                setRoomExportTab('bundle');
-                setIsRoomExportOpen(true);
-              }}
-              language={workspace.language}
-              unitMode={workspace.unitMode}
-            />
+            <Suspense
+              fallback={
+                <aside className="flex h-full w-[380px] shrink-0 items-center justify-center border-l border-[#2A2F38] bg-[#141619] font-mono-cad text-xs text-[#9CA3AF] sm:w-[420px]">
+                  {workspace.language === 'es' ? 'Cargando compositor...' : 'Loading composer...'}
+                </aside>
+              }
+            >
+              <LazyRoomComposerPanel
+                scene={roomScene}
+                evaluation={roomEvaluation}
+                selectedInstanceId={selectedRoomInstanceId}
+                onSelectInstance={setSelectedRoomInstanceId}
+                onChangeScene={setRoomScene}
+                onOpenAddFurnitureCatalog={() => {
+                  setHasOpenedCatalog(true);
+                  setIsRoomAddCatalogOpen(true);
+                }}
+                onOpenRoomExport={() => {
+                  setRoomExportTab('bundle');
+                  setIsRoomExportOpen(true);
+                }}
+                resolveTemplate={resolveRoomTemplate}
+                onUndoRoom={handleUndoRoom}
+                canUndoRoom={roomHistory.canUndo}
+                language={workspace.language}
+                unitMode={workspace.unitMode}
+              />
+            </Suspense>
           )
         ) : isCustomBuilderOpen && draftCustomSpec && builderPreview ? (
-          <CustomTemplateBuilderPanel
-            language={workspace.language}
-            savedSpecs={customSpecs}
-            draftSpec={draftCustomSpec}
-            preview={builderPreview}
-            selectedPartPath={selectedBuilderPartPath}
-            onSelectPartPath={setSelectedBuilderPartPath}
-            onChangeDraftSpec={setDraftCustomSpec}
-            onLoadSavedSpec={handleLoadSavedCustomSpec}
-            onNewBlank={handleNewBlankCustomSpec}
-            onDuplicateExample={handleDuplicateExampleSpec}
-            onDuplicateCurrent={handleDuplicateCurrentDraft}
-            onSaveDraft={handleSaveCustomDraft}
-            onDeleteSavedSpec={handleDeleteCustomSpec}
-            onImportJsonFile={handleImportCustomTemplateFile}
-            onExportJson={handleExportCustomTemplateJson}
-            onClose={() => setIsCustomBuilderOpen(false)}
-          />
+          <Suspense
+            fallback={
+              <aside className="flex h-full w-[420px] shrink-0 items-center justify-center border-l border-[#2A2F38] bg-[#141619] font-mono-cad text-xs text-[#9CA3AF]">
+                {workspace.language === 'es' ? 'Cargando editor...' : 'Loading builder...'}
+              </aside>
+            }
+          >
+            <LazyCustomTemplateBuilderPanel
+              language={workspace.language}
+              savedSpecs={customSpecs}
+              draftSpec={draftCustomSpec}
+              preview={builderPreview}
+              selectedPartPath={selectedBuilderPartPath}
+              onSelectPartPath={setSelectedBuilderPartPath}
+              onChangeDraftSpec={setDraftCustomSpec}
+              onLoadSavedSpec={handleLoadSavedCustomSpec}
+              onNewBlank={handleNewBlankCustomSpec}
+              onDuplicateExample={handleDuplicateExampleSpec}
+              onDuplicateCurrent={handleDuplicateCurrentDraft}
+              onSaveDraft={handleSaveCustomDraft}
+              onDeleteSavedSpec={handleDeleteCustomSpec}
+              onImportJsonFile={handleImportCustomTemplateFile}
+              onExportJson={handleExportCustomTemplateJson}
+              onClose={() => setIsCustomBuilderOpen(false)}
+            />
+          </Suspense>
         ) : (
           isInspectorOpen && (
             <InspectorPanel
@@ -1416,81 +1584,97 @@ export default function App() {
         )}
       </div>
 
-      <TemplateCatalogModal
-        isOpen={isCatalogOpen || isRoomAddCatalogOpen}
-        onClose={() => {
-          setIsCatalogOpen(false);
-          setIsRoomAddCatalogOpen(false);
-        }}
-        templates={templates}
-        activeTemplateId={isRoomAddCatalogOpen ? '' : activeTemplate.id}
-        onSelectTemplate={(id) => {
-          if (isRoomAddCatalogOpen) {
-            handleAddFurnitureToRoom(id);
-          } else {
-            setWorkspace((prev) => ({ ...prev, activeTemplateId: id }));
-            setFitTrigger((v) => v + 1);
-          }
-        }}
-        language={workspace.language}
-        unitMode={workspace.unitMode}
-        customTemplateIds={customTemplateIdSet}
-        onOpenCustomBuilder={isRoomAddCatalogOpen ? undefined : handleOpenCustomBuilder}
-        titleOverride={
-          isRoomAddCatalogOpen
-            ? translate(workspace.language, 'room.catalogPickerTitle')
-            : undefined
-        }
-      />
+      {(hasOpenedCatalog || isCatalogOpen || isRoomAddCatalogOpen) && (
+        <Suspense fallback={null}>
+          <LazyTemplateCatalogModal
+            isOpen={isCatalogOpen || isRoomAddCatalogOpen}
+            onClose={() => {
+              setIsCatalogOpen(false);
+              setIsRoomAddCatalogOpen(false);
+            }}
+            templates={templates}
+            activeTemplateId={isRoomAddCatalogOpen ? '' : activeTemplate.id}
+            onSelectTemplate={(id) => {
+              if (isRoomAddCatalogOpen) {
+                handleAddFurnitureToRoom(id);
+              } else {
+                setWorkspace((prev) => ({ ...prev, activeTemplateId: id }));
+                setFitTrigger((v) => v + 1);
+              }
+            }}
+            language={workspace.language}
+            unitMode={workspace.unitMode}
+            customTemplateIds={customTemplateIdSet}
+            onOpenCustomBuilder={isRoomAddCatalogOpen ? undefined : handleOpenCustomBuilder}
+            titleOverride={
+              isRoomAddCatalogOpen
+                ? translate(workspace.language, 'room.catalogPickerTitle')
+                : undefined
+            }
+          />
+        </Suspense>
+      )}
 
-      <CuttingCostModal
-        isOpen={isCuttingOpen}
-        onClose={() => setIsCuttingOpen(false)}
-        model={model}
-        resolvedParams={resolved}
-        language={workspace.language}
-        studioState={cuttingState}
-        onChangeStudioState={setCuttingState}
-        onResetStudioState={() => setCuttingState(createDefaultCuttingStudioState())}
-        onApplyUnitCostToBim={(totalCost) => handleChangeIdentity('unitCost', totalCost)}
-      />
+      {isCuttingOpen && (
+        <Suspense fallback={null}>
+          <LazyCuttingCostModal
+            isOpen={isCuttingOpen}
+            onClose={() => setIsCuttingOpen(false)}
+            model={model}
+            resolvedParams={resolved}
+            language={workspace.language}
+            studioState={cuttingState}
+            onChangeStudioState={setCuttingState}
+            onResetStudioState={() => setCuttingState(createDefaultCuttingStudioState())}
+            onApplyUnitCostToBim={(totalCost) => handleChangeIdentity('unitCost', totalCost)}
+          />
+        </Suspense>
+      )}
 
-      <ExportModal
-        isOpen={isExportOpen}
-        onClose={() => {
-          setIsExportOpen(false);
-          setOpenBridgeSettingsOnExport(false);
-        }}
-        model={model}
-        resolvedParams={resolved}
-        language={workspace.language}
-        unitMode={workspace.unitMode}
-        cuttingState={cuttingState}
-        pdfTitleBlock={pdfTitleBlock}
-        onChangePdfTitleBlock={(patch) => setPdfTitleBlock((prev) => ({ ...prev, ...patch }))}
-        onResetPdfTitleBlock={() => setPdfTitleBlock(createDefaultPdfTitleBlock())}
-        onCapture3DSnapshot={() => capture3DRef.current?.() ?? null}
-        bridgeConfig={bridgeConfig}
-        bridgeStatus={bridgeStatus}
-        bridgeHealth={bridgeHealth}
-        bridgeSending={bridgeSending}
-        bridgeLastResult={bridgeLastResult}
-        initialBridgeSettingsOpen={openBridgeSettingsOnExport}
-        onChangeBridgeConfig={handleChangeBridgeConfig}
-        onCheckBridge={() => void handleCheckBridge()}
-        onSendToRevit={() => void handleSendToRevit()}
-      />
+      {isExportOpen && (
+        <Suspense fallback={null}>
+          <LazyExportModal
+            isOpen={isExportOpen}
+            onClose={() => {
+              setIsExportOpen(false);
+              setOpenBridgeSettingsOnExport(false);
+            }}
+            model={model}
+            resolvedParams={resolved}
+            language={workspace.language}
+            unitMode={workspace.unitMode}
+            cuttingState={cuttingState}
+            pdfTitleBlock={pdfTitleBlock}
+            onChangePdfTitleBlock={(patch) => setPdfTitleBlock((prev) => ({ ...prev, ...patch }))}
+            onResetPdfTitleBlock={() => setPdfTitleBlock(createDefaultPdfTitleBlock())}
+            onCapture3DSnapshot={() => capture3DRef.current?.() ?? null}
+            bridgeConfig={bridgeConfig}
+            bridgeStatus={bridgeStatus}
+            bridgeHealth={bridgeHealth}
+            bridgeSending={bridgeSending}
+            bridgeLastResult={bridgeLastResult}
+            initialBridgeSettingsOpen={openBridgeSettingsOnExport}
+            onChangeBridgeConfig={handleChangeBridgeConfig}
+            onCheckBridge={() => void handleCheckBridge()}
+            onSendToRevit={() => void handleSendToRevit()}
+          />
+        </Suspense>
+      )}
 
-      <RoomExportModal
-        isOpen={isRoomExportOpen}
-        onClose={() => setIsRoomExportOpen(false)}
-        scene={roomScene}
-        evaluation={roomEvaluation}
-        language={workspace.language}
-        unitMode={workspace.unitMode}
-        cuttingState={cuttingState}
-        initialTab={roomExportTab}
-      />
+      {isRoomExportOpen && (
+        <Suspense fallback={null}>
+          <LazyRoomExportModal
+            isOpen={isRoomExportOpen}
+            onClose={() => setIsRoomExportOpen(false)}
+            scene={roomScene}
+            evaluation={roomEvaluation}
+            language={workspace.language}
+            unitMode={workspace.unitMode}
+            cuttingState={cuttingState}
+            initialTab={roomExportTab}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

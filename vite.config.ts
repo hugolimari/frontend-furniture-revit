@@ -9,15 +9,40 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          const normalized = id.replace(/\\/g, '/');
+
           if (
-            id.includes('node_modules/three/') &&
-            !id.includes('node_modules/three/examples/jsm/exporters/') &&
-            !id.includes('node_modules/three/examples/jsm/libs/fflate')
+            normalized.includes('/node_modules/react/') ||
+            normalized.includes('/node_modules/react-dom/') ||
+            normalized.includes('/node_modules/scheduler/')
+          ) {
+            return 'react-vendor';
+          }
+
+          if (
+            normalized.includes('/node_modules/three/') &&
+            !normalized.includes('/node_modules/three/examples/jsm/exporters/') &&
+            !normalized.includes('/node_modules/three/examples/jsm/libs/fflate')
           ) {
             return 'three-core';
           }
-          if (id.includes('node_modules/@react-three/')) {
+
+          if (
+            normalized.includes('/node_modules/@react-three/') ||
+            normalized.includes('/node_modules/three-stdlib/') ||
+            normalized.includes('/node_modules/troika-') ||
+            normalized.includes('/node_modules/suspend-react/') ||
+            normalized.includes('/node_modules/zustand/')
+          ) {
             return 'r3f-drei';
+          }
+
+          if (normalized.includes('/node_modules/lucide-react/')) {
+            return 'lucide-icons';
+          }
+
+          if (normalized.includes('/src/core/')) {
+            return 'kubic-core';
           }
         },
       },

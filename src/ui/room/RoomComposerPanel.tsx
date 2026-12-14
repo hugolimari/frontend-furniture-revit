@@ -15,10 +15,14 @@ import {
   ShieldAlert,
   Square,
   Trash2,
+  Undo2,
+  Wand2,
 } from 'lucide-react';
 import {
   ARCHITECTURAL_FINISHES,
   ArchitecturalFinishPreset,
+  autoLayoutRoomScene,
+  AutoLayoutResult,
   centerInstancePositionInRoom,
   computeSnappedPlacement,
   createDefaultRoomScene,
@@ -39,6 +43,7 @@ import {
   RoomOpeningSpec,
   RoomPresetId,
   RoomSceneSpecV1,
+  RoomTemplateResolver,
   RoomWallId,
   roundRoomMeters,
   snapInstancePositionToWall,
@@ -59,6 +64,9 @@ export interface RoomComposerPanelProps {
   onChangeScene: (next: RoomSceneSpecV1) => void;
   onOpenAddFurnitureCatalog: () => void;
   onOpenRoomExport?: () => void;
+  resolveTemplate?: RoomTemplateResolver;
+  onUndoRoom?: () => void;
+  canUndoRoom?: boolean;
   language: Language;
   unitMode: UnitMode;
 }
@@ -97,10 +105,17 @@ export function RoomComposerPanel({
   onChangeScene,
   onOpenAddFurnitureCatalog,
   onOpenRoomExport,
+  resolveTemplate,
+  onUndoRoom,
+  canUndoRoom = false,
   language,
   unitMode,
 }: RoomComposerPanelProps) {
   const [activeTab, setActiveTab] = useState<RoomPanelTab>('furniture');
+  const [lastAutoLayout, setLastAutoLayout] = useState<{
+    result: AutoLayoutResult;
+    previousScene: RoomSceneSpecV1;
+  } | null>(null);
 
   const selectedEval = useMemo(
     () => evaluation.instances.find((item) => item.instance.id === selectedInstanceId) ?? null,
@@ -359,8 +374,28 @@ export function RoomComposerPanel({
 
   const handleLoadStarterPreset = (preset: RoomPresetId) => {
     const fresh = createDefaultRoomScene(preset);
+    setLastAutoLayout(null);
     onChangeScene(fresh);
     onSelectInstance(fresh.instances[0]?.id ?? null);
+  };
+
+  const handleAutoLayout = () => {
+    const previousScene = scene;
+    const result = autoLayoutRoomScene(scene, resolveTemplate);
+    setLastAutoLayout({ result, previousScene });
+    if (result.movedCount > 0) {
+      onChangeScene(result.scene);
+    }
+  };
+
+  const handleUndoAutoLayout = () => {
+    if (!lastAutoLayout) return;
+    if (onUndoRoom && canUndoRoom) {
+      onUndoRoom();
+    } else {
+      onChangeScene(lastAutoLayout.previousScene);
+    }
+    setLastAutoLayout(null);
   };
 
   const formatWallLabel = (wall?: RoomWallId) =>
@@ -533,16 +568,65 @@ export function RoomComposerPanel({
                     count: scene.instances.length,
                   })}
                 </span>
-                <button
-                  type="button"
-                  data-testid="room-add-furniture-btn"
-                  onClick={onOpenAddFurnitureCatalog}
-                  className="flex items-center gap-1 border border-[#3B82F6] bg-[#2563EB] px-2.5 py-1 font-mono-cad text-[11px] font-semibold text-white transition-colors hover:bg-[#1D4ED8]"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  {translate(language, 'room.addFurniture')}
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="room-auto-layout-btn"
+                    disabled={scene.instances.length === 0}
+                    onClick={handleAutoLayout}
+                    title={translate(language, 'room.autoLayoutTitle')}
+                    className="flex items-center gap-1 border border-[#38BDF8]/60 bg-[#0EA5E9]/15 px-2 py-1 font-mono-cad text-[11px] font-semibold text-[#BAE6FD] transition-colors hover:bg-[#0EA5E9]/28 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <Wand2 className="h-3.5 w-3.5" />
+                    {translate(language, 'room.autoLayoutBtn')}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="room-add-furniture-btn"
+                    onClick={onOpenAddFurnitureCatalog}
+                    className="flex items-center gap-1 border border-[#3B82F6] bg-[#2563EB] px-2.5 py-1 font-mono-cad text-[11px] font-semibold text-white transition-colors hover:bg-[#1D4ED8]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {translate(language, 'room.addFurniture')}
+                  </button>
+                </div>
               </div>
+
+              {lastAutoLayout && (
+                <div
+                  role="status"
+                  data-testid="room-auto-layout-feedback"
+                  data-moved={lastAutoLayout.result.movedCount}
+                  data-improved={lastAutoLayout.result.improved ? 'true' : 'false'}
+                  className="flex items-center justify-between gap-2 border border-[#38BDF8]/50 bg-[#0C1D2A] px-2.5 py-1.5 font-mono-cad text-[10px] text-[#BAE6FD]"
+                >
+                  <span className="leading-snug">
+                    {lastAutoLayout.result.improved
+                      ? translate(language, 'room.autoLayoutImproved', {
+                          beforeCol: lastAutoLayout.result.before.collisions,
+                          afterCol: lastAutoLayout.result.after.collisions,
+                          beforeCirc: lastAutoLayout.result.before.circulationIssues,
+                          afterCirc: lastAutoLayout.result.after.circulationIssues,
+                        })
+                      : lastAutoLayout.result.movedCount > 0
+                        ? translate(language, 'room.autoLayoutClean', {
+                            moved: lastAutoLayout.result.movedCount,
+                          })
+                        : translate(language, 'room.autoLayoutNoChange')}
+                  </span>
+                  {lastAutoLayout.result.movedCount > 0 && (
+                    <button
+                      type="button"
+                      data-testid="room-auto-layout-undo-btn"
+                      onClick={handleUndoAutoLayout}
+                      className="flex shrink-0 items-center gap-1 border border-[#38BDF8]/60 bg-[#0E1013] px-1.5 py-0.5 text-[10px] font-semibold text-[#E0F2FE] hover:bg-[#1E293B]"
+                    >
+                      <Undo2 className="h-3 w-3" />
+                      {translate(language, 'room.autoLayoutUndoBtn')}
+                    </button>
+                  )}
+                </div>
+              )}
 
               {scene.instances.length === 0 ? (
                 <div className="border border-dashed border-[#2A2F38] bg-[#0E1013] p-4 text-center text-xs text-[#9CA3AF]">
@@ -1009,6 +1093,9 @@ export function RoomComposerPanel({
                   [
                     { id: 'office', key: 'room.preset.office' },
                     { id: 'kitchen', key: 'room.preset.kitchen' },
+                    { id: 'bath', key: 'room.preset.bath' },
+                    { id: 'bedroom', key: 'room.preset.bedroom' },
+                    { id: 'reception', key: 'room.preset.reception' },
                     { id: 'empty', key: 'room.preset.empty' },
                   ] as Array<{ id: RoomPresetId; key: string }>
                 ).map((preset) => (

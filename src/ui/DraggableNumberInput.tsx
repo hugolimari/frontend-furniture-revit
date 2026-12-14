@@ -64,7 +64,9 @@ export function DraggableNumberInput({
     const safeVal = isCount
       ? Math.max(minCountFloor, Math.round(inCoreUnits))
       : Math.max(minLengthFloor, Number(inCoreUnits.toFixed(4)));
-    onChange(safeVal);
+    if (Math.abs(safeVal - value) > 1e-6) {
+      onChange(safeVal);
+    }
     setText(formatDisplay(safeVal, isCount, unitMode));
   };
 

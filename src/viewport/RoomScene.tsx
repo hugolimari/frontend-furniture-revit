@@ -1,19 +1,23 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ContactShadows } from '@react-three/drei';
-import { Canvas } from '@react-three/fiber';
+import { Canvas, ThreeEvent, useThree } from '@react-three/fiber';
 import {
   AlertTriangle,
   Box,
   CheckCircle2,
   Grid3x3,
   Layers,
+  Magnet,
   Maximize2,
+  Move,
   Ruler,
   Sparkles,
 } from 'lucide-react';
 import * as THREE from 'three';
 import {
+  Bounds3D,
   computeDynamicClearanceDimensions,
+  computeSnappedPlacement,
   degToRad,
   DoorSwingGeometry,
   evalVisibilityParam,
@@ -27,6 +31,7 @@ import {
   RoomEvaluationResult,
   RoomInstanceEvaluation,
   RoomSceneSpecV1,
+  SnapMatch,
   UnitMode,
   Vec2,
   Vec3,
@@ -46,6 +51,9 @@ interface RoomSceneProps {
   evaluation: RoomEvaluationResult;
   selectedInstanceId: string | null;
   onSelectInstance: (instanceId: string | null) => void;
+  onMoveInstance?: (instanceId: string, nextPosition: Vec3) => void;
+  onDragInstanceStart?: (instanceId: string) => void;
+  onDragInstanceEnd?: (instanceId: string, moved: boolean) => void;
   viewMode: CameraViewMode;
   onSelectViewMode?: (mode: CameraViewMode) => void;
   onFitView?: () => void;
@@ -53,6 +61,22 @@ interface RoomSceneProps {
   language: Language;
   unitMode: UnitMode;
 }
+
+interface ActiveRoomDragState {
+  instanceId: string;
+  z: number;
+  rotationDeg: number;
+  localBounds: Bounds3D;
+  grabOffsetX: number;
+  grabOffsetY: number;
+  startClientX: number;
+  startClientY: number;
+  hasMoved: boolean;
+}
+
+const DRAG_ACTIVATION_PX = 3;
+const DRAG_MIN_RAY_DIR_Y = 0.025;
+const DRAG_BOUND_MARGIN_M = 1.0;
 
 const NOOP_RAYCAST: THREE.Object3D['raycast'] = () => {};
 const CUTAWAY_HEIGHT_METERS = 1.15;
@@ -425,15 +449,19 @@ function CollisionBeacon3D({ issue }: { issue: RoomCollisionIssue }) {
 function RoomFurnitureGroup({
   item,
   isSelected,
+  isDragging,
   renderMode,
   onSelectInstance,
   onHoverChange,
+  onStartDrag,
 }: {
   item: RoomInstanceEvaluation;
   isSelected: boolean;
+  isDragging: boolean;
   renderMode: ViewportRenderMode;
   onSelectInstance: (id: string) => void;
   onHoverChange: (id: string, hovered: boolean) => void;
+  onStartDrag?: (item: RoomInstanceEvaluation, e: ThreeEvent<PointerEvent>) => void;
 }) {
   const { instance, model, resolvedParams } = item;
 
@@ -458,13 +486,24 @@ function RoomFurnitureGroup({
     [instance.id, onHoverChange]
   );
 
+  const handlePointerDown = useCallback(
+    (e: ThreeEvent<PointerEvent>) => {
+      if (onStartDrag) {
+        onStartDrag(item, e);
+      }
+    },
+    [item, onStartDrag]
+  );
+
   const outlineColor = item.hasCollision
     ? '#EF4444'
-    : isSelected
-      ? '#3B82F6'
-      : item.hasCirculationIssue
-        ? '#F59E0B'
-        : null;
+    : isDragging
+      ? '#38BDF8'
+      : isSelected
+        ? '#3B82F6'
+        : item.hasCirculationIssue
+          ? '#F59E0B'
+          : null;
 
   return (
     <group name={`room-instance-${instance.id}`}>
@@ -472,8 +511,8 @@ function RoomFurnitureGroup({
         <ObbFloorOutline
           obb={item.footprint.obb2d}
           color={outlineColor}
-          fillOpacity={item.hasCollision ? 0.2 : isSelected ? 0.12 : 0.08}
-          z={isSelected ? 0.013 : 0.009}
+          fillOpacity={item.hasCollision ? 0.2 : isDragging ? 0.22 : isSelected ? 0.12 : 0.08}
+          z={isSelected || isDragging ? 0.013 : 0.009}
         />
       )}
 
@@ -500,6 +539,7 @@ function RoomFurnitureGroup({
                 isError={item.hasCollision}
                 onSelect={handleSelect}
                 onHoverChange={handleHover}
+                onPointerDown={handlePointerDown}
               />
             );
           })
@@ -510,6 +550,7 @@ function RoomFurnitureGroup({
               e.stopPropagation();
               onSelectInstance(instance.id);
             }}
+            onPointerDown={handlePointerDown}
           >
             <boxGeometry
               args={[item.footprint.width, item.footprint.depth, item.footprint.height]}
@@ -520,6 +561,151 @@ function RoomFurnitureGroup({
       </group>
     </group>
   );
+}
+
+function RoomFloorDragController({
+  scene,
+  evaluation,
+  activeDragRef,
+  draggingInstanceId,
+  onFinishDrag,
+  onMoveInstance,
+  onDragInstanceStart,
+  onSnapMatchesChange,
+  controlsAccessRef,
+}: {
+  scene: RoomSceneSpecV1;
+  evaluation: RoomEvaluationResult;
+  activeDragRef: MutableRefObject<ActiveRoomDragState | null>;
+  draggingInstanceId: string | null;
+  onFinishDrag: (instanceId: string, moved: boolean) => void;
+  onMoveInstance?: (instanceId: string, nextPosition: Vec3) => void;
+  onDragInstanceStart?: (instanceId: string) => void;
+  onSnapMatchesChange: (matches: SnapMatch[]) => void;
+  controlsAccessRef: MutableRefObject<{ setEnabled: (enabled: boolean) => void }>;
+}) {
+  const { camera, gl, controls } = useThree();
+
+  const latestSceneRef = useRef(scene);
+  latestSceneRef.current = scene;
+  const latestEvalRef = useRef(evaluation);
+  latestEvalRef.current = evaluation;
+  const latestMoveRef = useRef(onMoveInstance);
+  latestMoveRef.current = onMoveInstance;
+  const latestDragStartRef = useRef(onDragInstanceStart);
+  latestDragStartRef.current = onDragInstanceStart;
+  const latestFinishRef = useRef(onFinishDrag);
+  latestFinishRef.current = onFinishDrag;
+
+  useEffect(() => {
+    controlsAccessRef.current = {
+      setEnabled: (enabled: boolean) => {
+        const ctrl = controls as { enabled?: boolean } | null;
+        if (ctrl && typeof ctrl.enabled === 'boolean') {
+          ctrl.enabled = enabled;
+        }
+      },
+    };
+  }, [controls, controlsAccessRef]);
+
+  useEffect(() => {
+    if (!draggingInstanceId) return;
+
+    const raycaster = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    const hitPoint = new THREE.Vector3();
+    const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+    const handlePointerMove = (ev: PointerEvent) => {
+      const drag = activeDragRef.current;
+      const moveFn = latestMoveRef.current;
+      if (!drag || !moveFn) return;
+
+      const dxPx = ev.clientX - drag.startClientX;
+      const dyPx = ev.clientY - drag.startClientY;
+      if (!drag.hasMoved) {
+        if (Math.hypot(dxPx, dyPx) < DRAG_ACTIVATION_PX) {
+          return;
+        }
+        drag.hasMoved = true;
+        latestDragStartRef.current?.(drag.instanceId);
+      }
+
+      const rect = gl.domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      ndc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      ndc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(ndc, camera);
+      if (Math.abs(raycaster.ray.direction.y) < DRAG_MIN_RAY_DIR_Y) {
+        return;
+      }
+
+      floorPlane.constant = -drag.z;
+      const hit = raycaster.ray.intersectPlane(floorPlane, hitPoint);
+      if (!hit) return;
+
+      const curScene = latestSceneRef.current;
+      const curEval = latestEvalRef.current;
+
+      const rawX = Math.max(
+        -DRAG_BOUND_MARGIN_M,
+        Math.min(curScene.envelope.width + DRAG_BOUND_MARGIN_M, hit.x + drag.grabOffsetX)
+      );
+      const rawY = Math.max(
+        -DRAG_BOUND_MARGIN_M,
+        Math.min(curScene.envelope.depth + DRAG_BOUND_MARGIN_M, -hit.z + drag.grabOffsetY)
+      );
+
+      const neighbors = curEval.instances
+        .filter((other) => other.instance.id !== drag.instanceId)
+        .map((other) => ({ id: other.instance.id, footprint: other.footprint }));
+
+      const snapped = computeSnappedPlacement(
+        [rawX, rawY, drag.z],
+        drag.rotationDeg,
+        drag.localBounds,
+        curScene.envelope,
+        neighbors,
+        curScene.snap
+      );
+
+      onSnapMatchesChange(snapped.matches);
+      moveFn(drag.instanceId, snapped.position);
+    };
+
+    const finish = () => {
+      const drag = activeDragRef.current;
+      if (!drag) return;
+      const moved = drag.hasMoved;
+      const id = drag.instanceId;
+      activeDragRef.current = null;
+      controlsAccessRef.current.setEnabled(true);
+      onSnapMatchesChange([]);
+      latestFinishRef.current(id, moved);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+    window.addEventListener('blur', finish);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+      window.removeEventListener('blur', finish);
+    };
+  }, [
+    draggingInstanceId,
+    activeDragRef,
+    camera,
+    gl,
+    controlsAccessRef,
+    onSnapMatchesChange,
+  ]);
+
+  return null;
 }
 
 function RoomFloorMesh({
@@ -592,6 +778,9 @@ export function RoomScene({
   evaluation,
   selectedInstanceId,
   onSelectInstance,
+  onMoveInstance,
+  onDragInstanceStart,
+  onDragInstanceEnd,
   viewMode,
   onSelectViewMode,
   onFitView,
@@ -604,6 +793,13 @@ export function RoomScene({
   const [wallMode, setWallMode] = useState<RoomWallDisplayMode>('translucent');
   const [showDimensions, setShowDimensions] = useState(true);
   const [hoveredInstanceId, setHoveredInstanceId] = useState<string | null>(null);
+  const [draggingInstanceId, setDraggingInstanceId] = useState<string | null>(null);
+  const [activeSnapMatches, setActiveSnapMatches] = useState<SnapMatch[]>([]);
+
+  const activeDragRef = useRef<ActiveRoomDragState | null>(null);
+  const controlsAccessRef = useRef<{ setEnabled: (enabled: boolean) => void }>({
+    setEnabled: () => {},
+  });
 
   const handleHoverChange = useCallback((instanceId: string, hovered: boolean) => {
     setHoveredInstanceId((prev) => {
@@ -611,6 +807,52 @@ export function RoomScene({
       return prev === instanceId ? null : prev;
     });
   }, []);
+
+  const handleStartDrag = useCallback(
+    (item: RoomInstanceEvaluation, e: ThreeEvent<PointerEvent>) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      onSelectInstance(item.instance.id);
+
+      if (!onMoveInstance || item.instance.locked) return;
+
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -item.instance.position[2]);
+      const hit = new THREE.Vector3();
+      const intersected =
+        Math.abs(e.ray.direction.y) >= DRAG_MIN_RAY_DIR_Y
+          ? e.ray.intersectPlane(plane, hit)
+          : null;
+      const refPt = intersected ?? e.point;
+
+      const hitRoomX = refPt.x;
+      const hitRoomY = -refPt.z;
+
+      controlsAccessRef.current.setEnabled(false);
+      activeDragRef.current = {
+        instanceId: item.instance.id,
+        z: item.instance.position[2],
+        rotationDeg: item.instance.rotationDeg,
+        localBounds: item.footprint.localBounds,
+        grabOffsetX: item.instance.position[0] - hitRoomX,
+        grabOffsetY: item.instance.position[1] - hitRoomY,
+        startClientX: e.nativeEvent.clientX,
+        startClientY: e.nativeEvent.clientY,
+        hasMoved: false,
+      };
+      setDraggingInstanceId(item.instance.id);
+    },
+    [onMoveInstance, onSelectInstance]
+  );
+
+  const handleFinishDrag = useCallback(
+    (instanceId: string, moved: boolean) => {
+      setDraggingInstanceId(null);
+      if (moved) {
+        onDragInstanceEnd?.(instanceId, true);
+      }
+    },
+    [onDragInstanceEnd]
+  );
 
   const collidingDoorSet = useMemo(
     () => new Set(evaluation.collidingDoorOpeningIds),
@@ -669,14 +911,27 @@ export function RoomScene({
         data-render-mode={renderMode}
         data-collision-count={evaluation.collisions.length}
         data-circulation-count={evaluation.circulationIssues.length}
+        data-dragging-instance={draggingInstanceId ?? ''}
         className={`relative h-full w-full ${
           renderMode === 'presentation' ? 'bg-[#181C22]' : 'bg-[#0E1013]'
-        } ${hoveredInstanceId ? 'cursor-pointer' : ''}`}
+        } ${
+          draggingInstanceId
+            ? 'cursor-grabbing select-none'
+            : hoveredInstanceId
+              ? onMoveInstance
+                ? 'cursor-grab'
+                : 'cursor-pointer'
+              : ''
+        }`}
       >
         <Canvas
           shadows
           dpr={[1, 2]}
-          onPointerMissed={() => onSelectInstance(null)}
+          onPointerMissed={() => {
+            if (!draggingInstanceId) {
+              onSelectInstance(null);
+            }
+          }}
           onCreated={({ gl }) => {
             gl.domElement.addEventListener(
               'webglcontextlost',
@@ -776,9 +1031,11 @@ export function RoomScene({
                   key={item.instance.id}
                   item={item}
                   isSelected={item.instance.id === selectedInstanceId}
+                  isDragging={item.instance.id === draggingInstanceId}
                   renderMode={renderMode}
                   onSelectInstance={onSelectInstance}
                   onHoverChange={handleHoverChange}
+                  onStartDrag={handleStartDrag}
                 />
               ))}
             </group>
@@ -823,6 +1080,18 @@ export function RoomScene({
             )}
           </group>
 
+          <RoomFloorDragController
+            scene={scene}
+            evaluation={evaluation}
+            activeDragRef={activeDragRef}
+            draggingInstanceId={draggingInstanceId}
+            onFinishDrag={handleFinishDrag}
+            onMoveInstance={onMoveInstance}
+            onDragInstanceStart={onDragInstanceStart}
+            onSnapMatchesChange={setActiveSnapMatches}
+            controlsAccessRef={controlsAccessRef}
+          />
+
           <ViewportControls
             templateId={`room:${scene.id}`}
             viewMode={viewMode}
@@ -830,6 +1099,7 @@ export function RoomScene({
             usageDirection={[-0.75, -1.0, 0.85]}
             frontSideLabel="-Y"
             fitTrigger={fitTrigger}
+            enabled={!draggingInstanceId}
           />
         </Canvas>
 
@@ -1036,9 +1306,25 @@ export function RoomScene({
               </button>
             </div>
 
-            <div className="hidden border border-[#2A2F38] bg-[#141619]/75 px-2 py-1 font-mono-cad text-[10px] text-[#9CA3AF] lg:block">
-              {translate(language, 'room.hud.clickSelectHint')}
-            </div>
+            {draggingInstanceId ? (
+              <div
+                data-testid="room-drag-hud-badge"
+                className="flex items-center gap-1.5 border border-[#38BDF8]/80 bg-[#0F1B26]/95 px-2.5 py-1 font-mono-cad text-[10px] text-[#BAE6FD]"
+              >
+                <Move className="h-3 w-3 shrink-0 text-[#38BDF8]" />
+                <span>{translate(language, 'room.hud.draggingHint')}</span>
+                {activeSnapMatches.length > 0 && (
+                  <span className="flex items-center gap-1 border-l border-[#38BDF8]/40 pl-1.5 text-[#7DD3FC]">
+                    <Magnet className="h-3 w-3" />
+                    {activeSnapMatches.map((m) => m.targetId).join(' + ')}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div className="hidden border border-[#2A2F38] bg-[#141619]/75 px-2 py-1 font-mono-cad text-[10px] text-[#9CA3AF] lg:block">
+                {translate(language, 'room.hud.clickSelectHint')}
+              </div>
+            )}
           </div>
         </div>
       </div>

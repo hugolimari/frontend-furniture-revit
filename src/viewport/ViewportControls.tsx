@@ -15,6 +15,7 @@ interface ViewportControlsProps {
   usageDirection: [number, number, number];
   frontSideLabel: '+Y' | '-Y' | '+X' | '-X';
   fitTrigger: number;
+  enabled?: boolean;
 }
 
 const PLAN_UP: [number, number, number] = [0, 0, -1];
@@ -49,6 +50,7 @@ export function ViewportControls({
   usageDirection,
   frontSideLabel,
   fitTrigger,
+  enabled = true,
 }: ViewportControlsProps) {
   const perspRef = useRef<THREE.PerspectiveCamera | null>(null);
   const orthoRef = useRef<THREE.OrthographicCamera | null>(null);
@@ -143,6 +145,12 @@ export function ViewportControls({
     size.height,
   ]);
 
+  useEffect(() => {
+    if (controlsRef.current) {
+      controlsRef.current.enabled = enabled;
+    }
+  }, [enabled]);
+
   if (viewMode === 'plan') {
     return (
       <>
@@ -157,6 +165,7 @@ export function ViewportControls({
           key="ortho-controls"
           ref={controlsRef}
           makeDefault
+          enabled={enabled}
           enableDamping={false}
           enableRotate={false}
           enablePan
@@ -183,6 +192,7 @@ export function ViewportControls({
         key="persp-controls"
         ref={controlsRef}
         makeDefault
+        enabled={enabled}
         enableDamping
         dampingFactor={0.12}
         enableRotate

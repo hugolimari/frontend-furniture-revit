@@ -43,7 +43,7 @@
 | **Parte 8** | Fase 3: Motor & Espacios | Motor 3D más allá del 2.5D: Rotaciones 3D, `sweep`, `revolve`, `blend` y `void` | XL | Parte 2 | `[x] Completada` |
 | **Parte 9** | Fase 3: Motor & Espacios | Creador Visual de Plantillas Propias (`CustomTemplateSpecV1` + parser seguro + `repeat`) | XL | Ninguna (mejor tras Parte 8) | `[x] Completada` |
 | **Parte 10** | Fase 3: Motor & Espacios | Compositor de Ambientes Multi-Mueble (muros, circulaciones, export `.zip` y BOM global) | XL | Parte 5 y Parte 7 recomendadas | `[x] Completada` |
-| **Parte 11** | Fase 4: Pulido v1.0 & Ecosistema | Pulido v1.0 100 % offline: Drag 3D en ambiente, Undo/Redo (`Ctrl+Z`/`Ctrl+Y`), Auto-distribuidor determinista sin IA, Code-Splitting y `README.md` final | M | Parte 10 | `[ ] Pendiente` |
+| **Parte 11** | Fase 4: Pulido v1.0 & Ecosistema | Pulido v1.0 100 % offline: Drag 3D en ambiente, Undo/Redo (`Ctrl+Z`/`Ctrl+Y`), Auto-distribuidor determinista sin IA, Code-Splitting y `README.md` final | M | Parte 10 | `[x] Completada` |
 | **Parte 12** | Fase 4: Pulido v1.0 & Ecosistema | *(Opcional SaaS)* Generador `.rfa` directo en la nube (Autodesk Platform Services) | XL | Parte 3 | `[ ] Opcional` |
 
 ---
@@ -293,6 +293,9 @@
 1. El auto-distribuidor determinista resuelve colisiones y respeta puertas/circulación mínima en tests unitarios sin dependencias externas.
 2. Arrastrar un mueble en 3D y usar `Ctrl+Z` / `Ctrl+Y` funciona de forma fluida en navegador real (verificado en Playwright E2E).
 3. `npm run build` no emite advertencias de chunks `> 800 kB` y `npm run typecheck && npm test && npm run test:e2e` pasan al 100 %.
+
+> **Estado de ejecución:**
+> - `[x] Parte 11` — Auto-distribuidor determinista 100 % offline en `src/core/room/autoLayout.ts` (multi-estrategia contra muros libres respetando puertas, arcos de abatimiento, ventanas, instancias bloqueadas y circulación mínima `>= minCirculationMeters` con métricas antes/después), 3 nuevos ambientes de inicio rápido sin colisiones (`bath`, `bedroom`, `reception`) en `src/core/room/schema.ts`, arrastre directo 3D en el plano XY del suelo en `src/viewport/RoomScene.tsx` con snap magnético en vivo y desactivación automática de `OrbitControls`, historial Deshacer/Rehacer independiente para modo Mueble y modo Ambiente (`src/services/undoHistory.ts`, botones en `TopBar` y atajos `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` ignorando foco en inputs/textareas), botón **Auto-distribuir** con deshacer en 1 clic en `RoomComposerPanel`, code-splitting con `React.lazy` + `manualChunks` en `vite.config.ts` (cero warnings de chunks `> 800 kB`, bundle inicial reducido de ~955 kB a ~222 kB), `frontend/README.md` actualizado a KubicBIM v1.0 y cobertura unitaria, UI y Playwright E2E al 100 %.
 
 ---
 

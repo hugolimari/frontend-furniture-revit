@@ -469,7 +469,20 @@ export type UiMessageKey =
   | 'room.presetsTitle'
   | 'room.preset.office'
   | 'room.preset.kitchen'
+  | 'room.preset.bath'
+  | 'room.preset.bedroom'
+  | 'room.preset.reception'
   | 'room.preset.empty'
+  | 'room.autoLayoutBtn'
+  | 'room.autoLayoutTitle'
+  | 'room.autoLayoutImproved'
+  | 'room.autoLayoutClean'
+  | 'room.autoLayoutNoChange'
+  | 'room.autoLayoutUndoBtn'
+  | 'topbar.undo'
+  | 'topbar.redo'
+  | 'topbar.undoTitle'
+  | 'topbar.redoTitle'
   | 'room.alertsTitle'
   | 'room.alertsAllClear'
   | 'room.alertsCollisionsTitle'
@@ -490,6 +503,7 @@ export type UiMessageKey =
   | 'room.hud.wallsSolid'
   | 'room.hud.dimensions'
   | 'room.hud.clickSelectHint'
+  | 'room.hud.draggingHint'
   | 'room.catalogPickerTitle'
   | 'room.catalogPickerSelect'
   | 'topbar.exportRoom'
@@ -1046,7 +1060,24 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'room.presetsTitle': 'Ambientes de inicio rápido',
     'room.preset.office': 'Oficina',
     'room.preset.kitchen': 'Cocina',
+    'room.preset.bath': 'Baño',
+    'room.preset.bedroom': 'Dormitorio',
+    'room.preset.reception': 'Recepción',
     'room.preset.empty': 'Sala vacía',
+    'room.autoLayoutBtn': 'Auto-distribuir',
+    'room.autoLayoutTitle':
+      'Reacomoda automáticamente los muebles contra muros libres respetando puertas, ventanas y circulación (100 % offline)',
+    'room.autoLayoutImproved':
+      'Auto-distribuido: colisiones {beforeCol} → {afterCol} · circulaciones {beforeCirc} → {afterCirc}',
+    'room.autoLayoutClean':
+      'Distribución optimizada ({moved} mueble(s)) · Sin colisiones ni alertas.',
+    'room.autoLayoutNoChange':
+      'La distribución actual ya es la mejor encontrada para este ambiente.',
+    'room.autoLayoutUndoBtn': 'Deshacer',
+    'topbar.undo': 'Deshacer',
+    'topbar.redo': 'Rehacer',
+    'topbar.undoTitle': 'Deshacer (Ctrl+Z)',
+    'topbar.redoTitle': 'Rehacer (Ctrl+Y / Ctrl+Shift+Z)',
     'room.alertsTitle': 'Validación espacial en vivo',
     'room.alertsAllClear': 'Sin colisiones ni circulaciones bloqueadas. Cumple con el paso libre mínimo de {min} m.',
     'room.alertsCollisionsTitle': 'Colisiones detectadas ({count})',
@@ -1066,7 +1097,8 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'room.hud.wallsCutaway': 'Recorte',
     'room.hud.wallsSolid': 'Sólido',
     'room.hud.dimensions': 'Cotas',
-    'room.hud.clickSelectHint': 'Clic en cualquier mueble 3D para seleccionar · Arrastra controles para mover',
+    'room.hud.clickSelectHint': 'Arrastra cualquier mueble en el suelo 3D para mover con snap · Clic para seleccionar',
+    'room.hud.draggingHint': 'Arrastrando en suelo XY (snap magnético activo)',
     'room.catalogPickerTitle': 'Añadir mueble al ambiente',
     'room.catalogPickerSelect': 'Añadir a sala',
     'topbar.exportRoom': 'Exportar Ambiente',
@@ -1625,7 +1657,24 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'room.presetsTitle': 'Quick starter rooms',
     'room.preset.office': 'Office',
     'room.preset.kitchen': 'Kitchen',
+    'room.preset.bath': 'Bathroom',
+    'room.preset.bedroom': 'Bedroom',
+    'room.preset.reception': 'Reception',
     'room.preset.empty': 'Empty room',
+    'room.autoLayoutBtn': 'Auto-layout',
+    'room.autoLayoutTitle':
+      'Deterministically arranges furniture against clear walls respecting doors, windows, and circulation (100% offline)',
+    'room.autoLayoutImproved':
+      'Auto-laid out: collisions {beforeCol} → {afterCol} · clearances {beforeCirc} → {afterCirc}',
+    'room.autoLayoutClean':
+      'Layout optimized ({moved} piece(s)) · Zero collisions or alerts.',
+    'room.autoLayoutNoChange':
+      'Current layout is already the cleanest fit for this room.',
+    'room.autoLayoutUndoBtn': 'Undo',
+    'topbar.undo': 'Undo',
+    'topbar.redo': 'Redo',
+    'topbar.undoTitle': 'Undo (Ctrl+Z)',
+    'topbar.redoTitle': 'Redo (Ctrl+Y / Ctrl+Shift+Z)',
     'room.alertsTitle': 'Live spatial validation',
     'room.alertsAllClear': 'No collisions or blocked clearances. Meets the {min} m minimum circulation width.',
     'room.alertsCollisionsTitle': 'Collisions detected ({count})',
@@ -1645,7 +1694,8 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'room.hud.wallsCutaway': 'Cutaway',
     'room.hud.wallsSolid': 'Solid',
     'room.hud.dimensions': 'Dimensions',
-    'room.hud.clickSelectHint': 'Click any 3D furniture to select · Use panel controls to move & snap',
+    'room.hud.clickSelectHint': 'Drag any furniture on the 3D floor to move with snap · Click to select',
+    'room.hud.draggingHint': 'Dragging on XY floor (live magnetic snap)',
     'room.catalogPickerTitle': 'Add furniture to room',
     'room.catalogPickerSelect': 'Add to room',
     'topbar.exportRoom': 'Export Room',

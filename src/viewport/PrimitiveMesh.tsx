@@ -18,6 +18,7 @@ interface PrimitiveMeshProps {
   isError?: boolean;
   onSelect?: (primitiveId: string) => void;
   onHoverChange?: (primitiveId: string, hovered: boolean) => void;
+  onPointerDown?: (e: ThreeEvent<PointerEvent>) => void;
 }
 
 const NOOP_RAYCAST: THREE.Object3D['raycast'] = () => {};
@@ -31,6 +32,7 @@ export function PrimitiveMesh({
   isError = false,
   onSelect,
   onHoverChange,
+  onPointerDown,
 }: PrimitiveMeshProps) {
   const [isHovered, setIsHovered] = useState(false);
   const isVoid = Boolean(primitive.isVoid);
@@ -121,6 +123,7 @@ export function PrimitiveMesh({
       castShadow={!isVoid}
       receiveShadow={!isVoid}
       onClick={handleClick}
+      onPointerDown={visible ? onPointerDown : undefined}
       onPointerOver={handlePointerOver}
       onPointerOut={handlePointerOut}
     >

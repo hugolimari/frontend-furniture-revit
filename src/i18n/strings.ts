@@ -401,7 +401,97 @@ export type UiMessageKey =
   | 'builder.meta.applyJson'
   | 'builder.formula.availableVars'
   | 'builder.formula.invalid'
-  | 'builder.emptySavedHint';
+  | 'builder.emptySavedHint'
+  | 'topbar.mode.furniture'
+  | 'topbar.mode.room'
+  | 'topbar.modeLabel'
+  | 'room.title'
+  | 'room.tab.furniture'
+  | 'room.tab.envelope'
+  | 'room.tab.alerts'
+  | 'room.statusValid'
+  | 'room.statusCollisions'
+  | 'room.statusCirculations'
+  | 'room.addFurniture'
+  | 'room.furnitureListTitle'
+  | 'room.furnitureEmpty'
+  | 'room.selectedTitle'
+  | 'room.selectHint'
+  | 'room.instanceName'
+  | 'room.posX'
+  | 'room.posY'
+  | 'room.posZ'
+  | 'room.rotation'
+  | 'room.rotateLeft'
+  | 'room.rotateRight'
+  | 'room.snapTitle'
+  | 'room.snapEnabled'
+  | 'room.snapWallN'
+  | 'room.snapWallS'
+  | 'room.snapWallE'
+  | 'room.snapWallW'
+  | 'room.centerItem'
+  | 'room.duplicate'
+  | 'room.delete'
+  | 'room.quickParamsTitle'
+  | 'room.quickMaterialsTitle'
+  | 'room.editInSingleMode'
+  | 'room.envelopeTitle'
+  | 'room.roomName'
+  | 'room.width'
+  | 'room.depth'
+  | 'room.ceilingHeight'
+  | 'room.wallThickness'
+  | 'room.minCirculation'
+  | 'room.wallsTitle'
+  | 'room.wall.north'
+  | 'room.wall.south'
+  | 'room.wall.east'
+  | 'room.wall.west'
+  | 'room.openingsTitle'
+  | 'room.addDoor'
+  | 'room.addWindow'
+  | 'room.openingsEmpty'
+  | 'room.opening.door'
+  | 'room.opening.window'
+  | 'room.opening.wall'
+  | 'room.opening.offset'
+  | 'room.opening.width'
+  | 'room.opening.height'
+  | 'room.opening.sill'
+  | 'room.opening.swingDir'
+  | 'room.opening.inward'
+  | 'room.opening.outward'
+  | 'room.opening.hinge'
+  | 'room.opening.hingeLeft'
+  | 'room.opening.hingeRight'
+  | 'room.opening.angle'
+  | 'room.presetsTitle'
+  | 'room.preset.office'
+  | 'room.preset.kitchen'
+  | 'room.preset.empty'
+  | 'room.alertsTitle'
+  | 'room.alertsAllClear'
+  | 'room.alertsCollisionsTitle'
+  | 'room.alertsCirculationsTitle'
+  | 'room.alert.furnFurn'
+  | 'room.alert.furnWall'
+  | 'room.alert.furnCeiling'
+  | 'room.alert.doorSwing'
+  | 'room.alert.circFurn'
+  | 'room.alert.circWall'
+  | 'room.alert.circDoor'
+  | 'room.metricsArea'
+  | 'room.metricsOccupied'
+  | 'room.metricsFree'
+  | 'room.hud.wallsLabel'
+  | 'room.hud.wallsTranslucent'
+  | 'room.hud.wallsCutaway'
+  | 'room.hud.wallsSolid'
+  | 'room.hud.dimensions'
+  | 'room.hud.clickSelectHint'
+  | 'room.catalogPickerTitle'
+  | 'room.catalogPickerSelect';
 
 const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
   es: {
@@ -835,6 +925,96 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'builder.formula.availableVars': 'Variables disponibles',
     'builder.formula.invalid': 'Error de fórmula',
     'builder.emptySavedHint': 'Aún no tienes plantillas guardadas. Crea una desde cero o duplica un ejemplo.',
+    'topbar.mode.furniture': 'Mueble',
+    'topbar.mode.room': 'Ambiente',
+    'topbar.modeLabel': 'Modo de trabajo',
+    'room.title': 'Compositor de Ambiente',
+    'room.tab.furniture': 'Muebles',
+    'room.tab.envelope': 'Sala / Muros',
+    'room.tab.alerts': 'Alertas',
+    'room.statusValid': 'Espacio válido · Sin colisiones ni obstrucciones',
+    'room.statusCollisions': '{count} colisión(es)',
+    'room.statusCirculations': '{count} circulación(es) < {min} m',
+    'room.addFurniture': 'Añadir mueble',
+    'room.furnitureListTitle': 'Muebles en el ambiente ({count})',
+    'room.furnitureEmpty': 'Aún no hay muebles en la sala. Haz clic en "Añadir mueble" para colocar plantillas nativas o propias.',
+    'room.selectedTitle': 'Mueble seleccionado',
+    'room.selectHint': 'Selecciona un mueble en la lista o haz clic directo en el visor 3D.',
+    'room.instanceName': 'Nombre de instancia',
+    'room.posX': 'Posición X',
+    'room.posY': 'Posición Y',
+    'room.posZ': 'Elevación Z',
+    'room.rotation': 'Rotación Z (°)',
+    'room.rotateLeft': '-90°',
+    'room.rotateRight': '+90°',
+    'room.snapTitle': 'Snap y alineación rápida',
+    'room.snapEnabled': 'Snap magnético activo (muros, esquinas y muebles)',
+    'room.snapWallN': 'Muro N',
+    'room.snapWallS': 'Muro S',
+    'room.snapWallE': 'Muro E',
+    'room.snapWallW': 'Muro O',
+    'room.centerItem': 'Centrar',
+    'room.duplicate': 'Duplicar',
+    'room.delete': 'Eliminar',
+    'room.quickParamsTitle': 'Parámetros rápidos del mueble',
+    'room.quickMaterialsTitle': 'Acabados rápidos',
+    'room.editInSingleMode': 'Abrir en editor individual',
+    'room.envelopeTitle': 'Envolvente del ambiente',
+    'room.roomName': 'Nombre de la sala',
+    'room.width': 'Ancho interior (X)',
+    'room.depth': 'Fondo interior (Y)',
+    'room.ceilingHeight': 'Altura de techo (Z)',
+    'room.wallThickness': 'Espesor de muros',
+    'room.minCirculation': 'Circulación mínima (accesibilidad)',
+    'room.wallsTitle': 'Muros perimetrales',
+    'room.wall.north': 'Norte (+Y)',
+    'room.wall.south': 'Sur (-Y)',
+    'room.wall.east': 'Este (+X)',
+    'room.wall.west': 'Oeste (-X)',
+    'room.openingsTitle': 'Puertas y ventanas',
+    'room.addDoor': '+ Puerta',
+    'room.addWindow': '+ Ventana',
+    'room.openingsEmpty': 'Sin puertas ni ventanas definidas.',
+    'room.opening.door': 'Puerta',
+    'room.opening.window': 'Ventana',
+    'room.opening.wall': 'Muro',
+    'room.opening.offset': 'Desfase',
+    'room.opening.width': 'Ancho',
+    'room.opening.height': 'Alto',
+    'room.opening.sill': 'Antepecho',
+    'room.opening.swingDir': 'Abatimiento',
+    'room.opening.inward': 'Interior',
+    'room.opening.outward': 'Exterior',
+    'room.opening.hinge': 'Bisagra',
+    'room.opening.hingeLeft': 'Izquierda',
+    'room.opening.hingeRight': 'Derecha',
+    'room.opening.angle': 'Ángulo (°)',
+    'room.presetsTitle': 'Ambientes de inicio rápido',
+    'room.preset.office': 'Oficina',
+    'room.preset.kitchen': 'Cocina',
+    'room.preset.empty': 'Sala vacía',
+    'room.alertsTitle': 'Validación espacial en vivo',
+    'room.alertsAllClear': 'Sin colisiones ni circulaciones bloqueadas. Cumple con el paso libre mínimo de {min} m.',
+    'room.alertsCollisionsTitle': 'Colisiones detectadas ({count})',
+    'room.alertsCirculationsTitle': 'Circulaciones reducidas < {min} m ({count})',
+    'room.alert.furnFurn': 'Colisión mueble–mueble: {a} y {b} (penetración {pen})',
+    'room.alert.furnWall': 'Colisión con muro {wall}: {a} sobresale {pen}',
+    'room.alert.furnCeiling': 'Colisión con techo: {a} excede altura por {pen}',
+    'room.alert.doorSwing': 'Conflicto con abatimiento de puerta ({wall}): {a} invade {pen}',
+    'room.alert.circFurn': 'Paso estrecho entre {a} y {b}: {gap} < {req}',
+    'room.alert.circWall': 'Paso estrecho entre {a} y muro {wall}: {gap} < {req}',
+    'room.alert.circDoor': 'Acceso obstruido en puerta ({wall}) por {a}: {gap} < {req}',
+    'room.metricsArea': 'Área total',
+    'room.metricsOccupied': 'Ocupación',
+    'room.metricsFree': 'Área libre',
+    'room.hud.wallsLabel': 'Muros',
+    'room.hud.wallsTranslucent': 'Translúcido',
+    'room.hud.wallsCutaway': 'Recorte',
+    'room.hud.wallsSolid': 'Sólido',
+    'room.hud.dimensions': 'Cotas',
+    'room.hud.clickSelectHint': 'Clic en cualquier mueble 3D para seleccionar · Arrastra controles para mover',
+    'room.catalogPickerTitle': 'Añadir mueble al ambiente',
+    'room.catalogPickerSelect': 'Añadir a sala',
   },
   en: {
     'app.title': 'KubicBIM',
@@ -1267,6 +1447,96 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'builder.formula.availableVars': 'Available variables',
     'builder.formula.invalid': 'Formula error',
     'builder.emptySavedHint': 'No custom templates saved yet. Create one from scratch or duplicate an example.',
+    'topbar.mode.furniture': 'Furniture',
+    'topbar.mode.room': 'Room',
+    'topbar.modeLabel': 'Workspace mode',
+    'room.title': 'Room Composer',
+    'room.tab.furniture': 'Furniture',
+    'room.tab.envelope': 'Room / Walls',
+    'room.tab.alerts': 'Alerts',
+    'room.statusValid': 'Valid layout · No collisions or blocked clearances',
+    'room.statusCollisions': '{count} collision(s)',
+    'room.statusCirculations': '{count} clearance(s) < {min} m',
+    'room.addFurniture': 'Add furniture',
+    'room.furnitureListTitle': 'Furniture in room ({count})',
+    'room.furnitureEmpty': 'No furniture in this room yet. Click "Add furniture" to place native or custom templates.',
+    'room.selectedTitle': 'Selected furniture',
+    'room.selectHint': 'Select a furniture item from the list or click directly in the 3D viewport.',
+    'room.instanceName': 'Instance name',
+    'room.posX': 'Position X',
+    'room.posY': 'Position Y',
+    'room.posZ': 'Elevation Z',
+    'room.rotation': 'Z Rotation (°)',
+    'room.rotateLeft': '-90°',
+    'room.rotateRight': '+90°',
+    'room.snapTitle': 'Snap & quick alignment',
+    'room.snapEnabled': 'Magnetic snap enabled (walls, corners & furniture)',
+    'room.snapWallN': 'Wall N',
+    'room.snapWallS': 'Wall S',
+    'room.snapWallE': 'Wall E',
+    'room.snapWallW': 'Wall W',
+    'room.centerItem': 'Center',
+    'room.duplicate': 'Duplicate',
+    'room.delete': 'Delete',
+    'room.quickParamsTitle': 'Quick furniture parameters',
+    'room.quickMaterialsTitle': 'Quick finishes',
+    'room.editInSingleMode': 'Open in single editor',
+    'room.envelopeTitle': 'Room envelope',
+    'room.roomName': 'Room name',
+    'room.width': 'Interior width (X)',
+    'room.depth': 'Interior depth (Y)',
+    'room.ceilingHeight': 'Ceiling height (Z)',
+    'room.wallThickness': 'Wall thickness',
+    'room.minCirculation': 'Min. circulation (accessibility)',
+    'room.wallsTitle': 'Perimeter walls',
+    'room.wall.north': 'North (+Y)',
+    'room.wall.south': 'South (-Y)',
+    'room.wall.east': 'East (+X)',
+    'room.wall.west': 'West (-X)',
+    'room.openingsTitle': 'Doors & windows',
+    'room.addDoor': '+ Door',
+    'room.addWindow': '+ Window',
+    'room.openingsEmpty': 'No doors or windows defined.',
+    'room.opening.door': 'Door',
+    'room.opening.window': 'Window',
+    'room.opening.wall': 'Wall',
+    'room.opening.offset': 'Offset',
+    'room.opening.width': 'Width',
+    'room.opening.height': 'Height',
+    'room.opening.sill': 'Sill height',
+    'room.opening.swingDir': 'Swing',
+    'room.opening.inward': 'Inward',
+    'room.opening.outward': 'Outward',
+    'room.opening.hinge': 'Hinge',
+    'room.opening.hingeLeft': 'Left',
+    'room.opening.hingeRight': 'Right',
+    'room.opening.angle': 'Angle (°)',
+    'room.presetsTitle': 'Quick starter rooms',
+    'room.preset.office': 'Office',
+    'room.preset.kitchen': 'Kitchen',
+    'room.preset.empty': 'Empty room',
+    'room.alertsTitle': 'Live spatial validation',
+    'room.alertsAllClear': 'No collisions or blocked clearances. Meets the {min} m minimum circulation width.',
+    'room.alertsCollisionsTitle': 'Collisions detected ({count})',
+    'room.alertsCirculationsTitle': 'Tight clearances < {min} m ({count})',
+    'room.alert.furnFurn': 'Furniture–furniture collision: {a} & {b} (overlap {pen})',
+    'room.alert.furnWall': 'Wall collision ({wall}): {a} protrudes {pen}',
+    'room.alert.furnCeiling': 'Ceiling collision: {a} exceeds height by {pen}',
+    'room.alert.doorSwing': 'Door swing conflict ({wall}): {a} intrudes {pen}',
+    'room.alert.circFurn': 'Narrow walkway between {a} & {b}: {gap} < {req}',
+    'room.alert.circWall': 'Narrow walkway between {a} & {wall} wall: {gap} < {req}',
+    'room.alert.circDoor': 'Blocked door access ({wall}) by {a}: {gap} < {req}',
+    'room.metricsArea': 'Total area',
+    'room.metricsOccupied': 'Occupancy',
+    'room.metricsFree': 'Free area',
+    'room.hud.wallsLabel': 'Walls',
+    'room.hud.wallsTranslucent': 'Translucent',
+    'room.hud.wallsCutaway': 'Cutaway',
+    'room.hud.wallsSolid': 'Solid',
+    'room.hud.dimensions': 'Dimensions',
+    'room.hud.clickSelectHint': 'Click any 3D furniture to select · Use panel controls to move & snap',
+    'room.catalogPickerTitle': 'Add furniture to room',
+    'room.catalogPickerSelect': 'Add to room',
   },
 };
 

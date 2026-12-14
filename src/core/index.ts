@@ -7,6 +7,7 @@ export * from './compiler/compileRevit2027';
 export * from './bridge/protocol';
 export * from './nesting';
 export * from './custom';
+export * from './room';
 export {
   filterActivePrimitives,
   filterActiveSymbolicLines,

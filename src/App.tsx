@@ -8,9 +8,11 @@ import {
   clampShininess,
   clampSmoothness,
   compileCustomTemplate,
+  createRoomInstanceFromTemplate,
   CustomTemplateSpecV1,
   encodePartPathKey,
   evaluateCustomTemplatePreview,
+  evaluateRoomScene,
   getStudioPresetsForTemplate,
   IdentityOverride,
   MaterialFinishOverride,
@@ -18,6 +20,8 @@ import {
   OriginMode,
   ParamValue,
   RevitCategoryId,
+  RoomSceneSpecV1,
+  roundRoomMeters,
   StudioPreset,
   TypeVariantMaterialOverride,
   TypeVariantSpec,
@@ -62,6 +66,13 @@ import {
   StoredCuttingStudioState,
 } from './services/nestingStorage';
 import {
+  loadRoomSceneState,
+  loadWorkspaceMode,
+  saveRoomSceneState,
+  saveWorkspaceMode,
+  WorkspaceMode,
+} from './services/roomStorage';
+import {
   buildDefaultMaterialsMap,
   buildDefaultParams,
   loadWorkspaceState,
@@ -73,9 +84,11 @@ import { CuttingCostModal } from './ui/CuttingCostModal';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { ExportModal } from './ui/ExportModal';
 import { InspectorPanel } from './ui/InspectorPanel';
+import { RoomComposerPanel } from './ui/room';
 import { TemplateCatalogModal } from './ui/TemplateCatalogModal';
 import { TopBar } from './ui/TopBar';
 import { FurnitureScene, ViewportCaptureResult } from './viewport/FurnitureScene';
+import { RoomScene } from './viewport/RoomScene';
 import { CameraViewMode } from './viewport/ViewportControls';
 import { resolveViewportShortcut } from './viewport/viewportHelpers';
 
@@ -159,6 +172,13 @@ export default function App() {
   );
 
   const [workspace, setWorkspace] = useState<WorkspacePresetV1>(initialBoot.workspace);
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() => loadWorkspaceMode());
+  const [roomScene, setRoomScene] = useState<RoomSceneSpecV1>(() => loadRoomSceneState());
+  const [selectedRoomInstanceId, setSelectedRoomInstanceId] = useState<string | null>(() => {
+    const loaded = loadRoomSceneState();
+    return loaded.instances[0]?.id ?? null;
+  });
+  const [isRoomAddCatalogOpen, setIsRoomAddCatalogOpen] = useState(false);
   const [viewMode, setViewMode] = useState<CameraViewMode>('iso');
   const [fitTrigger, setFitTrigger] = useState(0);
   const [isInspectorOpen, setIsInspectorOpen] = useState(true);
@@ -186,6 +206,10 @@ export default function App() {
 
   const latestWorkspaceRef = useRef(workspace);
   latestWorkspaceRef.current = workspace;
+  const latestRoomSceneRef = useRef(roomScene);
+  latestRoomSceneRef.current = roomScene;
+  const latestWorkspaceModeRef = useRef(workspaceMode);
+  latestWorkspaceModeRef.current = workspaceMode;
   const latestBridgeConfigRef = useRef(bridgeConfig);
   latestBridgeConfigRef.current = bridgeConfig;
   const capture3DRef = useRef<(() => ViewportCaptureResult | null) | null>(null);
@@ -293,8 +317,21 @@ export default function App() {
   }, [workspace]);
 
   useEffect(() => {
+    saveWorkspaceMode(workspaceMode);
+  }, [workspaceMode]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      saveRoomSceneState(roomScene);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [roomScene]);
+
+  useEffect(() => {
     const handleUnload = () => {
       saveWorkspaceState(latestWorkspaceRef.current);
+      saveRoomSceneState(latestRoomSceneRef.current);
+      saveWorkspaceMode(latestWorkspaceModeRef.current);
     };
     window.addEventListener('beforeunload', handleUnload);
     return () => window.removeEventListener('beforeunload', handleUnload);
@@ -305,7 +342,7 @@ export default function App() {
       const action = resolveViewportShortcut(
         e,
         viewMode,
-        isExportOpen || isCuttingOpen || isCatalogOpen
+        isExportOpen || isCuttingOpen || isCatalogOpen || isRoomAddCatalogOpen
       );
       if (!action) return;
       e.preventDefault();
@@ -317,7 +354,7 @@ export default function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [viewMode, isExportOpen, isCuttingOpen, isCatalogOpen]);
+  }, [viewMode, isExportOpen, isCuttingOpen, isCatalogOpen, isRoomAddCatalogOpen]);
 
   const activeTemplate = useMemo(
     () => resolveTemplateById(workspace.activeTemplateId, compiledCustomTemplates) ?? templates[0],
@@ -416,6 +453,56 @@ export default function App() {
     [activeTemplate.id]
   );
 
+  // Live Multi-Furniture Room Composer spatial evaluation (supports native + custom Part 9 templates)
+  const roomEvaluation = useMemo(
+    () =>
+      evaluateRoomScene(roomScene, (id) =>
+        resolveTemplateById(id, compiledCustomTemplates)
+      ),
+    [roomScene, compiledCustomTemplates]
+  );
+
+  const handleChangeWorkspaceMode = useCallback((nextMode: WorkspaceMode) => {
+    setWorkspaceMode(nextMode);
+    if (nextMode === 'room') {
+      setIsCustomBuilderOpen(false);
+    }
+    setFitTrigger((v) => v + 1);
+  }, []);
+
+  const handleAddFurnitureToRoom = useCallback(
+    (templateId: string) => {
+      const tpl = resolveTemplateById(templateId, compiledCustomTemplates);
+      if (!tpl) return;
+      const existingIds = new Set(roomScene.instances.map((i) => i.id));
+      const idx = roomScene.instances.length;
+      const cx = roundRoomMeters(
+        Math.max(
+          0.6,
+          Math.min(roomScene.envelope.width - 0.6, roomScene.envelope.width * 0.5 + (idx % 3 - 1) * 0.35)
+        )
+      );
+      const cy = roundRoomMeters(
+        Math.max(
+          0.6,
+          Math.min(roomScene.envelope.depth - 0.6, roomScene.envelope.depth * 0.5 + ((idx % 2) * 0.35 - 0.15))
+        )
+      );
+      const nextInst = createRoomInstanceFromTemplate(tpl, existingIds, {
+        position: [cx, cy, 0],
+        rotationDeg: 0,
+        language: workspace.language,
+      });
+      setRoomScene((prev) => ({
+        ...prev,
+        instances: [...prev.instances, nextInst],
+      }));
+      setSelectedRoomInstanceId(nextInst.id);
+      setIsRoomAddCatalogOpen(false);
+    },
+    [compiledCustomTemplates, roomScene.instances, roomScene.envelope, workspace.language]
+  );
+
   // Live resilient preview while Visual Custom Template Builder is open
   const builderPreview = useMemo(() => {
     if (!isCustomBuilderOpen || !draftCustomSpec) return null;
@@ -459,6 +546,7 @@ export default function App() {
         : createBlankCustomTemplateSpec(existingIds);
       setDraftCustomSpec(nextDraft);
       setSelectedBuilderPartPath(nextDraft.parts.length > 0 ? [0] : null);
+      setWorkspaceMode('furniture');
       setIsCustomBuilderOpen(true);
       setFitTrigger((v) => v + 1);
     },
@@ -1110,6 +1198,10 @@ export default function App() {
         onOpenCutting={() => setIsCuttingOpen(true)}
         isCustomBuilderOpen={isCustomBuilderOpen}
         onToggleCustomBuilder={handleToggleCustomBuilder}
+        workspaceMode={workspaceMode}
+        onChangeWorkspaceMode={handleChangeWorkspaceMode}
+        roomName={roomScene.name}
+        onAddRoomFurniture={() => setIsRoomAddCatalogOpen(true)}
         onOpenExport={() => {
           setOpenBridgeSettingsOnExport(false);
           setIsExportOpen(true);
@@ -1140,7 +1232,27 @@ export default function App() {
               </button>
             </div>
           )}
-          {buildError && !isCustomBuilderOpen ? (
+          {workspaceMode === 'room' ? (
+            <ErrorBoundary
+              scope="viewport"
+              language={workspace.language}
+              onReset={() => setRoomScene(loadRoomSceneState())}
+              resetKeys={[roomScene.id]}
+            >
+              <RoomScene
+                scene={roomScene}
+                evaluation={roomEvaluation}
+                selectedInstanceId={selectedRoomInstanceId}
+                onSelectInstance={setSelectedRoomInstanceId}
+                viewMode={viewMode}
+                onSelectViewMode={setViewMode}
+                onFitView={() => setFitTrigger((v) => v + 1)}
+                fitTrigger={fitTrigger}
+                language={workspace.language}
+                unitMode={workspace.unitMode}
+              />
+            </ErrorBoundary>
+          ) : buildError && !isCustomBuilderOpen ? (
             <div
               role="alert"
               className="flex h-full w-full items-center justify-center bg-[#0E1013] p-6 text-[#E5E7EB]"
@@ -1214,7 +1326,20 @@ export default function App() {
           )}
         </main>
 
-        {isCustomBuilderOpen && draftCustomSpec && builderPreview ? (
+        {workspaceMode === 'room' ? (
+          isInspectorOpen && (
+            <RoomComposerPanel
+              scene={roomScene}
+              evaluation={roomEvaluation}
+              selectedInstanceId={selectedRoomInstanceId}
+              onSelectInstance={setSelectedRoomInstanceId}
+              onChangeScene={setRoomScene}
+              onOpenAddFurnitureCatalog={() => setIsRoomAddCatalogOpen(true)}
+              language={workspace.language}
+              unitMode={workspace.unitMode}
+            />
+          )
+        ) : isCustomBuilderOpen && draftCustomSpec && builderPreview ? (
           <CustomTemplateBuilderPanel
             language={workspace.language}
             savedSpecs={customSpecs}
@@ -1275,18 +1400,30 @@ export default function App() {
       </div>
 
       <TemplateCatalogModal
-        isOpen={isCatalogOpen}
-        onClose={() => setIsCatalogOpen(false)}
+        isOpen={isCatalogOpen || isRoomAddCatalogOpen}
+        onClose={() => {
+          setIsCatalogOpen(false);
+          setIsRoomAddCatalogOpen(false);
+        }}
         templates={templates}
-        activeTemplateId={activeTemplate.id}
+        activeTemplateId={isRoomAddCatalogOpen ? '' : activeTemplate.id}
         onSelectTemplate={(id) => {
-          setWorkspace((prev) => ({ ...prev, activeTemplateId: id }));
-          setFitTrigger((v) => v + 1);
+          if (isRoomAddCatalogOpen) {
+            handleAddFurnitureToRoom(id);
+          } else {
+            setWorkspace((prev) => ({ ...prev, activeTemplateId: id }));
+            setFitTrigger((v) => v + 1);
+          }
         }}
         language={workspace.language}
         unitMode={workspace.unitMode}
         customTemplateIds={customTemplateIdSet}
-        onOpenCustomBuilder={handleOpenCustomBuilder}
+        onOpenCustomBuilder={isRoomAddCatalogOpen ? undefined : handleOpenCustomBuilder}
+        titleOverride={
+          isRoomAddCatalogOpen
+            ? translate(workspace.language, 'room.catalogPickerTitle')
+            : undefined
+        }
       />
 
       <CuttingCostModal

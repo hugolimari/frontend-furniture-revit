@@ -24,6 +24,7 @@ interface TemplateCatalogModalProps {
   unitMode: UnitMode;
   customTemplateIds?: ReadonlySet<string>;
   onOpenCustomBuilder?: (templateId?: string) => void;
+  titleOverride?: string;
 }
 
 const ENV_BADGE_STYLES: Record<TemplateEnvironment, string> = {
@@ -116,6 +117,7 @@ export function TemplateCatalogModal({
   unitMode,
   customTemplateIds,
   onOpenCustomBuilder,
+  titleOverride,
 }: TemplateCatalogModalProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -212,7 +214,7 @@ export function TemplateCatalogModal({
           <div className="flex items-center gap-2">
             <LayoutGrid className="h-4 w-4 shrink-0 text-[#60A5FA]" />
             <h1 id="template-catalog-title" className="font-mono-cad text-sm font-semibold">
-              {translate(language, 'catalog.title')}
+              {titleOverride ?? translate(language, 'catalog.title')}
             </h1>
           </div>
           <p className="mt-0.5 text-xs text-[#9CA3AF]">

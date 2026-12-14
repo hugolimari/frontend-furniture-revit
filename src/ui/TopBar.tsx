@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Blocks,
+  Box,
   Check,
   ChevronDown,
   Code2,
+  Home,
   LayoutGrid,
   Link2,
   PanelRightClose,
   PanelRightOpen,
   PlugZap,
+  Plus,
   RotateCcw,
   Save,
   Scissors,
@@ -24,6 +27,7 @@ import {
 } from '../core';
 import { translate } from '../i18n/strings';
 import { BridgeConnectionStatus } from '../services/revitBridge';
+import { WorkspaceMode } from '../services/roomStorage';
 import { CameraViewMode } from '../viewport/ViewportControls';
 import { TemplateCatalogModal } from './TemplateCatalogModal';
 
@@ -55,6 +59,10 @@ interface TopBarProps {
   bridgeStatus?: BridgeConnectionStatus;
   bridgeRevitVersion?: string;
   onOpenBridge?: () => void;
+  workspaceMode?: WorkspaceMode;
+  onChangeWorkspaceMode?: (mode: WorkspaceMode) => void;
+  roomName?: string;
+  onAddRoomFurniture?: () => void;
 }
 
 function KubicBrandMark() {
@@ -118,6 +126,10 @@ export function TopBar({
   bridgeStatus = 'offline',
   bridgeRevitVersion,
   onOpenBridge,
+  workspaceMode = 'furniture',
+  onChangeWorkspaceMode,
+  roomName,
+  onAddRoomFurniture,
 }: TopBarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const settingsMenuRef = useRef<HTMLDivElement>(null);
@@ -164,34 +176,94 @@ export function TopBar({
           </span>
         </div>
 
-        <div className="flex min-w-0 items-center gap-1.5 border-l border-[#2A2F38] pl-3">
-          <button
-            type="button"
-            data-testid="template-catalog-trigger"
-            data-active-template={activeTemplateId}
-            aria-haspopup="dialog"
-            aria-label={`${translate(language, 'topbar.openCatalog')}: ${activeTemplate?.label[language] ?? activeTemplateId}`}
-            title={translate(language, 'topbar.openCatalog')}
-            onClick={() => {
-              if (onOpenCatalog) {
-                onOpenCatalog();
-              } else {
-                setInternalCatalogOpen(true);
-              }
-            }}
-            className="flex min-w-0 max-w-[200px] items-center gap-1.5 border border-[#2A2F38] bg-[#0E1013] px-2.5 py-1.5 text-left text-xs text-[#E5E7EB] transition-colors hover:border-[#2563EB] focus:border-[#2563EB] focus:outline-none sm:max-w-[260px] lg:max-w-[300px]"
+        {onChangeWorkspaceMode && (
+          <div
+            role="group"
+            aria-label={translate(language, 'topbar.modeLabel')}
+            data-testid="workspace-mode-switcher"
+            className="flex shrink-0 items-center border border-[#2A2F38] bg-[#0E1013]"
           >
-            <LayoutGrid aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
-            <span className="truncate font-medium">
-              {activeTemplate?.label[language] ?? activeTemplateId}
-            </span>
-            {activeEnvLabel && (
-              <span className="hidden shrink-0 border border-[#2A2F38] bg-[#141619] px-1.5 py-0.5 font-mono-cad text-[10px] text-[#9CA3AF] sm:inline">
-                {activeEnvLabel}
+            <button
+              type="button"
+              data-testid="mode-furniture-btn"
+              aria-pressed={workspaceMode === 'furniture'}
+              onClick={() => onChangeWorkspaceMode('furniture')}
+              className={`flex items-center gap-1 px-2 py-1 font-mono-cad text-[11px] transition-colors ${
+                workspaceMode === 'furniture'
+                  ? 'bg-[#2563EB] font-semibold text-white'
+                  : 'text-[#9CA3AF] hover:text-[#E5E7EB]'
+              }`}
+            >
+              <Box aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              <span>{translate(language, 'topbar.mode.furniture')}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="mode-room-btn"
+              aria-pressed={workspaceMode === 'room'}
+              onClick={() => onChangeWorkspaceMode('room')}
+              className={`flex items-center gap-1 px-2 py-1 font-mono-cad text-[11px] transition-colors ${
+                workspaceMode === 'room'
+                  ? 'bg-[#2563EB] font-semibold text-white'
+                  : 'text-[#9CA3AF] hover:text-[#E5E7EB]'
+              }`}
+            >
+              <Home aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              <span>{translate(language, 'topbar.mode.room')}</span>
+            </button>
+          </div>
+        )}
+
+        <div className="flex min-w-0 items-center gap-1.5 border-l border-[#2A2F38] pl-3">
+          {workspaceMode === 'room' ? (
+            <div className="flex items-center gap-2">
+              <span
+                data-testid="topbar-room-name"
+                className="truncate font-mono-cad text-xs font-medium text-[#E5E7EB]"
+              >
+                {roomName ?? translate(language, 'room.title')}
               </span>
-            )}
-            <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#9CA3AF]" />
-          </button>
+              {onAddRoomFurniture && (
+                <button
+                  type="button"
+                  data-testid="topbar-room-add-btn"
+                  onClick={onAddRoomFurniture}
+                  className="flex items-center gap-1 border border-[#2563EB]/70 bg-[#2563EB]/20 px-2 py-1 font-mono-cad text-[11px] text-[#DBEAFE] transition-colors hover:bg-[#2563EB]/35"
+                >
+                  <Plus className="h-3 w-3" />
+                  <span className="hidden md:inline">{translate(language, 'room.addFurniture')}</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              data-testid="template-catalog-trigger"
+              data-active-template={activeTemplateId}
+              aria-haspopup="dialog"
+              aria-label={`${translate(language, 'topbar.openCatalog')}: ${activeTemplate?.label[language] ?? activeTemplateId}`}
+              title={translate(language, 'topbar.openCatalog')}
+              onClick={() => {
+                if (onOpenCatalog) {
+                  onOpenCatalog();
+                } else {
+                  setInternalCatalogOpen(true);
+                }
+              }}
+              className="flex min-w-0 max-w-[200px] items-center gap-1.5 border border-[#2A2F38] bg-[#0E1013] px-2.5 py-1.5 text-left text-xs text-[#E5E7EB] transition-colors hover:border-[#2563EB] focus:border-[#2563EB] focus:outline-none sm:max-w-[260px] lg:max-w-[300px]"
+            >
+              <LayoutGrid aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
+              <span className="truncate font-medium">
+                {activeTemplate?.label[language] ?? activeTemplateId}
+              </span>
+              {activeEnvLabel && (
+                <span className="hidden shrink-0 border border-[#2A2F38] bg-[#141619] px-1.5 py-0.5 font-mono-cad text-[10px] text-[#9CA3AF] sm:inline">
+                  {activeEnvLabel}
+                </span>
+              )}
+              <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#9CA3AF]" />
+            </button>
+          )}
         </div>
       </div>
 

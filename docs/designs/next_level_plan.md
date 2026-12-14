@@ -42,7 +42,7 @@
 | **Parte 7** | Fase 2: Carpintería & Producto | Catálogo Visual con miniaturas, Visor 3D Presentación (PBR procedural) y Export `.ifc` + `.usdz` | L | Ninguna | `[x] Completada` |
 | **Parte 8** | Fase 3: Motor & Espacios | Motor 3D más allá del 2.5D: Rotaciones 3D, `sweep`, `revolve`, `blend` y `void` | XL | Parte 2 | `[x] Completada` |
 | **Parte 9** | Fase 3: Motor & Espacios | Creador Visual de Plantillas Propias (`CustomTemplateSpecV1` + parser seguro + `repeat`) | XL | Ninguna (mejor tras Parte 8) | `[x] Completada` |
-| **Parte 10** | Fase 3: Motor & Espacios | Compositor de Ambientes Multi-Mueble (muros, circulaciones, export `.zip` y BOM global) | XL | Parte 5 y Parte 7 recomendadas | `[ ] Pendiente` |
+| **Parte 10** | Fase 3: Motor & Espacios | Compositor de Ambientes Multi-Mueble (muros, circulaciones, export `.zip` y BOM global) | XL | Parte 5 y Parte 7 recomendadas | `[~] 10A Completada / 10B Pendiente` |
 | **Parte 11** | Fase 4: IA & Ecosistema | Copiloto de Diseño Paramétrico con IA (lenguaje natural → parámetros o `CustomTemplateSpecV1`) | L | Parte 9 recomendada | `[ ] Pendiente` |
 | **Parte 12** | Fase 4: IA & Ecosistema | *(Opcional SaaS)* Generador `.rfa` directo en la nube (Autodesk Platform Services) | XL | Parte 3 | `[ ] Pendiente` |
 
@@ -264,6 +264,10 @@
 **Criterios de aceptación:**
 1. Editar un mueble dentro del ambiente actualiza colisiones, BOM global y vista 3D en tiempo real.
 2. El `.zip` exportado contiene todos los archivos nombrados de forma consistente y sin colisiones.
+
+> **Estado de ejecución:**
+> - `[x] Parte 10A` — Núcleo puro en `src/core/room/` (`RoomSceneSpecV1`, envolvente de muros perforados con puertas/ventanas y abatimiento 2D/3D, instancias nativas y personalizadas de Parte 9 con OBB2D/AABB3D exactos, snap determinista a muros/esquinas/muebles, cotas dinámicas de separación, detector en vivo de colisiones y validador de circulaciones mínimas `< 0.90 m`), persistencia tolerante en `localStorage` (`src/services/roomStorage.ts`), escena 3D completa en `src/viewport/RoomScene.tsx` (muros translúcidos/recortables/sólidos, arcos de abatimiento, cotas dinámicas, selección por clic 3D y resaltado visual de colisiones/circulaciones), modo bilingüe ES/EN **Mueble / Ambiente** en KubicBIM (`TopBar` + `src/ui/room/RoomComposerPanel.tsx`), y cobertura unitaria + Playwright E2E.
+> - `[ ] Parte 10B` — Pendiente (exportación por lote `.zip` con scripts `.py`, escena unificada `.glb`/`.ifc`/`.dxf`/SVG y BOM + Nesting 2D consolidados).
 
 ---
 

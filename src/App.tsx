@@ -84,7 +84,7 @@ import { CuttingCostModal } from './ui/CuttingCostModal';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { ExportModal } from './ui/ExportModal';
 import { InspectorPanel } from './ui/InspectorPanel';
-import { RoomComposerPanel } from './ui/room';
+import { RoomComposerPanel, RoomExportModal, RoomExportModalTab } from './ui/room';
 import { TemplateCatalogModal } from './ui/TemplateCatalogModal';
 import { TopBar } from './ui/TopBar';
 import { FurnitureScene, ViewportCaptureResult } from './viewport/FurnitureScene';
@@ -179,6 +179,8 @@ export default function App() {
     return loaded.instances[0]?.id ?? null;
   });
   const [isRoomAddCatalogOpen, setIsRoomAddCatalogOpen] = useState(false);
+  const [isRoomExportOpen, setIsRoomExportOpen] = useState(false);
+  const [roomExportTab, setRoomExportTab] = useState<RoomExportModalTab>('bundle');
   const [viewMode, setViewMode] = useState<CameraViewMode>('iso');
   const [fitTrigger, setFitTrigger] = useState(0);
   const [isInspectorOpen, setIsInspectorOpen] = useState(true);
@@ -1195,13 +1197,24 @@ export default function App() {
           setIsExportOpen(true);
         }}
         onOpenCatalog={() => setIsCatalogOpen(true)}
-        onOpenCutting={() => setIsCuttingOpen(true)}
+        onOpenCutting={() => {
+          if (workspaceMode === 'room') {
+            setRoomExportTab('production');
+            setIsRoomExportOpen(true);
+          } else {
+            setIsCuttingOpen(true);
+          }
+        }}
         isCustomBuilderOpen={isCustomBuilderOpen}
         onToggleCustomBuilder={handleToggleCustomBuilder}
         workspaceMode={workspaceMode}
         onChangeWorkspaceMode={handleChangeWorkspaceMode}
         roomName={roomScene.name}
         onAddRoomFurniture={() => setIsRoomAddCatalogOpen(true)}
+        onOpenRoomExport={() => {
+          setRoomExportTab('bundle');
+          setIsRoomExportOpen(true);
+        }}
         onOpenExport={() => {
           setOpenBridgeSettingsOnExport(false);
           setIsExportOpen(true);
@@ -1335,6 +1348,10 @@ export default function App() {
               onSelectInstance={setSelectedRoomInstanceId}
               onChangeScene={setRoomScene}
               onOpenAddFurnitureCatalog={() => setIsRoomAddCatalogOpen(true)}
+              onOpenRoomExport={() => {
+                setRoomExportTab('bundle');
+                setIsRoomExportOpen(true);
+              }}
               language={workspace.language}
               unitMode={workspace.unitMode}
             />
@@ -1462,6 +1479,17 @@ export default function App() {
         onChangeBridgeConfig={handleChangeBridgeConfig}
         onCheckBridge={() => void handleCheckBridge()}
         onSendToRevit={() => void handleSendToRevit()}
+      />
+
+      <RoomExportModal
+        isOpen={isRoomExportOpen}
+        onClose={() => setIsRoomExportOpen(false)}
+        scene={roomScene}
+        evaluation={roomEvaluation}
+        language={workspace.language}
+        unitMode={workspace.unitMode}
+        cuttingState={cuttingState}
+        initialTab={roomExportTab}
       />
     </div>
   );

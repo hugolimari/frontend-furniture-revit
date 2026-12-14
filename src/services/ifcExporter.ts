@@ -133,14 +133,16 @@ export function encodeIfcString(raw: string): string {
   return out;
 }
 
-function fmtNum(n: number): string {
+export function fmtIfcNum(n: number): string {
   const safe = Number.isFinite(n) ? n : 0;
   const rounded = Math.abs(safe) < 1e-9 ? 0 : Number(safe.toFixed(6));
   const str = String(rounded);
   return str.includes('.') || str.includes('e') || str.includes('E') ? str : `${str}.`;
 }
 
-class StepWriter {
+const fmtNum = fmtIfcNum;
+
+export class StepWriter {
   private nextId = 1;
   private lines: string[] = [];
 
@@ -208,7 +210,7 @@ class StepWriter {
   }
 }
 
-interface WrittenIfcGeom {
+export interface WrittenIfcGeom {
   id: number;
   repKind: 'swept' | 'tessellation';
 }
@@ -239,7 +241,7 @@ function writeTransformedPlacement3D(
   return w.placement3D(origin, axisZ, refX);
 }
 
-function writePrimitiveSolid(
+export function writePrimitiveSolid(
   w: StepWriter,
   prim: SolidPrimitive,
   zUpDirId: number

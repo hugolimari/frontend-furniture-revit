@@ -491,7 +491,61 @@ export type UiMessageKey =
   | 'room.hud.dimensions'
   | 'room.hud.clickSelectHint'
   | 'room.catalogPickerTitle'
-  | 'room.catalogPickerSelect';
+  | 'room.catalogPickerSelect'
+  | 'topbar.exportRoom'
+  | 'room.exportBtn'
+  | 'room.export.title'
+  | 'room.export.subtitle'
+  | 'room.export.close'
+  | 'room.export.tabBundle'
+  | 'room.export.tabProduction'
+  | 'room.export.zipTitle'
+  | 'room.export.zipDesc'
+  | 'room.export.zipButton'
+  | 'room.export.generating'
+  | 'room.export.zipSuccess'
+  | 'room.export.error'
+  | 'room.export.validationWarning'
+  | 'room.export.individualTitle'
+  | 'room.export.dlSvg'
+  | 'room.export.dlSvgSub'
+  | 'room.export.dlDxf'
+  | 'room.export.dlDxfSub'
+  | 'room.export.dlGlb'
+  | 'room.export.dlGlbSub'
+  | 'room.export.dlIfc'
+  | 'room.export.dlIfcSub'
+  | 'room.export.dlRevitMaster'
+  | 'room.export.dlRevitMasterSub'
+  | 'room.export.dlBomCsv'
+  | 'room.export.dlBomCsvSub'
+  | 'room.export.dlNestingCsv'
+  | 'room.export.dlNestingCsvSub'
+  | 'room.export.dlNestingSvg'
+  | 'room.export.dlNestingSvgSub'
+  | 'room.export.manifestTitle'
+  | 'room.export.colCode'
+  | 'room.export.colName'
+  | 'room.export.colCoords'
+  | 'room.export.colScript'
+  | 'room.export.floorplanPreviewToggle'
+  | 'room.export.emptyRoom'
+  | 'room.export.kpiPieces'
+  | 'room.export.kpiSheets'
+  | 'room.export.kpiYield'
+  | 'room.export.kpiEdgeBand'
+  | 'room.export.kpiBudget'
+  | 'room.export.perFurnitureTitle'
+  | 'room.export.boardGroupsTitle'
+  | 'room.export.noPanels'
+  | 'room.export.hardwareTitle'
+  | 'room.export.noHardware'
+  | 'room.export.costTitle'
+  | 'room.export.costBoards'
+  | 'room.export.costEdgeBand'
+  | 'room.export.costHardware'
+  | 'room.export.costOverhead'
+  | 'room.export.costGrandTotal';
 
 const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
   es: {
@@ -1015,6 +1069,63 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'room.hud.clickSelectHint': 'Clic en cualquier mueble 3D para seleccionar · Arrastra controles para mover',
     'room.catalogPickerTitle': 'Añadir mueble al ambiente',
     'room.catalogPickerSelect': 'Añadir a sala',
+    'topbar.exportRoom': 'Exportar Ambiente',
+    'room.exportBtn': 'Exportar Ambiente (.zip)',
+    'room.export.title': 'Exportar Ambiente Completo (Lote .zip)',
+    'room.export.subtitle':
+      'Genera 100 % en cliente el paquete completo: scripts Revit 2024–2027, escena GLB/IFC4, planta SVG/DXF y BOM/Nesting 2D consolidados.',
+    'room.export.close': 'Cerrar exportación de ambiente',
+    'room.export.tabBundle': 'Paquete .ZIP y Escena',
+    'room.export.tabProduction': 'BOM, Nesting y Presupuesto',
+    'room.export.zipTitle': 'Paquete Integral del Ambiente (.zip)',
+    'room.export.zipDesc':
+      '{count} script(s) .py individuales + script maestro Revit + escena .glb y .ifc + planta .svg/.dxf + BOM y plano de corte consolidados + manifiesto.',
+    'room.export.zipButton': 'Descargar paquete completo (.zip)',
+    'room.export.generating': 'Generando...',
+    'room.export.zipSuccess': 'Paquete .zip generado ({files} archivos · {kb} KB).',
+    'room.export.error': 'No se pudo generar la exportación del ambiente.',
+    'room.export.validationWarning':
+      'Aviso: el ambiente tiene {collisions} colisión(es) y {circulations} alerta(s) de circulación. La exportación sigue disponible y queda registrada en room_manifest.json.',
+    'room.export.individualTitle': 'Descargas individuales del ambiente',
+    'room.export.dlSvg': 'Planta Arquitectónica (.svg)',
+    'room.export.dlSvgSub': 'Muros, puertas, cotas y muebles',
+    'room.export.dlDxf': 'Plano / 3D CAD (.dxf)',
+    'room.export.dlDxfSub': 'AutoCAD R12 por capas (metros)',
+    'room.export.dlGlb': 'Escena 3D Unificada (.glb)',
+    'room.export.dlGlbSub': 'Muros + mobiliario PBR (Blender/Rhino)',
+    'room.export.dlIfc': 'OpenBIM IFC4 (.ifc)',
+    'room.export.dlIfcSub': 'IfcSpace + muros + mobiliario',
+    'room.export.dlRevitMaster': 'Script Maestro Revit (.py)',
+    'room.export.dlRevitMasterSub': 'Colocación y rotación en proyecto .rvt',
+    'room.export.dlBomCsv': 'BOM Consolidado (.csv)',
+    'room.export.dlBomCsvSub': 'Despiece global sumado por mueble',
+    'room.export.dlNestingCsv': 'Plano de Corte CSV (.csv)',
+    'room.export.dlNestingCsvSub': 'Coordenadas de corte + presupuesto',
+    'room.export.dlNestingSvg': 'Plano de Corte SVG (.svg)',
+    'room.export.dlNestingSvgSub': 'Planchas 2D optimizadas con cantos',
+    'room.export.manifestTitle': 'Muebles y archivos incluidos ({count})',
+    'room.export.colCode': 'Cód.',
+    'room.export.colName': 'Mueble',
+    'room.export.colCoords': 'Coordenadas (X, Y, Z / Rot)',
+    'room.export.colScript': 'Script Revit (.py)',
+    'room.export.floorplanPreviewToggle': 'Vista previa de planta arquitectónica (.svg)',
+    'room.export.emptyRoom': 'No hay muebles compilados en el ambiente. Igual puedes exportar la envolvente arquitectónica.',
+    'room.export.kpiPieces': 'Piezas BOM',
+    'room.export.kpiSheets': 'Planchas 2D',
+    'room.export.kpiYield': 'Aprovechamiento',
+    'room.export.kpiEdgeBand': 'Tapacanto total',
+    'room.export.kpiBudget': 'Presupuesto est.',
+    'room.export.perFurnitureTitle': 'Desglose por mueble',
+    'room.export.boardGroupsTitle': 'Planchas consolidadas por material y espesor',
+    'room.export.noPanels': 'Sin tableros de carpintería activos para optimizar.',
+    'room.export.hardwareTitle': 'Herrajes consolidados del ambiente',
+    'room.export.noHardware': 'Sin herrajes detectados en los muebles actuales.',
+    'room.export.costTitle': 'Resumen de presupuesto consolidado',
+    'room.export.costBoards': 'Tableros / Planchas',
+    'room.export.costEdgeBand': 'Tapacantos (con merma)',
+    'room.export.costHardware': 'Herrajes',
+    'room.export.costOverhead': 'Mano de obra / margen ({pct}%)',
+    'room.export.costGrandTotal': 'Total estimado del ambiente',
   },
   en: {
     'app.title': 'KubicBIM',
@@ -1537,6 +1648,63 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'room.hud.clickSelectHint': 'Click any 3D furniture to select · Use panel controls to move & snap',
     'room.catalogPickerTitle': 'Add furniture to room',
     'room.catalogPickerSelect': 'Add to room',
+    'topbar.exportRoom': 'Export Room',
+    'room.exportBtn': 'Export Room (.zip)',
+    'room.export.title': 'Export Complete Room (Batch .zip)',
+    'room.export.subtitle':
+      'Generate 100% client-side full bundle: Revit 2024–2027 scripts, unified GLB/IFC4 scene, SVG/DXF floorplan, and consolidated BOM/2D Nesting.',
+    'room.export.close': 'Close room export',
+    'room.export.tabBundle': '.ZIP Bundle & Scene',
+    'room.export.tabProduction': 'BOM, Nesting & Budget',
+    'room.export.zipTitle': 'Complete Room Bundle (.zip)',
+    'room.export.zipDesc':
+      '{count} individual .py script(s) + Revit master script + unified .glb & .ifc scene + .svg/.dxf floorplan + consolidated BOM & 2D cutting plan + manifest.',
+    'room.export.zipButton': 'Download complete bundle (.zip)',
+    'room.export.generating': 'Generating...',
+    'room.export.zipSuccess': '.zip bundle generated ({files} files · {kb} KB).',
+    'room.export.error': 'Could not generate the room export.',
+    'room.export.validationWarning':
+      'Notice: room has {collisions} collision(s) and {circulations} clearance alert(s). Export remains available and status is recorded in room_manifest.json.',
+    'room.export.individualTitle': 'Individual room downloads',
+    'room.export.dlSvg': 'Architectural Floorplan (.svg)',
+    'room.export.dlSvgSub': 'Walls, door swings, dimensions & furniture',
+    'room.export.dlDxf': 'CAD Plan / 3D (.dxf)',
+    'room.export.dlDxfSub': 'Layered AutoCAD R12 (meters)',
+    'room.export.dlGlb': 'Unified 3D Scene (.glb)',
+    'room.export.dlGlbSub': 'Walls + PBR furniture (Blender/Rhino)',
+    'room.export.dlIfc': 'OpenBIM IFC4 (.ifc)',
+    'room.export.dlIfcSub': 'IfcSpace + walls + furniture',
+    'room.export.dlRevitMaster': 'Revit Master Script (.py)',
+    'room.export.dlRevitMasterSub': 'Auto-placement & rotation in .rvt project',
+    'room.export.dlBomCsv': 'Consolidated BOM (.csv)',
+    'room.export.dlBomCsvSub': 'Global cut-list summed across furniture',
+    'room.export.dlNestingCsv': 'Cutting Plan CSV (.csv)',
+    'room.export.dlNestingCsvSub': 'Cut coordinates + budget breakdown',
+    'room.export.dlNestingSvg': 'Cutting Plan SVG (.svg)',
+    'room.export.dlNestingSvgSub': 'Optimized 2D sheets with edge banding',
+    'room.export.manifestTitle': 'Included furniture & scripts ({count})',
+    'room.export.colCode': 'Code',
+    'room.export.colName': 'Furniture',
+    'room.export.colCoords': 'Coordinates (X, Y, Z / Rot)',
+    'room.export.colScript': 'Revit Script (.py)',
+    'room.export.floorplanPreviewToggle': 'Architectural floorplan preview (.svg)',
+    'room.export.emptyRoom': 'No compiled furniture in the room yet. You can still export the architectural envelope.',
+    'room.export.kpiPieces': 'BOM Pieces',
+    'room.export.kpiSheets': '2D Sheets',
+    'room.export.kpiYield': 'Board Yield',
+    'room.export.kpiEdgeBand': 'Edge Banding',
+    'room.export.kpiBudget': 'Est. Budget',
+    'room.export.perFurnitureTitle': 'Breakdown by furniture',
+    'room.export.boardGroupsTitle': 'Consolidated boards by material & thickness',
+    'room.export.noPanels': 'No active carpentry panels to optimize.',
+    'room.export.hardwareTitle': 'Consolidated room hardware',
+    'room.export.noHardware': 'No hardware items detected in current furniture.',
+    'room.export.costTitle': 'Consolidated budget summary',
+    'room.export.costBoards': 'Boards / Commercial Sheets',
+    'room.export.costEdgeBand': 'Edge Banding (incl. waste)',
+    'room.export.costHardware': 'Hardware',
+    'room.export.costOverhead': 'Labor / overhead ({pct}%)',
+    'room.export.costGrandTotal': 'Estimated room total',
   },
 };
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Archive,
   Blocks,
   Box,
   Check,
@@ -63,6 +64,7 @@ interface TopBarProps {
   onChangeWorkspaceMode?: (mode: WorkspaceMode) => void;
   roomName?: string;
   onAddRoomFurniture?: () => void;
+  onOpenRoomExport?: () => void;
 }
 
 function KubicBrandMark() {
@@ -130,6 +132,7 @@ export function TopBar({
   onChangeWorkspaceMode,
   roomName,
   onAddRoomFurniture,
+  onOpenRoomExport,
 }: TopBarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const settingsMenuRef = useRef<HTMLDivElement>(null);
@@ -537,11 +540,20 @@ export function TopBar({
           <button
             type="button"
             data-testid="topbar-export-btn"
-            onClick={onOpenExport}
+            onClick={workspaceMode === 'room' && onOpenRoomExport ? onOpenRoomExport : onOpenExport}
             className="flex items-center gap-1.5 border border-[#3B82F6] bg-[#2563EB] px-3 py-1.5 font-mono-cad text-[11px] font-semibold text-white shadow-sm transition-colors hover:bg-[#1D4ED8]"
           >
-            <Code2 className="h-3.5 w-3.5" />
-            {translate(language, 'topbar.export')}
+            {workspaceMode === 'room' && onOpenRoomExport ? (
+              <>
+                <Archive className="h-3.5 w-3.5" />
+                {translate(language, 'topbar.exportRoom')}
+              </>
+            ) : (
+              <>
+                <Code2 className="h-3.5 w-3.5" />
+                {translate(language, 'topbar.export')}
+              </>
+            )}
           </button>
         </div>
       </div>

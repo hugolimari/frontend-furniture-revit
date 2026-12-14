@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Archive,
   Box,
   CheckCircle2,
   Compass,
@@ -57,6 +58,7 @@ export interface RoomComposerPanelProps {
   onSelectInstance: (id: string | null) => void;
   onChangeScene: (next: RoomSceneSpecV1) => void;
   onOpenAddFurnitureCatalog: () => void;
+  onOpenRoomExport?: () => void;
   language: Language;
   unitMode: UnitMode;
 }
@@ -94,6 +96,7 @@ export function RoomComposerPanel({
   onSelectInstance,
   onChangeScene,
   onOpenAddFurnitureCatalog,
+  onOpenRoomExport,
   language,
   unitMode,
 }: RoomComposerPanelProps) {
@@ -1449,6 +1452,20 @@ export function RoomComposerPanel({
           </div>
         )}
       </div>
+
+      {onOpenRoomExport && (
+        <div className="border-t border-[#2A2F38] bg-[#0E1013] p-2.5">
+          <button
+            type="button"
+            data-testid="room-open-export-btn"
+            onClick={onOpenRoomExport}
+            className="flex w-full items-center justify-center gap-2 border border-[#3B82F6] bg-[#2563EB] px-3 py-2 font-mono-cad text-xs font-semibold text-white transition-colors hover:bg-[#1D4ED8]"
+          >
+            <Archive className="h-3.5 w-3.5" />
+            {translate(language, 'room.exportBtn')}
+          </button>
+        </div>
+      )}
     </aside>
   );
 }

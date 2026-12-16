@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import {
-  buildMaterialParamName,
+  ARCHITECTURAL_FINISHES,
+  ArchitecturalFinishPreset,
   CustomSymbolicLineItem,
   CustomSymbolicLineRepeatBlock,
   CustomSymbolicLineSpec,
@@ -8,19 +10,26 @@ import {
   ExprScope,
   Language,
   MaterialSpec,
+  renameCustomMaterialId,
+  toSnakeCaseIdentifier,
+  UnitMode,
 } from '../../core';
 import { translate } from '../../i18n/strings';
+import { AngleFormulaInput } from './AngleFormulaInput';
 import {
   buildScopeSuggestions,
   createDefaultMaterial,
   createDefaultSymbolicLine,
   createDefaultSymbolicRepeatBlock,
+  makeUniqueIdentifier,
 } from './builderHelpers';
+import { DeferredIdentifierInput } from './DeferredIdentifierInput';
 import { FormulaInput } from './FormulaInput';
 
 interface MaterialsAndSymbolicTabProps {
   spec: CustomTemplateSpecV1;
   language: Language;
+  unitMode?: UnitMode;
   scopeValues: ExprScope;
   onChangeSpec: (next: CustomTemplateSpecV1) => void;
 }
@@ -47,11 +56,14 @@ function hexToRgb(hex: string): [number, number, number] {
 export function MaterialsAndSymbolicTab({
   spec,
   language,
+  unitMode = 'm',
   scopeValues,
   onChangeSpec,
 }: MaterialsAndSymbolicTabProps) {
+  const [autoIdMaterials, setAutoIdMaterials] = useState<ReadonlySet<string>>(() => new Set());
   const { scopeIds, suggestions } = buildScopeSuggestions(spec, { scopeValues });
   const matIds = new Set(spec.materials.map((m) => m.id));
+  const otherLang: Language = language === 'es' ? 'en' : 'es';
 
   const collectSymIds = (items: readonly CustomSymbolicLineItem[]): Set<string> => {
     const ids = new Set<string>();
@@ -73,16 +85,67 @@ export function MaterialsAndSymbolicTab({
     });
   };
 
+  const handleApplyFinishPreset = (idx: number, mat: MaterialSpec, preset: ArchitecturalFinishPreset) => {
+    handleUpdateMaterial(idx, {
+      ...mat,
+      rgb: [...preset.rgb] as [number, number, number],
+      shininess: preset.shininess,
+      smoothness: preset.smoothness,
+    });
+  };
+
   const handleAddMaterial = () => {
     const newMat = createDefaultMaterial(matIds);
+    setAutoIdMaterials((prev) => {
+      const next = new Set(prev);
+      next.add(newMat.id);
+      return next;
+    });
     onChangeSpec({
       ...spec,
       materials: [...spec.materials, newMat],
     });
   };
 
+  const handleAutoRenameMaterialFromName = (mat: MaterialSpec, nameText: string) => {
+    if (!autoIdMaterials.has(mat.id)) return;
+    const baseSlug = toSnakeCaseIdentifier(nameText, 'material');
+    const occupied = new Set(spec.materials.filter((m) => m.id !== mat.id).map((m) => m.id));
+    const uniqueSlug = makeUniqueIdentifier(baseSlug, occupied);
+    if (uniqueSlug === mat.id) return;
+    const renamed = renameCustomMaterialId(spec, mat.id, uniqueSlug);
+    if (renamed !== spec) {
+      setAutoIdMaterials((prev) => {
+        const next = new Set(prev);
+        next.delete(mat.id);
+        next.add(uniqueSlug);
+        return next;
+      });
+      onChangeSpec(renamed);
+    }
+  };
+
+  const handleCommitMaterialIdRename = (oldId: string, newId: string): boolean => {
+    const renamed = renameCustomMaterialId(spec, oldId, newId);
+    if (renamed === spec) return false;
+    setAutoIdMaterials((prev) => {
+      const next = new Set(prev);
+      next.delete(oldId);
+      return next;
+    });
+    onChangeSpec(renamed);
+    return true;
+  };
+
   const handleDeleteMaterial = (idx: number) => {
     if (spec.materials.length <= 1) return;
+    const removed = spec.materials[idx];
+    setAutoIdMaterials((prev) => {
+      if (!prev.has(removed.id)) return prev;
+      const next = new Set(prev);
+      next.delete(removed.id);
+      return next;
+    });
     onChangeSpec({
       ...spec,
       materials: spec.materials.filter((_, i) => i !== idx),
@@ -126,7 +189,12 @@ export function MaterialsAndSymbolicTab({
 
         <div className="space-y-2">
           {spec.materials.map((mat, idx) => (
-            <div key={idx} className="space-y-2 border border-[#2A2F38] bg-[#141619] p-2.5">
+            <div
+              key={idx}
+              data-testid={`builder-material-card-${idx}`}
+              className="space-y-2 border border-[#2A2F38] bg-[#141619] p-2.5"
+            >
+              {/* Primary Row: Color swatch + Single Name + ID badge + Delete */}
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                   <input
@@ -136,25 +204,41 @@ export function MaterialsAndSymbolicTab({
                     onChange={(e) =>
                       handleUpdateMaterial(idx, { ...mat, rgb: hexToRgb(e.target.value) })
                     }
-                    className="h-6 w-8 cursor-pointer border border-[#2A2F38] bg-transparent p-0"
+                    className="h-6 w-8 shrink-0 cursor-pointer border border-[#2A2F38] bg-transparent p-0"
                   />
                   <input
                     type="text"
-                    aria-label="Material ID"
-                    value={mat.id}
-                    autoCorrect="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
+                    aria-label={translate(language, 'builder.materials.name')}
+                    data-testid={`builder-material-name-${idx}`}
+                    value={mat.label[language]}
                     onChange={(e) => {
-                      const nextId = e.target.value;
+                      const val = e.target.value;
+                      const shouldSyncRevit =
+                        !mat.revitName ||
+                        mat.revitName === mat.label.es ||
+                        mat.revitName === mat.label.en ||
+                        mat.revitName === `Acabado ${mat.id}`;
                       handleUpdateMaterial(idx, {
                         ...mat,
-                        id: nextId,
-                        paramName: buildMaterialParamName(nextId || 'material'),
+                        label: { es: val, en: val },
+                        revitName: shouldSyncRevit ? val : mat.revitName,
                       });
                     }}
-                    className="min-w-0 flex-1 border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-[11px] font-semibold text-[#E5E7EB]"
+                    onBlur={(e) => handleAutoRenameMaterialFromName(mat, e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        handleAutoRenameMaterialFromName(mat, e.currentTarget.value);
+                      }
+                    }}
+                    className="min-w-0 flex-1 border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-[11px] font-medium text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
                   />
+                  <span
+                    title="ID"
+                    data-testid={`builder-material-id-badge-${idx}`}
+                    className="max-w-[84px] shrink-0 truncate font-mono-cad text-[10px] text-[#6B7280]"
+                  >
+                    {mat.id}
+                  </span>
                 </div>
                 <button
                   type="button"
@@ -167,77 +251,131 @@ export function MaterialsAndSymbolicTab({
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-1.5">
-                <label className="flex flex-col gap-0.5">
-                  <span className="font-mono-cad text-[10px] text-[#9CA3AF]">Label (ES)</span>
-                  <input
-                    type="text"
-                    value={mat.label.es}
-                    onChange={(e) =>
-                      handleUpdateMaterial(idx, {
-                        ...mat,
-                        label: { ...mat.label, es: e.target.value },
-                      })
-                    }
-                    className="border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-[11px] text-[#E5E7EB]"
-                  />
-                </label>
-                <label className="flex flex-col gap-0.5">
-                  <span className="font-mono-cad text-[10px] text-[#9CA3AF]">Label (EN)</span>
-                  <input
-                    type="text"
-                    value={mat.label.en}
-                    onChange={(e) =>
-                      handleUpdateMaterial(idx, {
-                        ...mat,
-                        label: { ...mat.label, en: e.target.value },
-                      })
-                    }
-                    className="border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-[11px] text-[#E5E7EB]"
-                  />
-                </label>
-                <label className="col-span-2 flex flex-col gap-0.5">
-                  <span className="font-mono-cad text-[10px] text-[#9CA3AF]">Revit Material Name</span>
-                  <input
-                    type="text"
-                    value={mat.revitName}
-                    onChange={(e) =>
-                      handleUpdateMaterial(idx, { ...mat, revitName: e.target.value })
-                    }
-                    className="border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-[11px] text-[#E5E7EB]"
-                  />
-                </label>
-                <label className="flex flex-col gap-0.5">
-                  <span className="font-mono-cad text-[10px] text-[#9CA3AF]">
-                    Shininess ({mat.shininess})
-                  </span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={128}
-                    value={mat.shininess}
-                    onChange={(e) =>
-                      handleUpdateMaterial(idx, { ...mat, shininess: Number(e.target.value) })
-                    }
-                    className="accent-[#2563EB]"
-                  />
-                </label>
-                <label className="flex flex-col gap-0.5">
-                  <span className="font-mono-cad text-[10px] text-[#9CA3AF]">
-                    Smoothness ({mat.smoothness})
-                  </span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={mat.smoothness}
-                    onChange={(e) =>
-                      handleUpdateMaterial(idx, { ...mat, smoothness: Number(e.target.value) })
-                    }
-                    className="accent-[#2563EB]"
-                  />
-                </label>
+              {/* 1-Click Architectural Finishes Palette */}
+              <div className="border-t border-[#2A2F38]/70 pt-2">
+                <div className="mb-1.5 font-mono-cad text-[10px] uppercase tracking-wider text-[#9CA3AF]">
+                  {translate(language, 'inspector.materialFinishPalette')}
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {ARCHITECTURAL_FINISHES.map((preset) => {
+                    const isActive =
+                      mat.rgb[0] === preset.rgb[0] &&
+                      mat.rgb[1] === preset.rgb[1] &&
+                      mat.rgb[2] === preset.rgb[2] &&
+                      mat.shininess === preset.shininess &&
+                      mat.smoothness === preset.smoothness;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        data-testid={`builder-finish-${idx}-${preset.id}`}
+                        aria-pressed={isActive}
+                        onClick={() => handleApplyFinishPreset(idx, mat, preset)}
+                        className={`flex items-center gap-1 border px-1.5 py-0.5 text-[10px] transition-colors ${
+                          isActive
+                            ? 'border-[#2563EB] bg-[#2563EB]/20 text-[#DBEAFE]'
+                            : 'border-[#2A2F38] bg-[#0E1013] text-[#D1D5DB] hover:border-[#2563EB]'
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="inline-block h-2 w-2 shrink-0 rounded-full border border-white/20"
+                          style={{ backgroundColor: rgbToHex(preset.rgb) }}
+                        />
+                        <span>{preset.label[language]}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
+
+              {/* Collapsible Fine Tune (Shininess / Smoothness) + Technical ID / Revit / 2nd Language */}
+              <details
+                data-testid={`builder-material-finetune-${idx}`}
+                className="border-t border-[#2A2F38]/70 pt-1.5 text-[10px] text-[#9CA3AF]"
+              >
+                <summary
+                  data-testid={`builder-material-finetune-summary-${idx}`}
+                  className="cursor-pointer select-none font-mono-cad text-[10px] text-[#9CA3AF] hover:text-[#E5E7EB]"
+                >
+                  {translate(language, 'builder.materials.fineTune')}
+                </summary>
+                <div className="mt-2 grid grid-cols-2 gap-1.5">
+                  <label className="flex flex-col gap-0.5">
+                    <span className="font-mono-cad text-[10px] text-[#9CA3AF]">
+                      Shininess ({mat.shininess})
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={128}
+                      value={mat.shininess}
+                      onChange={(e) =>
+                        handleUpdateMaterial(idx, { ...mat, shininess: Number(e.target.value) })
+                      }
+                      className="accent-[#2563EB]"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-0.5">
+                    <span className="font-mono-cad text-[10px] text-[#9CA3AF]">
+                      Smoothness ({mat.smoothness})
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={mat.smoothness}
+                      onChange={(e) =>
+                        handleUpdateMaterial(idx, { ...mat, smoothness: Number(e.target.value) })
+                      }
+                      className="accent-[#2563EB]"
+                    />
+                  </label>
+
+                  <label className="flex flex-col gap-0.5">
+                    <span className="font-mono-cad text-[10px] text-[#9CA3AF]">Material ID</span>
+                    <DeferredIdentifierInput
+                      value={mat.id}
+                      ariaLabel="Material ID"
+                      testId={`builder-material-id-${idx}`}
+                      errorTitle={translate(language, 'builder.params.renameError')}
+                      onCommit={(nextId) => handleCommitMaterialIdRename(mat.id, nextId)}
+                      className="border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-[11px] font-semibold text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
+                    />
+                  </label>
+
+                  <label className="flex flex-col gap-0.5">
+                    <span className="font-mono-cad text-[10px] text-[#9CA3AF]">
+                      {translate(language, 'builder.materials.otherLang')}
+                    </span>
+                    <input
+                      type="text"
+                      value={mat.label[otherLang]}
+                      onChange={(e) =>
+                        handleUpdateMaterial(idx, {
+                          ...mat,
+                          label: { ...mat.label, [otherLang]: e.target.value },
+                        })
+                      }
+                      className="border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-[11px] text-[#E5E7EB]"
+                    />
+                  </label>
+
+                  <label className="col-span-2 flex flex-col gap-0.5">
+                    <span className="font-mono-cad text-[10px] text-[#9CA3AF]">
+                      Revit Material Name
+                    </span>
+                    <input
+                      type="text"
+                      value={mat.revitName}
+                      onChange={(e) =>
+                        handleUpdateMaterial(idx, { ...mat, revitName: e.target.value })
+                      }
+                      className="border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-[11px] text-[#E5E7EB]"
+                    />
+                  </label>
+                </div>
+              </details>
             </div>
           ))}
         </div>
@@ -267,6 +405,7 @@ export function MaterialsAndSymbolicTab({
             </button>
             <button
               type="button"
+              data-testid="builder-symbolic-add-arc"
               onClick={() =>
                 onChangeSpec({
                   ...spec,
@@ -338,6 +477,7 @@ export function MaterialsAndSymbolicTab({
                     <FormulaInput
                       label="countExpr"
                       value={block.repeat.countExpr}
+                      valueKind="count"
                       onChangeNumeric={(countExpr) =>
                         handleUpdateSymbolic(idx, {
                           ...block,
@@ -352,6 +492,7 @@ export function MaterialsAndSymbolicTab({
                     <FormulaInput
                       label="stepExpr"
                       value={block.repeat.stepExpr ?? 1}
+                      valueKind="raw"
                       onChangeNumeric={(stepExpr) =>
                         handleUpdateSymbolic(idx, {
                           ...block,
@@ -402,6 +543,7 @@ export function MaterialsAndSymbolicTab({
                     <FormulaInput
                       label="x1"
                       value={sym.x1}
+                      unitMode={unitMode}
                       onChangeNumeric={(x1) => handleUpdateSymbolic(idx, { ...sym, x1 })}
                       scopeIds={scopeIds}
                       suggestions={suggestions}
@@ -411,6 +553,7 @@ export function MaterialsAndSymbolicTab({
                     <FormulaInput
                       label="y1"
                       value={sym.y1}
+                      unitMode={unitMode}
                       onChangeNumeric={(y1) => handleUpdateSymbolic(idx, { ...sym, y1 })}
                       scopeIds={scopeIds}
                       suggestions={suggestions}
@@ -420,6 +563,7 @@ export function MaterialsAndSymbolicTab({
                     <FormulaInput
                       label="x2"
                       value={sym.x2}
+                      unitMode={unitMode}
                       onChangeNumeric={(x2) => handleUpdateSymbolic(idx, { ...sym, x2 })}
                       scopeIds={scopeIds}
                       suggestions={suggestions}
@@ -429,6 +573,7 @@ export function MaterialsAndSymbolicTab({
                     <FormulaInput
                       label="y2"
                       value={sym.y2}
+                      unitMode={unitMode}
                       onChangeNumeric={(y2) => handleUpdateSymbolic(idx, { ...sym, y2 })}
                       scopeIds={scopeIds}
                       suggestions={suggestions}
@@ -441,6 +586,7 @@ export function MaterialsAndSymbolicTab({
                     <FormulaInput
                       label="cx"
                       value={sym.cx}
+                      unitMode={unitMode}
                       onChangeNumeric={(cx) => handleUpdateSymbolic(idx, { ...sym, cx })}
                       scopeIds={scopeIds}
                       suggestions={suggestions}
@@ -450,6 +596,7 @@ export function MaterialsAndSymbolicTab({
                     <FormulaInput
                       label="cy"
                       value={sym.cy}
+                      unitMode={unitMode}
                       onChangeNumeric={(cy) => handleUpdateSymbolic(idx, { ...sym, cy })}
                       scopeIds={scopeIds}
                       suggestions={suggestions}
@@ -459,28 +606,35 @@ export function MaterialsAndSymbolicTab({
                     <FormulaInput
                       label="radius"
                       value={sym.radius}
+                      unitMode={unitMode}
                       onChangeNumeric={(radius) => handleUpdateSymbolic(idx, { ...sym, radius })}
                       scopeIds={scopeIds}
                       suggestions={suggestions}
                       scopeValues={scopeValues}
                       compact
                     />
-                    <FormulaInput
-                      label="angIni"
+                    <AngleFormulaInput
+                      label="angIni (°)"
                       value={sym.angIni}
-                      onChangeNumeric={(angIni) => handleUpdateSymbolic(idx, { ...sym, angIni })}
+                      onChangeRadians={(angIni) =>
+                        handleUpdateSymbolic(idx, { ...sym, angIni: angIni ?? 0 })
+                      }
                       scopeIds={scopeIds}
                       suggestions={suggestions}
                       scopeValues={scopeValues}
+                      testId={`symbolic-arc-angIni-${idx}`}
                       compact
                     />
-                    <FormulaInput
-                      label="angFin"
+                    <AngleFormulaInput
+                      label="angFin (°)"
                       value={sym.angFin}
-                      onChangeNumeric={(angFin) => handleUpdateSymbolic(idx, { ...sym, angFin })}
+                      onChangeRadians={(angFin) =>
+                        handleUpdateSymbolic(idx, { ...sym, angFin: angFin ?? 0 })
+                      }
                       scopeIds={scopeIds}
                       suggestions={suggestions}
                       scopeValues={scopeValues}
+                      testId={`symbolic-arc-angFin-${idx}`}
                       compact
                     />
                   </div>

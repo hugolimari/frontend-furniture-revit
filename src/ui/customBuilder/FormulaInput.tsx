@@ -1,9 +1,10 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Check } from 'lucide-react';
-import { ExprScope, NumericExpr } from '../../core';
+import { ExprScope, NumericExpr, UnitMode } from '../../core';
 import {
   extractAutocompleteContext,
   filterSuggestions,
+  formatDimensionPreview,
   parseNumericExprInput,
   ScopeSuggestionItem,
   validateFormulaInput,
@@ -15,6 +16,8 @@ interface FormulaInputProps {
   onChangeNumeric?: (value: NumericExpr) => void;
   onChangeText?: (value: string) => void;
   mode?: 'numeric' | 'condition' | 'template';
+  unitMode?: UnitMode;
+  valueKind?: 'dimension' | 'angle' | 'count' | 'raw';
   scopeIds: ReadonlySet<string>;
   suggestions: readonly ScopeSuggestionItem[];
   scopeValues?: ExprScope;
@@ -46,6 +49,8 @@ export function FormulaInput({
   onChangeNumeric,
   onChangeText,
   mode = 'numeric',
+  unitMode = 'm',
+  valueKind = 'dimension',
   scopeIds,
   suggestions,
   scopeValues,
@@ -112,6 +117,19 @@ export function FormulaInput({
 
   const showError = !validation.valid;
 
+  const formattedPreview = useMemo(() => {
+    if (!validation.valid || validation.previewValue === undefined) return undefined;
+    if (mode === 'numeric' && validation.numericValue !== undefined) {
+      if (valueKind === 'dimension' && unitMode === 'mm') {
+        return formatDimensionPreview(validation.numericValue, 'mm');
+      }
+      if (valueKind === 'angle') {
+        return `${validation.previewValue}°`;
+      }
+    }
+    return validation.previewValue;
+  }, [validation, mode, valueKind, unitMode]);
+
   return (
     <div className="relative flex flex-col gap-0.5">
       <div className="flex items-center justify-between gap-1.5">
@@ -123,13 +141,13 @@ export function FormulaInput({
         >
           {label}
         </label>
-        {validation.valid && validation.previewValue !== undefined && (
+        {formattedPreview !== undefined && (
           <span
             data-testid={testId ? `${testId}-preview` : undefined}
             className="inline-flex shrink-0 items-center gap-0.5 font-mono-cad text-[10px] text-[#60A5FA]"
           >
             <Check aria-hidden="true" className="h-2.5 w-2.5 text-[#34D399]" />=
-            {validation.previewValue}
+            {formattedPreview}
           </span>
         )}
       </div>

@@ -13,10 +13,17 @@ import {
 } from '../core';
 
 export const CUSTOM_TEMPLATES_STORAGE_KEY = 'mueblegen:custom-templates:v1';
+export const CUSTOM_BUILDER_DRAFT_STORAGE_KEY = 'mueblegen:custom-builder-draft:v1';
 
 interface StoredCustomTemplatesV1 {
   schemaVersion: 1;
   specs: CustomTemplateSpecV1[];
+}
+
+interface StoredCustomBuilderDraftV1 {
+  schemaVersion: 1;
+  spec: CustomTemplateSpecV1;
+  updatedAt: number;
 }
 
 export interface CustomTemplateEntry {
@@ -319,6 +326,86 @@ export function saveCustomTemplateSpecs(
       specs: valid,
     };
     storage.setItem(CUSTOM_TEMPLATES_STORAGE_KEY, JSON.stringify(payload));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isMinimalDraftSpec(value: unknown): value is CustomTemplateSpecV1 {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const obj = value as Record<string, unknown>;
+  if (obj.schemaVersion !== CUSTOM_TEMPLATE_SCHEMA_VERSION) return false;
+  if (typeof obj.id !== 'string') return false;
+  if (!obj.label || typeof obj.label !== 'object') return false;
+  if (!obj.description || typeof obj.description !== 'object') return false;
+  if (!Array.isArray(obj.params) || !Array.isArray(obj.materials) || !Array.isArray(obj.parts)) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Loads the last in-progress builder draft from `localStorage`, intentionally skipping strict
+ * schema/expression/B-Rep validation so unfinished drafts with errors are never lost on close/reload.
+ */
+export function loadCustomBuilderDraft(
+  storage: Pick<Storage, 'getItem'> | undefined =
+    typeof window !== 'undefined' ? window.localStorage : undefined
+): CustomTemplateSpecV1 | null {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(CUSTOM_BUILDER_DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const record = parsed as Partial<StoredCustomBuilderDraftV1>;
+    if (record.schemaVersion === 1 && isMinimalDraftSpec(record.spec)) {
+      return record.spec;
+    }
+    if (isMinimalDraftSpec(parsed)) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Persists the active builder draft to `localStorage` even when `preview.isValid === false`.
+ * Pass `null` to clear any stored draft.
+ */
+export function saveCustomBuilderDraft(
+  spec: CustomTemplateSpecV1 | null,
+  storage: Pick<Storage, 'setItem' | 'removeItem'> | undefined =
+    typeof window !== 'undefined' ? window.localStorage : undefined
+): boolean {
+  if (!storage) return false;
+  try {
+    if (spec === null) {
+      storage.removeItem(CUSTOM_BUILDER_DRAFT_STORAGE_KEY);
+      return true;
+    }
+    const payload: StoredCustomBuilderDraftV1 = {
+      schemaVersion: 1,
+      spec,
+      updatedAt: Date.now(),
+    };
+    storage.setItem(CUSTOM_BUILDER_DRAFT_STORAGE_KEY, JSON.stringify(payload));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearCustomBuilderDraft(
+  storage: Pick<Storage, 'removeItem'> | undefined =
+    typeof window !== 'undefined' ? window.localStorage : undefined
+): boolean {
+  if (!storage) return false;
+  try {
+    storage.removeItem(CUSTOM_BUILDER_DRAFT_STORAGE_KEY);
     return true;
   } catch {
     return false;

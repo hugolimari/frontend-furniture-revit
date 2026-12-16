@@ -177,7 +177,7 @@ test.describe('MuebleGen E2E', () => {
 
     // Switch language ES -> EN and units m -> mm via discrete Settings menu
     await switchLanguage(page, 'en');
-    await expect(page.getByRole('button', { name: 'Export .py' })).toBeVisible();
+    await expect(page.getByTestId('topbar-export-btn')).toContainText('Export');
 
     await switchUnitMode(page, 'mm');
     await expect(page.locator('#param-ancho_total')).toHaveValue('1600');
@@ -197,7 +197,7 @@ test.describe('MuebleGen E2E', () => {
     await expect(page.getByTestId('material-card-estructura')).toContainText('RGB(82, 54, 38)');
 
     // Customize insertion point (originMode -> center)
-    await page.getByRole('button', { name: 'Revit / LOD', exact: true }).click();
+    await page.getByTestId('inspector-tab-revit').click();
     await page.getByTestId('origin-mode-center').click();
     await expect(page.getByTestId('origin-mode-center')).toHaveAttribute('aria-pressed', 'true');
 
@@ -222,14 +222,14 @@ test.describe('MuebleGen E2E', () => {
     await clickSettingsAction(page, 'Reset');
     await switchLanguage(page, 'es');
     await switchUnitMode(page, 'm');
-    await expect(page.getByRole('button', { name: 'Exportar .py' })).toBeVisible();
+    await expect(page.getByTestId('topbar-export-btn')).toContainText('Exportar');
 
     // Re-import exported JSON preset via file input
     await page.locator('input[type="file"][accept*=".json"]').setInputFiles(jsonDownload.path);
 
     // Confirm exact restoration
-    await expect(page.getByRole('button', { name: 'Export .py' })).toBeVisible();
-    await page.getByRole('button', { name: 'Revit / LOD', exact: true }).click();
+    await expect(page.getByTestId('topbar-export-btn')).toContainText('Export');
+    await page.getByTestId('inspector-tab-revit').click();
     await expect(page.getByTestId('origin-mode-center')).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'Parameters', exact: true }).click();
     await expect(page.locator('#param-ancho_total')).toHaveValue('1600');
@@ -251,14 +251,14 @@ test.describe('MuebleGen E2E', () => {
     await page.goto('/');
 
     // Switch insertion point (originMode) to 'back-center' in Revit / LOD tab
-    await page.getByRole('button', { name: 'Revit / LOD', exact: true }).click();
+    await page.getByTestId('inspector-tab-revit').click();
     const backCenterBtn = page.getByTestId('origin-mode-back-center');
     await expect(backCenterBtn).toBeVisible();
     await backCenterBtn.click();
     await expect(backCenterBtn).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('revit-material-params-card')).toContainText('Mat_Estructura');
 
-    await page.getByRole('button', { name: 'Exportar .py' }).click();
+    await page.getByTestId('topbar-export-btn').click();
 
     const dialog = page.locator('dialog[open]');
     await expect(dialog).toBeVisible();
@@ -371,7 +371,7 @@ test.describe('MuebleGen E2E', () => {
     await expect(mepToggle).toHaveAttribute('aria-pressed', 'true');
 
     // Switch to Revit / LOD tab and verify MEP connectors card + originMode translation
-    await page.getByRole('button', { name: 'Revit / LOD', exact: true }).click();
+    await page.getByTestId('inspector-tab-revit').click();
     const mepCard = page.getByTestId('mep-connectors-card');
     await expect(mepCard).toBeVisible();
     await expect(mepCard).toContainText('Ø40mm');
@@ -396,7 +396,7 @@ test.describe('MuebleGen E2E', () => {
     await expect(page.getByTestId('type-variants-card')).toContainText('Lavamanos Grafito Pro');
 
     // Open Export Modal and inspect summaries
-    await page.getByRole('button', { name: 'Exportar .py' }).click();
+    await page.getByTestId('topbar-export-btn').click();
     const dialog = page.locator('dialog[open]');
     await expect(dialog).toBeVisible();
     await expect(dialog.getByTestId('export-summary-type-variants')).toContainText('2');
@@ -494,7 +494,7 @@ test.describe('MuebleGen E2E', () => {
     await expect(topbarBridge).toHaveAttribute('data-bridge-status', 'offline');
 
     // Open ExportModal and inspect offline bridge state + intact .py download
-    await page.getByRole('button', { name: 'Exportar .py' }).click();
+    await page.getByTestId('topbar-export-btn').click();
     const dialog = page.locator('dialog[open]');
     await expect(dialog).toBeVisible();
     await expect(dialog.getByTestId('bridge-status-badge')).toHaveAttribute(
@@ -797,7 +797,7 @@ test.describe('MuebleGen E2E', () => {
     await page.getByTestId('finish-preset-cubierta-nogal').click();
     await expect(page.getByTestId('material-card-cubierta')).toContainText('RGB(82, 54, 38)');
 
-    await page.getByRole('button', { name: 'Revit / LOD', exact: true }).click();
+    await page.getByTestId('inspector-tab-revit').click();
     await page.getByTestId('origin-mode-center').click();
     await page.locator('#bim-manufacturer').fill('Estudio Patito');
     await page.locator('#bim-model-code').fill('MR-340-PRO');
@@ -836,7 +836,7 @@ test.describe('MuebleGen E2E', () => {
     await freshPage.getByRole('button', { name: 'Materiales', exact: true }).click();
     await expect(freshPage.getByTestId('material-card-cubierta')).toContainText('RGB(82, 54, 38)');
 
-    await freshPage.getByRole('button', { name: 'Revit / LOD', exact: true }).click();
+    await freshPage.getByTestId('inspector-tab-revit').click();
     await expect(freshPage.getByTestId('origin-mode-center')).toHaveAttribute('aria-pressed', 'true');
     await expect(freshPage.locator('#bim-manufacturer')).toHaveValue('Estudio Patito');
     await expect(freshPage.locator('#bim-model-code')).toHaveValue('MR-340-PRO');
@@ -868,7 +868,7 @@ test.describe('MuebleGen E2E', () => {
     await freshPage.close();
 
     // 5) Configure Title Block and export Multi-Page Technical Dossier PDF (lazy-loaded) in ES and EN
-    await page.getByRole('button', { name: 'Exportar .py' }).click();
+    await page.getByTestId('topbar-export-btn').click();
     const dialog = page.locator('dialog[open]');
     await expect(dialog).toBeVisible();
     await expect(dialog.getByTestId('pdf-dossier-card')).toBeVisible();
@@ -898,7 +898,7 @@ test.describe('MuebleGen E2E', () => {
     await switchLanguage(page, 'en');
     await expect(page.getByTestId('topbar-share-link-btn')).toContainText('Copy link');
 
-    await page.getByRole('button', { name: 'Export .py' }).click();
+    await page.getByTestId('topbar-export-btn').click();
     await expect(dialog).toBeVisible();
     await expect(dialog.getByTestId('pdf-dossier-card')).toContainText(
       'Multi-Page Technical Dossier (PDF)'
@@ -979,7 +979,7 @@ test.describe('MuebleGen E2E', () => {
     await expect(viewport).toHaveAttribute('data-render-mode', 'cad');
 
     // 3) Export lazy-loaded .USDZ and OpenBIM .IFC (IfcFurniture) for isla_cocina
-    await page.getByRole('button', { name: 'Exportar .py' }).click();
+    await page.getByTestId('topbar-export-btn').click();
     const dialog = page.locator('dialog[open]');
     await expect(dialog).toBeVisible();
 
@@ -1029,7 +1029,7 @@ test.describe('MuebleGen E2E', () => {
     await catalog.getByTestId('catalog-card-lavamanos').click();
     await expect(catalog).not.toBeVisible();
 
-    await page.getByRole('button', { name: 'Export .py' }).click();
+    await page.getByTestId('topbar-export-btn').click();
     await expect(dialog).toBeVisible();
     const ifcSanitary = await readDownloadText(
       Promise.all([
@@ -1074,7 +1074,7 @@ test.describe('MuebleGen E2E', () => {
     }
 
     // 2) On booth_restaurante (tilted backrest + revolved table pedestal), verify .py, .svg, .dxf, and .ifc exports
-    await page.getByRole('button', { name: 'Exportar .py' }).click();
+    await page.getByTestId('topbar-export-btn').click();
     const dialog = page.locator('dialog[open]');
     await expect(dialog).toBeVisible();
 
@@ -1126,7 +1126,7 @@ test.describe('MuebleGen E2E', () => {
     // 3) Switch to mesa_reuniones and confirm IFC4 Tessellation (IFCTRIANGULATEDFACESET) for A-frame blend legs
     await dialog.getByRole('button', { name: 'Cerrar' }).click();
     await selectTemplateFromCatalog(page, 'mesa_reuniones');
-    await page.getByRole('button', { name: 'Exportar .py' }).click();
+    await page.getByTestId('topbar-export-btn').click();
     await expect(dialog).toBeVisible();
     const ifcMesaDownload = await readDownloadText(
       Promise.all([
@@ -1204,10 +1204,9 @@ test.describe('MuebleGen E2E', () => {
       '0'
     );
 
-    // 6) Customize bilingual label in General tab, Save & Close
+    // 6) Customize label in General tab (single name syncs ES/EN automatically), Save & Close
     await builder.getByTestId('builder-tab-meta').click();
-    await builder.getByTestId('builder-meta-label-es').fill('Credenza Estudio 9B');
-    await builder.getByTestId('builder-meta-label-en').fill('Studio 9B Credenza');
+    await builder.getByTestId('builder-meta-name').fill('Credenza Estudio 9B');
     await builder.getByTestId('builder-save-btn').click();
     await expect(page.getByTestId('workspace-status-banner')).toContainText('Credenza Estudio 9B');
     await builder.getByTestId('builder-close-btn').click();
@@ -1288,9 +1287,9 @@ test.describe('MuebleGen E2E', () => {
     await builder.getByTestId('builder-add-part-btn').click();
 
     await builder.getByTestId('builder-tab-meta').click();
+    await builder.getByTestId('builder-meta-advanced-summary').click();
     await builder.getByTestId('builder-meta-id').fill('custom_banco_estudio');
-    await builder.getByTestId('builder-meta-label-es').fill('Banco de Estudio Custom');
-    await builder.getByTestId('builder-meta-label-en').fill('Custom Studio Bench');
+    await builder.getByTestId('builder-meta-name').fill('Banco de Estudio Custom');
     await builder.getByTestId('builder-save-btn').click();
     await expect(page.getByTestId('workspace-status-banner')).toContainText(
       'Banco de Estudio Custom'

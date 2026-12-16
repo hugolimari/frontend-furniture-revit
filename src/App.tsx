@@ -38,8 +38,10 @@ import {
   importCustomTemplateJsonText,
   isNativeTemplateId,
   listAllTemplates,
+  loadCustomBuilderDraft,
   loadCustomTemplateSpecs,
   resolveTemplateById,
+  saveCustomBuilderDraft,
   saveCustomTemplateSpecs,
   setActiveCustomTemplates,
 } from './services/customTemplates';
@@ -81,7 +83,7 @@ import {
 } from './services/storage';
 import { resolveUndoRedoShortcut, useUndoableState } from './services/undoHistory';
 import { buildShareableUrl, hydrateWorkspaceFromShareHash } from './services/urlShare';
-import type { PartPath } from './ui/customBuilder';
+import { getPartItemAtPath, type PartPath } from './ui/customBuilder';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { InspectorPanel } from './ui/InspectorPanel';
 import type { RoomExportModalTab } from './ui/room';
@@ -212,7 +214,15 @@ export default function App() {
   const [fitTrigger, setFitTrigger] = useState(0);
   const [isInspectorOpen, setIsInspectorOpen] = useState(true);
   const [isCustomBuilderOpen, setIsCustomBuilderOpen] = useState(false);
-  const [draftCustomSpec, setDraftCustomSpec] = useState<CustomTemplateSpecV1 | null>(null);
+  const builderDraftHistory = useUndoableState<CustomTemplateSpecV1 | null>(() =>
+    loadCustomBuilderDraft()
+  );
+  const draftCustomSpec = builderDraftHistory.state;
+  const setDraftCustomSpec = builderDraftHistory.setState;
+  const [builderTestParams, setBuilderTestParams] = useState<Record<string, ParamValue>>({});
+  const [builderDraftNotice, setBuilderDraftNotice] = useState<'restored' | 'native_choice' | null>(
+    null
+  );
   const [selectedBuilderPartPath, setSelectedBuilderPartPath] = useState<PartPath | null>([0]);
   const [isCatalogOpen, setIsCatalogOpen] = useState(false);
   const [hasOpenedCatalog, setHasOpenedCatalog] = useState(false);
@@ -240,6 +250,10 @@ export default function App() {
   latestRoomSceneRef.current = roomScene;
   const latestWorkspaceModeRef = useRef(workspaceMode);
   latestWorkspaceModeRef.current = workspaceMode;
+  const latestIsCustomBuilderOpenRef = useRef(isCustomBuilderOpen);
+  latestIsCustomBuilderOpenRef.current = isCustomBuilderOpen;
+  const latestDraftCustomSpecRef = useRef(draftCustomSpec);
+  latestDraftCustomSpecRef.current = draftCustomSpec;
   const latestBridgeConfigRef = useRef(bridgeConfig);
   latestBridgeConfigRef.current = bridgeConfig;
   const capture3DRef = useRef<(() => ViewportCaptureResult | null) | null>(null);
@@ -359,14 +373,48 @@ export default function App() {
   }, [roomScene]);
 
   useEffect(() => {
+    if (!draftCustomSpec) return;
+    const timer = window.setTimeout(() => {
+      saveCustomBuilderDraft(draftCustomSpec);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [draftCustomSpec]);
+
+  useEffect(() => {
     const handleUnload = () => {
       saveWorkspaceState(latestWorkspaceRef.current);
       saveRoomSceneState(latestRoomSceneRef.current);
       saveWorkspaceMode(latestWorkspaceModeRef.current);
+      if (latestDraftCustomSpecRef.current) {
+        saveCustomBuilderDraft(latestDraftCustomSpecRef.current);
+      }
     };
     window.addEventListener('beforeunload', handleUnload);
     return () => window.removeEventListener('beforeunload', handleUnload);
   }, []);
+
+  const syncSelectedBuilderPart = useCallback((nextDraft: CustomTemplateSpecV1 | null) => {
+    if (!nextDraft) {
+      setSelectedBuilderPartPath(null);
+      return;
+    }
+    setSelectedBuilderPartPath((cur) => {
+      if (cur && getPartItemAtPath(nextDraft.parts, cur)) {
+        return cur;
+      }
+      return nextDraft.parts.length > 0 ? [0] : null;
+    });
+  }, []);
+
+  const handleUndoBuilder = useCallback(() => {
+    const restored = builderDraftHistory.undo();
+    syncSelectedBuilderPart(restored);
+  }, [builderDraftHistory, syncSelectedBuilderPart]);
+
+  const handleRedoBuilder = useCallback(() => {
+    const restored = builderDraftHistory.redo();
+    syncSelectedBuilderPart(restored);
+  }, [builderDraftHistory, syncSelectedBuilderPart]);
 
   const syncSelectedRoomInstance = useCallback((nextRoom: RoomSceneSpecV1 | null) => {
     if (!nextRoom) return;
@@ -391,18 +439,22 @@ export default function App() {
   const handleUndo = useCallback(() => {
     if (latestWorkspaceModeRef.current === 'room') {
       handleUndoRoom();
+    } else if (latestIsCustomBuilderOpenRef.current) {
+      handleUndoBuilder();
     } else {
       workspaceHistory.undo();
     }
-  }, [handleUndoRoom, workspaceHistory]);
+  }, [handleUndoRoom, handleUndoBuilder, workspaceHistory]);
 
   const handleRedo = useCallback(() => {
     if (latestWorkspaceModeRef.current === 'room') {
       handleRedoRoom();
+    } else if (latestIsCustomBuilderOpenRef.current) {
+      handleRedoBuilder();
     } else {
       workspaceHistory.redo();
     }
-  }, [handleRedoRoom, workspaceHistory]);
+  }, [handleRedoRoom, handleRedoBuilder, workspaceHistory]);
 
   const handleRoomDragStart = useCallback(() => {
     roomDragSnapshotRef.current = latestRoomSceneRef.current;
@@ -582,6 +634,9 @@ export default function App() {
   const handleChangeWorkspaceMode = useCallback((nextMode: WorkspaceMode) => {
     setWorkspaceMode(nextMode);
     if (nextMode === 'room') {
+      if (latestDraftCustomSpecRef.current) {
+        saveCustomBuilderDraft(latestDraftCustomSpecRef.current);
+      }
       setIsCustomBuilderOpen(false);
     }
     setFitTrigger((v) => v + 1);
@@ -620,14 +675,49 @@ export default function App() {
     [compiledCustomTemplates, roomScene.instances, roomScene.envelope, workspace.language]
   );
 
+  // Live test parameter overrides synchronized with the current builder draft
+  const effectiveBuilderTestParams = useMemo(() => {
+    if (!draftCustomSpec) return {} as Record<string, ParamValue>;
+    const merged: Record<string, ParamValue> = {};
+    for (const p of draftCustomSpec.params) {
+      if (!p.id) continue;
+      const override = builderTestParams[p.id];
+      if (p.kind === 'number') {
+        merged[p.id] =
+          typeof override === 'number' && Number.isFinite(override) ? override : p.defaultValue;
+      } else if (p.kind === 'boolean') {
+        merged[p.id] = typeof override === 'boolean' ? override : p.defaultValue;
+      } else {
+        const opts = p.options ?? [];
+        merged[p.id] =
+          typeof override === 'string' && opts.some((o) => o.value === override)
+            ? override
+            : p.defaultValue;
+      }
+    }
+    return merged;
+  }, [draftCustomSpec, builderTestParams]);
+
+  const hasCustomBuilderTestParams = useMemo(() => {
+    if (!draftCustomSpec) return false;
+    return draftCustomSpec.params.some(
+      (p) => p.id in builderTestParams && builderTestParams[p.id] !== p.defaultValue
+    );
+  }, [draftCustomSpec, builderTestParams]);
+
+  const handleChangeBuilderTestParam = useCallback((paramId: string, value: ParamValue) => {
+    setBuilderTestParams((prev) => (prev[paramId] === value ? prev : { ...prev, [paramId]: value }));
+  }, []);
+
+  const handleResetBuilderTestParams = useCallback(() => {
+    setBuilderTestParams({});
+  }, []);
+
   // Live resilient preview while Visual Custom Template Builder is open
   const builderPreview = useMemo(() => {
     if (!isCustomBuilderOpen || !draftCustomSpec) return null;
-    return evaluateCustomTemplatePreview(
-      draftCustomSpec,
-      workspace.paramsByTemplate[draftCustomSpec.id]
-    );
-  }, [isCustomBuilderOpen, draftCustomSpec, workspace.paramsByTemplate]);
+    return evaluateCustomTemplatePreview(draftCustomSpec, effectiveBuilderTestParams);
+  }, [isCustomBuilderOpen, draftCustomSpec, effectiveBuilderTestParams]);
 
   const selectedBuilderPrimitiveIds = useMemo(() => {
     if (!isCustomBuilderOpen || !builderPreview || !selectedBuilderPartPath) {
@@ -656,32 +746,62 @@ export default function App() {
     (targetTemplateId?: string) => {
       const existingIds = new Set(customSpecs.map((s) => s.id));
       const candidateId = targetTemplateId ?? activeTemplate.id;
-      const matched =
-        customSpecs.find((s) => s.id === candidateId) ?? customSpecs[0] ?? null;
-      const nextDraft = matched
-        ? structuredClone(matched)
-        : createBlankCustomTemplateSpec(existingIds);
-      setDraftCustomSpec(nextDraft);
-      setSelectedBuilderPartPath(nextDraft.parts.length > 0 ? [0] : null);
+      const currentDraft = latestDraftCustomSpecRef.current;
+      const matched = customSpecs.find((s) => s.id === candidateId) ?? null;
+
+      if (matched) {
+        if (currentDraft && currentDraft.id === matched.id) {
+          syncSelectedBuilderPart(currentDraft);
+          setBuilderDraftNotice(null);
+        } else {
+          const nextDraft = structuredClone(matched);
+          builderDraftHistory.resetHistory(nextDraft);
+          saveCustomBuilderDraft(nextDraft);
+          setBuilderTestParams({});
+          setSelectedBuilderPartPath(nextDraft.parts.length > 0 ? [0] : null);
+          setBuilderDraftNotice(null);
+        }
+      } else if (currentDraft) {
+        // Active template is native (not custom): preserve existing in-progress draft instead of silently jumping to another template
+        syncSelectedBuilderPart(currentDraft);
+        setBuilderDraftNotice('restored');
+      } else {
+        const blank = createBlankCustomTemplateSpec(existingIds);
+        builderDraftHistory.resetHistory(blank);
+        saveCustomBuilderDraft(blank);
+        setBuilderTestParams({});
+        setSelectedBuilderPartPath(blank.parts.length > 0 ? [0] : null);
+        setBuilderDraftNotice(customSpecs.length > 0 ? 'native_choice' : null);
+      }
+
       setWorkspaceMode('furniture');
       setIsCustomBuilderOpen(true);
       setFitTrigger((v) => v + 1);
     },
-    [customSpecs, activeTemplate.id]
+    [customSpecs, activeTemplate.id, builderDraftHistory, syncSelectedBuilderPart]
   );
+
+  const handleCloseCustomBuilder = useCallback(() => {
+    if (latestDraftCustomSpecRef.current) {
+      saveCustomBuilderDraft(latestDraftCustomSpecRef.current);
+    }
+    setIsCustomBuilderOpen(false);
+  }, []);
 
   const handleToggleCustomBuilder = useCallback(() => {
     if (isCustomBuilderOpen) {
-      setIsCustomBuilderOpen(false);
+      handleCloseCustomBuilder();
     } else {
       handleOpenCustomBuilder();
     }
-  }, [isCustomBuilderOpen, handleOpenCustomBuilder]);
+  }, [isCustomBuilderOpen, handleCloseCustomBuilder, handleOpenCustomBuilder]);
 
   const handleNewBlankCustomSpec = () => {
     const existingIds = new Set(customSpecs.map((s) => s.id));
     const blank = createBlankCustomTemplateSpec(existingIds);
     setDraftCustomSpec(blank);
+    setBuilderTestParams({});
+    setBuilderDraftNotice(null);
     setSelectedBuilderPartPath(blank.parts.length > 0 ? [0] : null);
     setFitTrigger((v) => v + 1);
   };
@@ -690,6 +810,8 @@ export default function App() {
     const existingIds = new Set(customSpecs.map((s) => s.id));
     const dup = duplicateCustomTemplateSpec(example, existingIds);
     setDraftCustomSpec(dup);
+    setBuilderTestParams({});
+    setBuilderDraftNotice(null);
     setSelectedBuilderPartPath(dup.parts.length > 0 ? [0] : null);
     setFitTrigger((v) => v + 1);
   };
@@ -701,19 +823,26 @@ export default function App() {
     try {
       const dup = duplicateCustomTemplateSpec(draftCustomSpec, existingIds);
       setDraftCustomSpec(dup);
+      setBuilderTestParams({});
+      setBuilderDraftNotice(null);
       setSelectedBuilderPartPath(dup.parts.length > 0 ? [0] : null);
     } catch {
       const cloned = structuredClone(draftCustomSpec);
       cloned.id = `${cloned.id}_copy`;
       setDraftCustomSpec(cloned);
+      setBuilderDraftNotice(null);
     }
   };
 
   const handleLoadSavedCustomSpec = (id: string) => {
     const found = customSpecs.find((s) => s.id === id);
     if (!found) return;
-    setDraftCustomSpec(structuredClone(found));
-    setSelectedBuilderPartPath(found.parts.length > 0 ? [0] : null);
+    const nextDraft = structuredClone(found);
+    builderDraftHistory.resetHistory(nextDraft);
+    saveCustomBuilderDraft(nextDraft);
+    setBuilderTestParams({});
+    setBuilderDraftNotice(null);
+    setSelectedBuilderPartPath(nextDraft.parts.length > 0 ? [0] : null);
     setFitTrigger((v) => v + 1);
   };
 
@@ -766,7 +895,10 @@ export default function App() {
       setActiveCustomTemplates(nextSpecs);
       saveCustomTemplateSpecs(nextSpecs);
       setCustomSpecs(nextSpecs);
-      setDraftCustomSpec(structuredClone(versioned));
+      const savedDraft = structuredClone(versioned);
+      setDraftCustomSpec(savedDraft, { recordHistory: false });
+      saveCustomBuilderDraft(savedDraft);
+      setBuilderDraftNotice(null);
       activateCustomTemplateInWorkspace(versioned);
       setPresetBanner({
         kind: 'ok',
@@ -803,7 +935,10 @@ export default function App() {
         nextSpecs[0] !== undefined
           ? structuredClone(nextSpecs[0])
           : createBlankCustomTemplateSpec(new Set());
-      setDraftCustomSpec(nextDraft);
+      builderDraftHistory.resetHistory(nextDraft);
+      saveCustomBuilderDraft(nextDraft);
+      setBuilderTestParams({});
+      setBuilderDraftNotice(null);
       setSelectedBuilderPartPath(nextDraft.parts.length > 0 ? [0] : null);
     }
 
@@ -839,7 +974,11 @@ export default function App() {
     setActiveCustomTemplates(nextSpecs);
     saveCustomTemplateSpecs(nextSpecs);
     setCustomSpecs(nextSpecs);
-    setDraftCustomSpec(structuredClone(result.spec));
+    const importedDraft = structuredClone(result.spec);
+    builderDraftHistory.resetHistory(importedDraft);
+    saveCustomBuilderDraft(importedDraft);
+    setBuilderTestParams({});
+    setBuilderDraftNotice(null);
     setSelectedBuilderPartPath(result.spec.parts.length > 0 ? [0] : null);
     activateCustomTemplateInWorkspace(result.spec);
     setPresetBanner({
@@ -1307,8 +1446,20 @@ export default function App() {
         onChangeLanguage={(language) =>
           setWorkspace((prev) => ({ ...prev, language }), { recordHistory: false })
         }
-        canUndo={workspaceMode === 'room' ? roomHistory.canUndo : workspaceHistory.canUndo}
-        canRedo={workspaceMode === 'room' ? roomHistory.canRedo : workspaceHistory.canRedo}
+        canUndo={
+          workspaceMode === 'room'
+            ? roomHistory.canUndo
+            : isCustomBuilderOpen
+              ? builderDraftHistory.canUndo
+              : workspaceHistory.canUndo
+        }
+        canRedo={
+          workspaceMode === 'room'
+            ? roomHistory.canRedo
+            : isCustomBuilderOpen
+              ? builderDraftHistory.canRedo
+              : workspaceHistory.canRedo
+        }
         onUndo={handleUndo}
         onRedo={handleRedo}
         isInspectorOpen={isInspectorOpen}
@@ -1526,9 +1677,20 @@ export default function App() {
           >
             <LazyCustomTemplateBuilderPanel
               language={workspace.language}
+              unitMode={workspace.unitMode}
               savedSpecs={customSpecs}
               draftSpec={draftCustomSpec}
               preview={builderPreview}
+              testParams={effectiveBuilderTestParams}
+              hasCustomTestParams={hasCustomBuilderTestParams}
+              onChangeTestParam={handleChangeBuilderTestParam}
+              onResetTestParams={handleResetBuilderTestParams}
+              canUndo={builderDraftHistory.canUndo}
+              canRedo={builderDraftHistory.canRedo}
+              onUndo={handleUndoBuilder}
+              onRedo={handleRedoBuilder}
+              draftNotice={builderDraftNotice}
+              onDismissDraftNotice={() => setBuilderDraftNotice(null)}
               selectedPartPath={selectedBuilderPartPath}
               onSelectPartPath={setSelectedBuilderPartPath}
               onChangeDraftSpec={setDraftCustomSpec}
@@ -1540,7 +1702,7 @@ export default function App() {
               onDeleteSavedSpec={handleDeleteCustomSpec}
               onImportJsonFile={handleImportCustomTemplateFile}
               onExportJson={handleExportCustomTemplateJson}
-              onClose={() => setIsCustomBuilderOpen(false)}
+              onClose={handleCloseCustomBuilder}
             />
           </Suspense>
         ) : (

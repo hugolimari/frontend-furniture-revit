@@ -214,7 +214,7 @@ test.describe('Part 10B — Room Batch .ZIP Export, Consolidated BOM/Nesting & U
     await expect(modal).not.toBeVisible();
 
     await page.getByTestId('mode-furniture-btn').click();
-    await expect(page.getByTestId('topbar-export-btn')).toContainText('Export .py');
+    await expect(page.getByTestId('topbar-export-btn')).toContainText('Export');
     await page.getByTestId('topbar-export-btn').click();
     await expect(page.locator('#export-modal-title')).toBeVisible();
 

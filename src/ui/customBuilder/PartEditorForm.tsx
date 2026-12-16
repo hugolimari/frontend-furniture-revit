@@ -13,8 +13,11 @@ import {
   ExprVec3,
   Language,
   PartRole,
+  renameRepeatLocalVariable,
+  UnitMode,
 } from '../../core';
 import { translate } from '../../i18n/strings';
+import { AngleFormulaInput } from './AngleFormulaInput';
 import {
   buildScopeSuggestions,
   collectAllPartIds,
@@ -25,6 +28,7 @@ import {
   PartPath,
   ScopeSuggestionItem,
 } from './builderHelpers';
+import { DeferredIdentifierInput } from './DeferredIdentifierInput';
 import { FormulaInput } from './FormulaInput';
 
 interface PartEditorFormProps {
@@ -32,6 +36,7 @@ interface PartEditorFormProps {
   item: CustomPartItem;
   partPath: PartPath;
   language: Language;
+  unitMode?: UnitMode;
   scopeValues: ExprScope;
   partDiagnostics: readonly CustomTemplateDiagnostic[];
   onChangeItem: (next: CustomPartItem) => void;
@@ -54,6 +59,7 @@ const PART_ROLES: PartRole[] = ['panel', 'trim', 'hardware', 'fixture'];
 function Loop2DEditor({
   title,
   loop,
+  unitMode = 'm',
   scopeIds,
   suggestions,
   scopeValues,
@@ -62,6 +68,7 @@ function Loop2DEditor({
 }: {
   title: string;
   loop: CustomLoop2D;
+  unitMode?: UnitMode;
   scopeIds: ReadonlySet<string>;
   suggestions: readonly ScopeSuggestionItem[];
   scopeValues: ExprScope;
@@ -92,6 +99,7 @@ function Loop2DEditor({
           <FormulaInput
             label="cx"
             value={loop.cx}
+            unitMode={unitMode}
             onChangeNumeric={(cx) => onChange({ ...loop, cx })}
             scopeIds={scopeIds}
             suggestions={suggestions}
@@ -102,6 +110,7 @@ function Loop2DEditor({
           <FormulaInput
             label="cy"
             value={loop.cy}
+            unitMode={unitMode}
             onChangeNumeric={(cy) => onChange({ ...loop, cy })}
             scopeIds={scopeIds}
             suggestions={suggestions}
@@ -112,6 +121,7 @@ function Loop2DEditor({
           <FormulaInput
             label="radius"
             value={loop.radius}
+            unitMode={unitMode}
             onChangeNumeric={(radius) => onChange({ ...loop, radius })}
             scopeIds={scopeIds}
             suggestions={suggestions}
@@ -127,6 +137,7 @@ function Loop2DEditor({
           <FormulaInput
             label="cx"
             value={loop.cx}
+            unitMode={unitMode}
             onChangeNumeric={(cx) => onChange({ ...loop, cx })}
             scopeIds={scopeIds}
             suggestions={suggestions}
@@ -136,6 +147,7 @@ function Loop2DEditor({
           <FormulaInput
             label="cy"
             value={loop.cy}
+            unitMode={unitMode}
             onChangeNumeric={(cy) => onChange({ ...loop, cy })}
             scopeIds={scopeIds}
             suggestions={suggestions}
@@ -145,6 +157,7 @@ function Loop2DEditor({
           <FormulaInput
             label="rMinor"
             value={loop.rMinor}
+            unitMode={unitMode}
             onChangeNumeric={(rMinor) => onChange({ ...loop, rMinor })}
             scopeIds={scopeIds}
             suggestions={suggestions}
@@ -154,6 +167,7 @@ function Loop2DEditor({
           <FormulaInput
             label="halfStraight"
             value={loop.halfStraight}
+            unitMode={unitMode}
             onChangeNumeric={(halfStraight) => onChange({ ...loop, halfStraight })}
             scopeIds={scopeIds}
             suggestions={suggestions}
@@ -183,6 +197,7 @@ function Loop2DEditor({
               <FormulaInput
                 label={`P${idx}.x`}
                 value={pt[0]}
+                unitMode={unitMode}
                 onChangeNumeric={(x) => {
                   const nextPts: ExprVec2[] = loop.points.map((p, i) =>
                     i === idx ? [x, p[1]] : p
@@ -197,6 +212,7 @@ function Loop2DEditor({
               <FormulaInput
                 label={`P${idx}.y`}
                 value={pt[1]}
+                unitMode={unitMode}
                 onChangeNumeric={(y) => {
                   const nextPts: ExprVec2[] = loop.points.map((p, i) =>
                     i === idx ? [p[0], y] : p
@@ -298,6 +314,7 @@ function RepeatSpecFields({
         <FormulaInput
           label={translate(language, 'builder.parts.repeatCount')}
           value={repeat.countExpr}
+          valueKind="count"
           onChangeNumeric={(countExpr) => onChange({ ...repeat, countExpr })}
           scopeIds={outerScopeIds}
           suggestions={outerSuggestions}
@@ -308,6 +325,7 @@ function RepeatSpecFields({
         <FormulaInput
           label={translate(language, 'builder.parts.repeatStart')}
           value={repeat.startExpr ?? 0}
+          valueKind="raw"
           onChangeNumeric={(startExpr) => onChange({ ...repeat, startExpr })}
           scopeIds={outerScopeIds}
           suggestions={outerSuggestions}
@@ -318,6 +336,7 @@ function RepeatSpecFields({
         <FormulaInput
           label={translate(language, 'builder.parts.repeatStep')}
           value={repeat.stepExpr ?? 1}
+          valueKind="raw"
           onChangeNumeric={(stepExpr) => onChange({ ...repeat, stepExpr })}
           scopeIds={outerScopeIds}
           suggestions={outerSuggestions}
@@ -335,6 +354,7 @@ export function PartEditorForm({
   item,
   partPath,
   language,
+  unitMode = 'm',
   scopeValues,
   partDiagnostics,
   onChangeItem,
@@ -480,29 +500,30 @@ export function PartEditorForm({
               Var
             </button>
           </div>
-          {innerVars.map(([vName, vExpr]) => (
-            <div key={vName} className="grid grid-cols-[110px_1fr_auto] items-end gap-1.5">
-              <input
-                type="text"
-                aria-label="Local variable name"
+          {innerVars.map(([vName, vExpr], idx) => (
+            <div key={idx} className="grid grid-cols-[110px_1fr_auto] items-end gap-1.5">
+              <DeferredIdentifierInput
                 value={vName}
-                autoCorrect="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                onChange={(e) => {
-                  const newName = e.target.value.trim();
-                  if (!newName || newName === vName) return;
-                  const nextVars: Record<string, string | number> = {};
-                  for (const [k, v] of Object.entries(block.variables ?? {})) {
-                    nextVars[k === vName ? newName : k] = v;
-                  }
-                  onChangeItem({ ...block, variables: nextVars });
+                ariaLabel="Local variable name"
+                testId={`repeat-local-var-name-${idx}`}
+                errorTitle={translate(language, 'builder.params.renameError')}
+                onCommit={(newName) => {
+                  const renamed = renameRepeatLocalVariable(
+                    block,
+                    vName,
+                    newName,
+                    outerScope.scopeIds
+                  );
+                  if (renamed === block) return false;
+                  onChangeItem(renamed);
+                  return true;
                 }}
-                className="border border-[#2A2F38] bg-[#0E1013] px-1.5 py-1 font-mono-cad text-[11px] text-[#6EE7B7]"
+                className="border border-[#2A2F38] bg-[#0E1013] px-1.5 py-1 font-mono-cad text-[11px] text-[#6EE7B7] focus:border-[#2563EB] focus:outline-none"
               />
               <FormulaInput
                 label={`= ${vName}`}
                 value={vExpr}
+                unitMode={unitMode}
                 onChangeNumeric={(nextVal) =>
                   onChangeItem({
                     ...block,
@@ -664,6 +685,7 @@ export function PartEditorForm({
             <FormulaInput
               label="x1"
               value={part.x1}
+              unitMode={unitMode}
               onChangeNumeric={(x1) => onChangeItem({ ...part, x1 })}
               scopeIds={scopeIds}
               suggestions={suggestions}
@@ -674,6 +696,7 @@ export function PartEditorForm({
             <FormulaInput
               label="x2"
               value={part.x2}
+              unitMode={unitMode}
               onChangeNumeric={(x2) => onChangeItem({ ...part, x2 })}
               scopeIds={scopeIds}
               suggestions={suggestions}
@@ -684,6 +707,7 @@ export function PartEditorForm({
             <FormulaInput
               label="y1"
               value={part.y1}
+              unitMode={unitMode}
               onChangeNumeric={(y1) => onChangeItem({ ...part, y1 })}
               scopeIds={scopeIds}
               suggestions={suggestions}
@@ -694,6 +718,7 @@ export function PartEditorForm({
             <FormulaInput
               label="y2"
               value={part.y2}
+              unitMode={unitMode}
               onChangeNumeric={(y2) => onChangeItem({ ...part, y2 })}
               scopeIds={scopeIds}
               suggestions={suggestions}
@@ -704,6 +729,7 @@ export function PartEditorForm({
             <FormulaInput
               label="zIni"
               value={part.zIni}
+              unitMode={unitMode}
               onChangeNumeric={(zIni) => onChangeItem({ ...part, zIni })}
               scopeIds={scopeIds}
               suggestions={suggestions}
@@ -714,6 +740,7 @@ export function PartEditorForm({
             <FormulaInput
               label="zFin"
               value={part.zFin}
+              unitMode={unitMode}
               onChangeNumeric={(zFin) => onChangeItem({ ...part, zFin })}
               scopeIds={scopeIds}
               suggestions={suggestions}
@@ -744,6 +771,7 @@ export function PartEditorForm({
               <FormulaInput
                 label="radius"
                 value={part.radius}
+                unitMode={unitMode}
                 onChangeNumeric={(radius) => onChangeItem({ ...part, radius })}
                 scopeIds={scopeIds}
                 suggestions={suggestions}
@@ -754,6 +782,7 @@ export function PartEditorForm({
               <FormulaInput
                 label="cx"
                 value={part.cx}
+                unitMode={unitMode}
                 onChangeNumeric={(cx) => onChangeItem({ ...part, cx })}
                 scopeIds={scopeIds}
                 suggestions={suggestions}
@@ -763,6 +792,7 @@ export function PartEditorForm({
               <FormulaInput
                 label="cy"
                 value={part.cy}
+                unitMode={unitMode}
                 onChangeNumeric={(cy) => onChangeItem({ ...part, cy })}
                 scopeIds={scopeIds}
                 suggestions={suggestions}
@@ -772,6 +802,7 @@ export function PartEditorForm({
               <FormulaInput
                 label="zIni"
                 value={part.zIni}
+                unitMode={unitMode}
                 onChangeNumeric={(zIni) => onChangeItem({ ...part, zIni })}
                 scopeIds={scopeIds}
                 suggestions={suggestions}
@@ -781,6 +812,7 @@ export function PartEditorForm({
               <FormulaInput
                 label="zFin"
                 value={part.zFin}
+                unitMode={unitMode}
                 onChangeNumeric={(zFin) => onChangeItem({ ...part, zFin })}
                 scopeIds={scopeIds}
                 suggestions={suggestions}
@@ -793,6 +825,7 @@ export function PartEditorForm({
                 <FormulaInput
                   label="cz"
                   value={part.cz ?? 0.4}
+                  unitMode={unitMode}
                   onChangeNumeric={(cz) => onChangeItem({ ...part, cz })}
                   scopeIds={scopeIds}
                   suggestions={suggestions}
@@ -804,6 +837,7 @@ export function PartEditorForm({
                     <FormulaInput
                       label="xIni"
                       value={part.xIni ?? 0}
+                      unitMode={unitMode}
                       onChangeNumeric={(xIni) => onChangeItem({ ...part, xIni })}
                       scopeIds={scopeIds}
                       suggestions={suggestions}
@@ -813,6 +847,7 @@ export function PartEditorForm({
                     <FormulaInput
                       label="xFin"
                       value={part.xFin ?? 0.3}
+                      unitMode={unitMode}
                       onChangeNumeric={(xFin) => onChangeItem({ ...part, xFin })}
                       scopeIds={scopeIds}
                       suggestions={suggestions}
@@ -825,6 +860,7 @@ export function PartEditorForm({
                     <FormulaInput
                       label="yIni"
                       value={part.yIni ?? 0}
+                      unitMode={unitMode}
                       onChangeNumeric={(yIni) => onChangeItem({ ...part, yIni })}
                       scopeIds={scopeIds}
                       suggestions={suggestions}
@@ -834,6 +870,7 @@ export function PartEditorForm({
                     <FormulaInput
                       label="yFin"
                       value={part.yFin ?? 0.3}
+                      unitMode={unitMode}
                       onChangeNumeric={(yFin) => onChangeItem({ ...part, yFin })}
                       scopeIds={scopeIds}
                       suggestions={suggestions}
@@ -853,6 +890,7 @@ export function PartEditorForm({
               <FormulaInput
                 label="zIni"
                 value={part.zIni}
+                unitMode={unitMode}
                 onChangeNumeric={(zIni) => onChangeItem({ ...part, zIni })}
                 scopeIds={scopeIds}
                 suggestions={suggestions}
@@ -862,6 +900,7 @@ export function PartEditorForm({
               <FormulaInput
                 label="zFin"
                 value={part.zFin}
+                unitMode={unitMode}
                 onChangeNumeric={(zFin) => onChangeItem({ ...part, zFin })}
                 scopeIds={scopeIds}
                 suggestions={suggestions}
@@ -888,6 +927,7 @@ export function PartEditorForm({
                   <FormulaInput
                     label={`V${idx}.x`}
                     value={pt[0]}
+                    unitMode={unitMode}
                     onChangeNumeric={(x) => {
                       const nextOuter: ExprVec2[] = part.outer.map((p, i) =>
                         i === idx ? [x, p[1]] : p
@@ -902,6 +942,7 @@ export function PartEditorForm({
                   <FormulaInput
                     label={`V${idx}.y`}
                     value={pt[1]}
+                    unitMode={unitMode}
                     onChangeNumeric={(y) => {
                       const nextOuter: ExprVec2[] = part.outer.map((p, i) =>
                         i === idx ? [p[0], y] : p
@@ -951,6 +992,7 @@ export function PartEditorForm({
                   <Loop2DEditor
                     title={`Hole #${hIdx + 1}`}
                     loop={hole}
+                    unitMode={unitMode}
                     scopeIds={scopeIds}
                     suggestions={suggestions}
                     scopeValues={scopeValues}
@@ -983,6 +1025,7 @@ export function PartEditorForm({
             <FormulaInput
               label="cx"
               value={part.cx}
+              unitMode={unitMode}
               onChangeNumeric={(cx) => onChangeItem({ ...part, cx })}
               scopeIds={scopeIds}
               suggestions={suggestions}
@@ -992,6 +1035,7 @@ export function PartEditorForm({
             <FormulaInput
               label="cy"
               value={part.cy}
+              unitMode={unitMode}
               onChangeNumeric={(cy) => onChangeItem({ ...part, cy })}
               scopeIds={scopeIds}
               suggestions={suggestions}
@@ -1001,6 +1045,7 @@ export function PartEditorForm({
             <FormulaInput
               label="rMinor"
               value={part.rMinor}
+              unitMode={unitMode}
               onChangeNumeric={(rMinor) => onChangeItem({ ...part, rMinor })}
               scopeIds={scopeIds}
               suggestions={suggestions}
@@ -1010,6 +1055,7 @@ export function PartEditorForm({
             <FormulaInput
               label="halfStraight"
               value={part.halfStraight}
+              unitMode={unitMode}
               onChangeNumeric={(halfStraight) => onChangeItem({ ...part, halfStraight })}
               scopeIds={scopeIds}
               suggestions={suggestions}
@@ -1019,6 +1065,7 @@ export function PartEditorForm({
             <FormulaInput
               label="zIni"
               value={part.zIni}
+              unitMode={unitMode}
               onChangeNumeric={(zIni) => onChangeItem({ ...part, zIni })}
               scopeIds={scopeIds}
               suggestions={suggestions}
@@ -1028,6 +1075,7 @@ export function PartEditorForm({
             <FormulaInput
               label="zFin"
               value={part.zFin}
+              unitMode={unitMode}
               onChangeNumeric={(zFin) => onChangeItem({ ...part, zFin })}
               scopeIds={scopeIds}
               suggestions={suggestions}
@@ -1055,6 +1103,7 @@ export function PartEditorForm({
             <FormulaInput
               label="cx"
               value={part.cx}
+              unitMode={unitMode}
               onChangeNumeric={(cx) => onChangeItem({ ...part, cx })}
               scopeIds={scopeIds}
               suggestions={suggestions}
@@ -1064,6 +1113,7 @@ export function PartEditorForm({
             <FormulaInput
               label="cy"
               value={part.cy}
+              unitMode={unitMode}
               onChangeNumeric={(cy) => onChangeItem({ ...part, cy })}
               scopeIds={scopeIds}
               suggestions={suggestions}
@@ -1073,6 +1123,7 @@ export function PartEditorForm({
             <FormulaInput
               label="rInt"
               value={part.rInt}
+              unitMode={unitMode}
               onChangeNumeric={(rInt) => onChangeItem({ ...part, rInt })}
               scopeIds={scopeIds}
               suggestions={suggestions}
@@ -1082,33 +1133,37 @@ export function PartEditorForm({
             <FormulaInput
               label="rExt"
               value={part.rExt}
+              unitMode={unitMode}
               onChangeNumeric={(rExt) => onChangeItem({ ...part, rExt })}
               scopeIds={scopeIds}
               suggestions={suggestions}
               scopeValues={scopeValues}
               compact
             />
-            <FormulaInput
-              label="angIni (rad)"
+            <AngleFormulaInput
+              label="angIni (°)"
               value={part.angIni}
-              onChangeNumeric={(angIni) => onChangeItem({ ...part, angIni })}
+              onChangeRadians={(angIni) => onChangeItem({ ...part, angIni: angIni ?? 0 })}
               scopeIds={scopeIds}
               suggestions={suggestions}
               scopeValues={scopeValues}
+              testId="part-field-angIni"
               compact
             />
-            <FormulaInput
-              label="angFin (rad)"
+            <AngleFormulaInput
+              label="angFin (°)"
               value={part.angFin}
-              onChangeNumeric={(angFin) => onChangeItem({ ...part, angFin })}
+              onChangeRadians={(angFin) => onChangeItem({ ...part, angFin: angFin ?? 0 })}
               scopeIds={scopeIds}
               suggestions={suggestions}
               scopeValues={scopeValues}
+              testId="part-field-angFin"
               compact
             />
             <FormulaInput
               label="zIni"
               value={part.zIni}
+              unitMode={unitMode}
               onChangeNumeric={(zIni) => onChangeItem({ ...part, zIni })}
               scopeIds={scopeIds}
               suggestions={suggestions}
@@ -1118,6 +1173,7 @@ export function PartEditorForm({
             <FormulaInput
               label="zFin"
               value={part.zFin}
+              unitMode={unitMode}
               onChangeNumeric={(zFin) => onChangeItem({ ...part, zFin })}
               scopeIds={scopeIds}
               suggestions={suggestions}
@@ -1135,6 +1191,7 @@ export function PartEditorForm({
                   key={axis}
                   label={`origin.${axis}`}
                   value={part.axisOrigin[i]}
+                  unitMode={unitMode}
                   onChangeNumeric={(val) => {
                     const next: ExprVec3 = [...part.axisOrigin] as ExprVec3;
                     next[i] = val;
@@ -1148,28 +1205,33 @@ export function PartEditorForm({
               ))}
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <FormulaInput
-                label="angle (rad)"
+              <AngleFormulaInput
+                label="angle (°)"
                 value={part.angle}
-                onChangeNumeric={(angle) => onChangeItem({ ...part, angle })}
+                onChangeRadians={(angle) => onChangeItem({ ...part, angle: angle ?? 0 })}
                 scopeIds={scopeIds}
                 suggestions={suggestions}
                 scopeValues={scopeValues}
+                testId="part-field-revolve-angle"
                 compact
               />
-              <FormulaInput
-                label="startAngle (opt)"
-                value={part.startAngle ?? ''}
+              <AngleFormulaInput
+                label="startAngle (°)"
+                value={part.startAngle}
                 allowEmpty
-                onChangeText={(v) => {
+                onChangeRadians={(startAngle) => {
                   const next = { ...part };
-                  if (v.trim()) next.startAngle = v;
-                  else delete next.startAngle;
+                  if (startAngle !== undefined && String(startAngle).trim() !== '') {
+                    next.startAngle = startAngle;
+                  } else {
+                    delete next.startAngle;
+                  }
                   onChangeItem(next);
                 }}
                 scopeIds={scopeIds}
                 suggestions={suggestions}
                 scopeValues={scopeValues}
+                testId="part-field-revolve-startAngle"
                 compact
               />
             </div>
@@ -1191,6 +1253,7 @@ export function PartEditorForm({
                   <FormulaInput
                     label={`r${idx}`}
                     value={pt[0]}
+                    unitMode={unitMode}
                     onChangeNumeric={(r) => {
                       const nextProf: ExprVec2[] = part.profile.map((p, i) =>
                         i === idx ? [r, p[1]] : p
@@ -1205,6 +1268,7 @@ export function PartEditorForm({
                   <FormulaInput
                     label={`z${idx}`}
                     value={pt[1]}
+                    unitMode={unitMode}
                     onChangeNumeric={(z) => {
                       const nextProf: ExprVec2[] = part.profile.map((p, i) =>
                         i === idx ? [p[0], z] : p
@@ -1238,6 +1302,7 @@ export function PartEditorForm({
             <Loop2DEditor
               title="Sweep Profile"
               loop={part.profile}
+              unitMode={unitMode}
               scopeIds={scopeIds}
               suggestions={suggestions}
               scopeValues={scopeValues}
@@ -1324,6 +1389,7 @@ export function PartEditorForm({
                             key={ax}
                             label={`${ptKey}.${ax}`}
                             value={vec[ai]}
+                            unitMode={unitMode}
                             onChangeNumeric={(val) => {
                               const nextVec: ExprVec3 = [...vec] as ExprVec3;
                               nextVec[ai] = val;
@@ -1358,6 +1424,7 @@ export function PartEditorForm({
               <FormulaInput
                 label="zIni"
                 value={part.zIni}
+                unitMode={unitMode}
                 onChangeNumeric={(zIni) => onChangeItem({ ...part, zIni })}
                 scopeIds={scopeIds}
                 suggestions={suggestions}
@@ -1367,6 +1434,7 @@ export function PartEditorForm({
               <FormulaInput
                 label="zFin"
                 value={part.zFin}
+                unitMode={unitMode}
                 onChangeNumeric={(zFin) => onChangeItem({ ...part, zFin })}
                 scopeIds={scopeIds}
                 suggestions={suggestions}
@@ -1377,6 +1445,7 @@ export function PartEditorForm({
             <Loop2DEditor
               title="Bottom Profile"
               loop={part.bottomProfile}
+              unitMode={unitMode}
               scopeIds={scopeIds}
               suggestions={suggestions}
               scopeValues={scopeValues}
@@ -1386,6 +1455,7 @@ export function PartEditorForm({
             <Loop2DEditor
               title="Top Profile"
               loop={part.topProfile}
+              unitMode={unitMode}
               scopeIds={scopeIds}
               suggestions={suggestions}
               scopeValues={scopeValues}
@@ -1468,18 +1538,19 @@ export function PartEditorForm({
           <div className="space-y-1.5">
             <div className="grid grid-cols-3 gap-1.5">
               {(['rx', 'ry', 'rz'] as const).map((ax, i) => (
-                <FormulaInput
+                <AngleFormulaInput
                   key={ax}
-                  label={ax}
+                  label={`${ax} (°)`}
                   value={rot[i]}
-                  onChangeNumeric={(val) => {
+                  onChangeRadians={(val) => {
                     const nextRot: ExprVec3 = [...rot] as ExprVec3;
-                    nextRot[i] = val;
+                    nextRot[i] = val ?? 0;
                     updatePart({ rotation: nextRot });
                   }}
                   scopeIds={scopeIds}
                   suggestions={suggestions}
                   scopeValues={scopeValues}
+                  testId={`part-field-${ax}`}
                   compact
                 />
               ))}
@@ -1490,6 +1561,7 @@ export function PartEditorForm({
                   key={ax}
                   label={ax}
                   value={piv[i]}
+                  unitMode={unitMode}
                   onChangeNumeric={(val) => {
                     const nextPiv: ExprVec3 = [...piv] as ExprVec3;
                     nextPiv[i] = val;

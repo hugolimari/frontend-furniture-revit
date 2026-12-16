@@ -6,6 +6,7 @@ import {
   buildMaterialParamName,
   ClampNotice,
   exportSharedParametersTxt,
+  getRevitCategoryLabel,
   getStudioPresetThumbnailData,
   hasForbiddenRevitChars,
   IdentityOverride,
@@ -286,6 +287,7 @@ export function InspectorPanel({
           <button
             key={tabId}
             type="button"
+            data-testid={`inspector-tab-${tabId}`}
             onClick={() => setActiveTab(tabId)}
             className={`border-b-2 py-2.5 text-center font-mono-cad text-[11px] transition-colors ${
               activeTab === tabId
@@ -667,6 +669,7 @@ export function InspectorPanel({
             <div className="border border-[#2A2F38] bg-[#0E1013]/50 p-2.5">
               <label
                 htmlFor="revit-category"
+                title="BuiltInCategory"
                 className="block font-mono-cad text-[11px] text-[#9CA3AF]"
               >
                 {translate(language, 'inspector.categoryLabel')}
@@ -674,12 +677,13 @@ export function InspectorPanel({
               <select
                 id="revit-category"
                 value={category}
+                title={category}
                 onChange={(e) => onChangeCategory(e.target.value as RevitCategoryId)}
                 className="mt-1.5 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1.5 font-mono-cad text-xs text-[#E5E7EB]"
               >
                 {REVIT_CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>
-                    {cat}
+                    {getRevitCategoryLabel(cat, language)}
                   </option>
                 ))}
               </select>
@@ -748,6 +752,7 @@ export function InspectorPanel({
               <div>
                 <label
                   htmlFor="bim-type-name"
+                  title="Revit FamilyType (typeName)"
                   className="block font-mono-cad text-[10px] text-[#9CA3AF]"
                 >
                   {translate(language, 'inspector.typeNameLabel')}
@@ -790,6 +795,7 @@ export function InspectorPanel({
               <div>
                 <label
                   htmlFor="bim-description"
+                  title="BuiltInParameter.ALL_MODEL_DESCRIPTION"
                   className="block font-mono-cad text-[10px] text-[#9CA3AF]"
                 >
                   {translate(language, 'inspector.descriptionLabel')}
@@ -819,6 +825,7 @@ export function InspectorPanel({
               <div>
                 <label
                   htmlFor="bim-type-comments"
+                  title="BuiltInParameter.ALL_MODEL_TYPE_COMMENTS"
                   className="block font-mono-cad text-[10px] text-[#9CA3AF]"
                 >
                   {translate(language, 'inspector.typeCommentsLabel')}
@@ -849,6 +856,7 @@ export function InspectorPanel({
                 <div>
                   <label
                     htmlFor="bim-manufacturer"
+                    title="BuiltInParameter.ALL_MODEL_MANUFACTURER"
                     className="block font-mono-cad text-[10px] text-[#9CA3AF]"
                   >
                     {translate(language, 'inspector.manufacturerLabel')}
@@ -867,6 +875,7 @@ export function InspectorPanel({
                 <div>
                   <label
                     htmlFor="bim-model-code"
+                    title="BuiltInParameter.ALL_MODEL_MODEL"
                     className="block font-mono-cad text-[10px] text-[#9CA3AF]"
                   >
                     {translate(language, 'inspector.modelCodeLabel')}
@@ -886,6 +895,7 @@ export function InspectorPanel({
                 <div>
                   <label
                     htmlFor="bim-keynote"
+                    title="BuiltInParameter.KEYNOTE_PARAM"
                     className="block font-mono-cad text-[10px] text-[#9CA3AF]"
                   >
                     {translate(language, 'inspector.keynoteLabel')}
@@ -923,6 +933,7 @@ export function InspectorPanel({
                 <div>
                   <label
                     htmlFor="bim-unit-cost"
+                    title="BuiltInParameter.ALL_MODEL_COST"
                     className="block font-mono-cad text-[10px] text-[#9CA3AF]"
                   >
                     {translate(language, 'inspector.unitCostLabel')}
@@ -951,6 +962,7 @@ export function InspectorPanel({
                 <div>
                   <label
                     htmlFor="bim-url"
+                    title="BuiltInParameter.ALL_MODEL_URL"
                     className="block font-mono-cad text-[10px] text-[#9CA3AF]"
                   >
                     {translate(language, 'inspector.urlLabel')}
@@ -1163,7 +1175,10 @@ export function InspectorPanel({
                     );
                   })}
                 </ul>
-                <p className="mt-2 font-mono-cad text-[10px] text-[#6B7280]">
+                <p
+                  title="ConnectorElement (Pipe / Electrical / Data)"
+                  className="mt-2 font-mono-cad text-[10px] text-[#6B7280]"
+                >
                   {translate(language, 'inspector.mepConnectorsScope')}
                 </p>
               </div>
@@ -1188,7 +1203,10 @@ export function InspectorPanel({
                   </li>
                 ))}
               </ul>
-              <p className="mt-2 font-mono-cad text-[10px] text-[#6B7280]">
+              <p
+                title="Type -> GroupTypeId.Materials (MATERIAL_ID_PARAM)"
+                className="mt-2 font-mono-cad text-[10px] text-[#6B7280]"
+              >
                 {translate(language, 'inspector.materialParamsScope')}
               </p>
             </div>
@@ -1232,7 +1250,10 @@ export function InspectorPanel({
                   </li>
                 ))}
               </ul>
-              <p className="mt-2 font-mono-cad text-[10px] text-[#6B7280]">
+              <p
+                title="Instance -> IS_VISIBLE_PARAM"
+                className="mt-2 font-mono-cad text-[10px] text-[#6B7280]"
+              >
                 {translate(language, 'inspector.instanceScope')}
               </p>
             </div>

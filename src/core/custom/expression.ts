@@ -1170,3 +1170,164 @@ export function evaluateTemplateString(
   }
   return out;
 }
+
+function fallbackReplaceIdentifier(source: string, oldName: string, newName: string): string {
+  let out = '';
+  let i = 0;
+  const len = source.length;
+  while (i < len) {
+    const ch = source[i];
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      const start = i;
+      i += 1;
+      while (i < len) {
+        if (source[i] === '\\' && i + 1 < len) {
+          i += 2;
+          continue;
+        }
+        if (source[i] === quote) {
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      out += source.slice(start, i);
+      continue;
+    }
+    if (isIdentStart(ch)) {
+      const start = i;
+      while (i < len && isIdentPart(source[i])) {
+        i += 1;
+      }
+      const ident = source.slice(start, i);
+      let j = i;
+      while (j < len && (source[j] === ' ' || source[j] === '\t')) j += 1;
+      const isCall = j < len && source[j] === '(';
+      out += ident === oldName && !isCall ? newName : ident;
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+/**
+ * Replaces exact identifier tokens equal to `oldName` with `newName` inside an expression string,
+ * using the expression tokenizer so string literals, partial matches, and function calls are never corrupted.
+ */
+export function replaceIdentifierInExpression(
+  source: string,
+  oldName: string,
+  newName: string
+): string {
+  if (
+    !source ||
+    !oldName ||
+    !newName ||
+    oldName === newName ||
+    RESERVED_IDENTIFIERS.has(oldName) ||
+    Object.prototype.hasOwnProperty.call(FUNCTION_SIGNATURES, oldName)
+  ) {
+    return source;
+  }
+
+  try {
+    const tokens = tokenize(source);
+    let out = '';
+    let cursor = 0;
+    let changed = false;
+
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (tok.kind === 'ident' && tok.value === oldName) {
+        const nextTok = tokens[i + 1];
+        if (nextTok && nextTok.kind === 'lparen') {
+          continue;
+        }
+        out += source.slice(cursor, tok.position) + newName;
+        cursor = tok.position + tok.value.length;
+        changed = true;
+      }
+    }
+
+    if (!changed) return source;
+    return out + source.slice(cursor);
+  } catch {
+    return fallbackReplaceIdentifier(source, oldName, newName);
+  }
+}
+
+/**
+ * Replaces exact identifier tokens inside `${...}` interpolation blocks of a template string,
+ * leaving surrounding literal text untouched.
+ */
+export function replaceIdentifierInTemplateString(
+  template: string,
+  oldName: string,
+  newName: string
+): string {
+  if (!template || !oldName || !newName || oldName === newName || !template.includes('${')) {
+    return template;
+  }
+
+  let out = '';
+  let i = 0;
+  let literalStart = 0;
+  let changed = false;
+
+  while (i < template.length) {
+    if (template[i] === '$' && template[i + 1] === '{') {
+      const exprStart = i + 2;
+      let depth = 1;
+      let j = exprStart;
+      let inQuote: "'" | '"' | null = null;
+
+      while (j < template.length && depth > 0) {
+        const ch = template[j];
+        if (inQuote) {
+          if (ch === '\\') {
+            j += 2;
+            continue;
+          }
+          if (ch === inQuote) {
+            inQuote = null;
+          }
+          j += 1;
+          continue;
+        }
+        if (ch === "'" || ch === '"') {
+          inQuote = ch;
+        } else if (ch === '{') {
+          depth += 1;
+        } else if (ch === '}') {
+          depth -= 1;
+          if (depth === 0) break;
+        }
+        j += 1;
+      }
+
+      if (depth !== 0) {
+        // Unclosed interpolation: leave the remainder intact
+        break;
+      }
+
+      const exprSrc = template.slice(exprStart, j);
+      const replaced = replaceIdentifierInExpression(exprSrc, oldName, newName);
+      if (replaced !== exprSrc) {
+        out += template.slice(literalStart, exprStart) + replaced + '}';
+        changed = true;
+      } else {
+        out += template.slice(literalStart, j + 1);
+      }
+      i = j + 1;
+      literalStart = i;
+      continue;
+    }
+    i += 1;
+  }
+
+  if (!changed) return template;
+  return out + template.slice(literalStart);
+}

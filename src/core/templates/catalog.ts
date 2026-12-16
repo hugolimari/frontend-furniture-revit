@@ -1,4 +1,4 @@
-import { Language, TemplateDefinition, TemplateEnvironment } from '../types';
+import { Language, RevitCategoryId, TemplateDefinition, TemplateEnvironment } from '../types';
 import { bancaJardineraTemplate } from './bancaJardinera';
 import { boothRestauranteTemplate } from './boothRestaurante';
 import { camaCabeceraTemplate } from './camaCabecera';
@@ -25,6 +25,26 @@ export const TEMPLATE_ENVIRONMENTS: readonly TemplateEnvironmentInfo[] = [
   { id: 'comercio', label: { es: 'Comercio', en: 'Commercial' } },
   { id: 'hogar', label: { es: 'Hogar', en: 'Home' } },
 ] as const;
+
+export interface RevitCategoryInfo {
+  id: RevitCategoryId;
+  label: Record<Language, string>;
+}
+
+export const REVIT_CATEGORY_LIST: readonly RevitCategoryInfo[] = [
+  { id: 'OST_Furniture', label: { es: 'Mobiliario', en: 'Furniture' } },
+  { id: 'OST_Casework', label: { es: 'Carpintería fija / Obra', en: 'Casework / Millwork' } },
+  { id: 'OST_PlumbingFixtures', label: { es: 'Aparatos sanitarios', en: 'Plumbing Fixtures' } },
+  { id: 'OST_GenericModel', label: { es: 'Modelo genérico', en: 'Generic Model' } },
+] as const;
+
+export function getRevitCategoryLabel(
+  category: RevitCategoryId,
+  language: Language
+): string {
+  const entry = REVIT_CATEGORY_LIST.find((c) => c.id === category);
+  return entry ? entry.label[language] : category;
+}
 
 export interface TemplateCatalogMeta {
   environment: TemplateEnvironment;
@@ -175,6 +195,8 @@ export function filterTemplatesCatalog(
         tpl.description.es,
         tpl.description.en,
         tpl.defaultCategory,
+        getRevitCategoryLabel(tpl.defaultCategory, 'es'),
+        getRevitCategoryLabel(tpl.defaultCategory, 'en'),
         env,
         envInfo?.label.es ?? '',
         envInfo?.label.en ?? '',

@@ -5,7 +5,7 @@ import {
   Box,
   Check,
   ChevronDown,
-  Code2,
+  Download,
   Home,
   LayoutGrid,
   Link2,
@@ -594,7 +594,7 @@ export function TopBar({
               </>
             ) : (
               <>
-                <Code2 className="h-3.5 w-3.5" />
+                <Download className="h-3.5 w-3.5" />
                 {translate(language, 'topbar.export')}
               </>
             )}

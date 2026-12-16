@@ -119,7 +119,7 @@ describe('Next Level Part 3 UI: Extended BIM Metadata, Shared Parameters, Multi-
     });
 
     const revitTabBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Revit / LOD')
+      b.textContent?.includes('Revit / BIM')
     );
     act(() => {
       revitTabBtn?.click();

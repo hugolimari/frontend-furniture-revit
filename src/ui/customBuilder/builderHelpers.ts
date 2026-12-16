@@ -22,6 +22,7 @@ import {
   NumericExpr,
   ParamDescriptor,
   SUPPORTED_EXPRESSION_FUNCTIONS,
+  UnitMode,
 } from '../../core';
 
 export type PartPath = number[];
@@ -39,6 +40,7 @@ export interface FormulaValidationResult {
   message?: string;
   position?: number;
   previewValue?: string;
+  numericValue?: number;
 }
 
 export interface AutocompleteContext {
@@ -389,7 +391,7 @@ export function validateFormulaInput(
           return { valid: true, previewValue: res ? 'true' : 'false' };
         }
         const res = evaluateNumericExpression(compiled, scopeValues);
-        return { valid: true, previewValue: formatPreviewNumber(res) };
+        return { valid: true, previewValue: formatPreviewNumber(res), numericValue: res };
       }
     }
     return { valid: true };
@@ -463,6 +465,172 @@ export function parseNumericExprInput(raw: string): NumericExpr {
     if (Number.isFinite(n)) return n;
   }
   return raw;
+}
+
+// ---------------------------------------------------------------------------
+// Unit (mm / m) & Angle (deg / rad) Conversion Helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Determines whether a numeric `ParamDescriptor` represents an integer count (e.g. number of shelves)
+ * rather than a linear length in meters. Matches `InspectorPanel` (`step >= 1`) plus `clampRules[].integer`.
+ */
+export function isIntegerCountParam(
+  param: ParamDescriptor,
+  spec?: Pick<CustomTemplateSpecV1, 'clampRules'>
+): boolean {
+  if (param.kind !== 'number') return false;
+  if ((param.step ?? 0.05) >= 1) return true;
+  if (spec?.clampRules?.some((r) => r.paramId === param.id && Boolean(r.integer))) {
+    return true;
+  }
+  return false;
+}
+
+export function metersToDisplayUnit(
+  meters: number,
+  unitMode: UnitMode,
+  isCount: boolean
+): number {
+  if (!Number.isFinite(meters)) return 0;
+  if (isCount || unitMode === 'm') {
+    return Number(meters.toFixed(6));
+  }
+  return Number((meters * 1000).toFixed(3));
+}
+
+export function displayUnitToMeters(
+  displayValue: number,
+  unitMode: UnitMode,
+  isCount: boolean
+): number {
+  if (!Number.isFinite(displayValue)) return 0;
+  if (isCount || unitMode === 'm') {
+    return displayValue;
+  }
+  return Number((displayValue / 1000).toFixed(6));
+}
+
+export function formatMmValue(meters: number): string {
+  const mm = meters * 1000;
+  if (Math.abs(mm - Math.round(mm)) < 1e-4) {
+    return String(Math.round(mm));
+  }
+  return Number(mm.toFixed(2)).toString();
+}
+
+export function formatDimensionPreview(meters: number, unitMode: UnitMode): string {
+  const mStr = formatPreviewNumber(meters);
+  if (unitMode === 'mm') {
+    return `${mStr} m (${formatMmValue(meters)} mm)`;
+  }
+  return mStr;
+}
+
+export function formatCleanDegrees(deg: number): string {
+  if (!Number.isFinite(deg)) return '0';
+  const rounded = Number(deg.toFixed(3));
+  if (Object.is(rounded, -0)) return '0';
+  return String(rounded);
+}
+
+/**
+ * If `source` is a single top-level call `fnName(<inner>)`, returns `<inner>`; otherwise `null`.
+ */
+export function unwrapTopLevelCall(source: string, fnName: string): string | null {
+  const trimmed = source.trim();
+  const prefix = `${fnName}(`;
+  if (!trimmed.startsWith(prefix) || !trimmed.endsWith(')')) {
+    return null;
+  }
+  let depth = 0;
+  let inQuote: "'" | '"' | null = null;
+  for (let i = fnName.length; i < trimmed.length; i++) {
+    const ch = trimmed[i];
+    if (inQuote) {
+      if (ch === '\\') {
+        i += 1;
+        continue;
+      }
+      if (ch === inQuote) inQuote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      inQuote = ch;
+    } else if (ch === '(') {
+      depth += 1;
+    } else if (ch === ')') {
+      depth -= 1;
+      if (depth === 0 && i < trimmed.length - 1) {
+        return null;
+      }
+    }
+  }
+  if (depth !== 0) return null;
+  return trimmed.slice(prefix.length, -1).trim();
+}
+
+/**
+ * Converts a stored radian `NumericExpr` (number or expression string) into a user-friendly
+ * degrees (`°`) text representation for editing.
+ */
+export function radianExprToDegreeInput(stored: NumericExpr | undefined): string {
+  if (stored === undefined || stored === null) return '';
+  if (typeof stored === 'number') {
+    if (!Number.isFinite(stored)) return '';
+    return formatCleanDegrees((stored * 180) / Math.PI);
+  }
+  const trimmed = stored.trim();
+  if (!trimmed) return '';
+
+  const unwrappedDeg = unwrapTopLevelCall(trimmed, 'deg2rad');
+  if (unwrappedDeg !== null) {
+    return unwrappedDeg;
+  }
+
+  // Evaluate constant radian expressions (like `TAU`, `-PI * 0.75`, `PI / 2`) into clean degrees
+  try {
+    const compiled = compileExpression(trimmed);
+    if (compiled.identifiers.size === 0) {
+      const rad = evaluateNumericExpression(compiled, {});
+      return formatCleanDegrees((rad * 180) / Math.PI);
+    }
+  } catch {
+    // Fall through for incomplete or identifier-based expressions
+  }
+
+  return `rad2deg(${trimmed})`;
+}
+
+/**
+ * Converts a user degrees (`°`) input string into a stored radian `NumericExpr`:
+ * - Pure finite numbers are converted cleanly to radians (0 stays 0).
+ * - Formulas are wrapped cleanly in `deg2rad(...)` (or unwrapped if `rad2deg(...)`).
+ */
+export function degreeInputToRadianExpr(rawDegInput: string): NumericExpr {
+  const trimmed = rawDegInput.trim();
+  if (!trimmed) return '';
+
+  if (/^-?(?:\d+\.?\d*|\.\d+)$/.test(trimmed)) {
+    const deg = Number(trimmed);
+    if (Number.isFinite(deg)) {
+      if (deg === 0) return 0;
+      return Number(((deg * Math.PI) / 180).toFixed(8));
+    }
+  }
+
+  // If the user explicitly wrote `deg2rad(...)`, keep as-is
+  if (unwrapTopLevelCall(trimmed, 'deg2rad') !== null) {
+    return trimmed;
+  }
+
+  // If the user wrote `rad2deg(inner)`, unwrap back to raw radian expression `inner`
+  const unwrappedRad = unwrapTopLevelCall(trimmed, 'rad2deg');
+  if (unwrappedRad !== null) {
+    return unwrappedRad;
+  }
+
+  return `deg2rad(${trimmed})`;
 }
 
 // ---------------------------------------------------------------------------

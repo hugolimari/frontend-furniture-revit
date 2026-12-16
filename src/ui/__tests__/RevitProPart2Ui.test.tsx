@@ -42,7 +42,7 @@ describe('Next Level Part 2 UI: Revit 2024–2027 Pro (originMode & editable mat
     vi.restoreAllMocks();
   });
 
-  it('renders insertion point switcher and editable material parameters list in Revit / LOD tab', () => {
+  it('renders insertion point switcher and editable material parameters list in Revit / BIM tab', () => {
     const rawParams = buildDefaultParams(estanteriaTemplate);
     const { resolved } = estanteriaTemplate.resolveParams(rawParams);
     const mats = Object.fromEntries(
@@ -87,7 +87,7 @@ describe('Next Level Part 2 UI: Revit 2024–2027 Pro (originMode & editable mat
     });
 
     const revitTabBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Revit / LOD')
+      b.textContent?.includes('Revit / BIM')
     );
     expect(revitTabBtn).toBeDefined();
     act(() => {
@@ -111,11 +111,13 @@ describe('Next Level Part 2 UI: Revit 2024–2027 Pro (originMode & editable mat
     });
     expect(onChangeOriginMode).toHaveBeenCalledWith('center');
 
-    // Editable Material Parameters card lists Mat_* names
+    // Editable Material Parameters card lists Mat_* names and keeps technical Revit scope in tooltip
     const matParamsCard = container.querySelector('[data-testid="revit-material-params-card"]');
     expect(matParamsCard).not.toBeNull();
     expect(matParamsCard?.textContent).toContain('Mat_Estructura');
-    expect(matParamsCard?.textContent).toContain('GroupTypeId.Materials');
+    expect(matParamsCard?.querySelector('p')?.getAttribute('title')).toContain(
+      'GroupTypeId.Materials'
+    );
   });
 
   it('shows Revit 2024–2027 summary with active originMode and embeds shifted bounds & Pro kernel in ExportModal', () => {

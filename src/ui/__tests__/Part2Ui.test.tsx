@@ -147,7 +147,7 @@ describe('Part 2 UI: studio presets & editable BIM identity', () => {
     });
 
     const revitTabBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Revit / LOD')
+      b.textContent?.includes('Revit / BIM')
     );
     expect(revitTabBtn).toBeDefined();
     act(() => {
@@ -257,7 +257,7 @@ describe('Part 2 UI: studio presets & editable BIM identity', () => {
     });
 
     const revitTabBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Revit / LOD')
+      b.textContent?.includes('Revit / BIM')
     );
     act(() => {
       revitTabBtn?.click();

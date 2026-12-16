@@ -30,6 +30,7 @@ import {
   exportCadDxf,
   exportDrawingSvg,
   exportSharedParametersTxt,
+  getRevitCategoryLabel,
   isValidBridgeToken,
   Language,
   ModelIR,
@@ -381,658 +382,678 @@ export function ExportModal({
         </button>
       </div>
 
-      <div className="flex-1 space-y-3 overflow-y-auto p-4">
-        {compileResult.error ? (
-          <div className="border border-[#EF4444] bg-[#EF4444]/10 p-3">
-            <p className="font-mono-cad text-xs font-semibold text-[#FCA5A5]">
-              {translate(language, 'export.errorTitle')}
-            </p>
-            <p className="mt-1 font-mono-cad text-xs text-[#FECACA]">{compileResult.error}</p>
-          </div>
-        ) : (
-          <>
-            <div className="border border-[#2A2F38] bg-[#0E1013] p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2F38] pb-2.5">
-                <div>
-                  <h2 className="font-mono-cad text-xs font-semibold text-[#E5E7EB]">
-                    {translate(language, 'export.summaryTitle')}
-                  </h2>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono-cad text-[11px] text-[#9CA3AF]">
-                    <span>
-                      {translate(language, 'export.familyType')}:{' '}
-                      <strong className="font-medium text-[#E5E7EB]">{model.typeName}</strong>
-                    </span>
-                    <span>{model.category}</span>
-                    <span>
-                      {translate(language, 'export.originMode')}:{' '}
-                      <strong className="font-medium text-[#E5E7EB]">
-                        {translate(language, `inspector.originMode.${model.originMode ?? 'corner'}`)}
-                      </strong>
-                    </span>
-                    <span>
-                      {translate(language, 'export.primitivesCount')}: {model.primitives.length}
-                    </span>
-                    {model.typeVariants && model.typeVariants.length > 0 && (
-                      <span data-testid="export-summary-type-variants">
-                        {translate(language, 'export.typeVariantsCount')}:{' '}
-                        <strong className="font-medium text-[#E5E7EB]">
-                          {1 + model.typeVariants.length}
-                        </strong>
-                      </span>
-                    )}
-                    {model.connectors && model.connectors.length > 0 && (
-                      <span data-testid="export-summary-mep">
-                        {translate(language, 'export.mepConnectorsCount')}:{' '}
-                        <strong className="font-medium text-[#E5E7EB]">
-                          {model.connectors.length}
-                        </strong>
-                      </span>
-                    )}
-                    {model.sharedParameters?.filePath && (
-                      <span
-                        data-testid="export-summary-shared-params"
-                        className="text-[#93C5FD]"
-                      >
-                        {translate(language, 'export.sharedParamsActive')}
-                      </span>
-                    )}
-                    <span>
-                      {translate(language, 'export.bytes')}: {(byteLength / 1024).toFixed(1)} KB
-                    </span>
-                  </div>
-                </div>
+      <div className="flex-1 space-y-4 overflow-y-auto p-4">
+        {/* Section 1: Autodesk Revit 2024–2027 */}
+        <section data-testid="export-section-revit" className="space-y-3">
+          <h2 className="font-mono-cad text-[11px] font-semibold uppercase tracking-wider text-[#93C5FD]">
+            {translate(language, 'export.sectionRevit')}
+          </h2>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    autoFocus
-                    onClick={handleCopy}
-                    className="flex items-center gap-1.5 border border-[#2A2F38] bg-[#141619] px-3 py-1.5 font-mono-cad text-xs text-[#E5E7EB] hover:border-[#2563EB]"
-                  >
-                    {copyState === 'copied' ? (
-                      <Check className="h-3.5 w-3.5 text-[#4ADE80]" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5" />
-                    )}
-                    {copyState === 'copied'
-                      ? translate(language, 'export.copied')
-                      : translate(language, 'export.copy')}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleDownload}
-                    className="flex items-center gap-1.5 border border-[#2563EB] bg-[#2563EB] px-3 py-1.5 font-mono-cad text-xs font-medium text-white hover:bg-[#1D4ED8]"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    {translate(language, 'export.download')}
-                  </button>
-                </div>
-              </div>
-
-              <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                <div className="border border-[#2A2F38] bg-[#141619] p-2">
-                  <p className="font-mono-cad text-[11px] font-semibold text-[#93C5FD]">
-                    {translate(language, 'export.step1Title')}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-[#9CA3AF]">
-                    {translate(language, 'export.step1Body')}
-                  </p>
-                </div>
-                <div className="border border-[#2A2F38] bg-[#141619] p-2">
-                  <p className="font-mono-cad text-[11px] font-semibold text-[#93C5FD]">
-                    {translate(language, 'export.step2Title')}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-[#9CA3AF]">
-                    {translate(language, 'export.step2Body')}
-                  </p>
-                </div>
-                <div className="border border-[#2A2F38] bg-[#141619] p-2">
-                  <p className="font-mono-cad text-[11px] font-semibold text-[#93C5FD]">
-                    {translate(language, 'export.step3Title')}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-[#9CA3AF]">
-                    {translate(language, 'export.step3Body')}
-                  </p>
-                </div>
-              </div>
-
-              {copyState === 'failed' && (
-                <p className="mt-2 font-mono-cad text-xs text-[#FCA5A5]">
-                  {translate(language, 'export.copyFailed')}
-                </p>
-              )}
+          {compileResult.error ? (
+            <div className="border border-[#EF4444] bg-[#EF4444]/10 p-3">
+              <p className="font-mono-cad text-xs font-semibold text-[#FCA5A5]">
+                {translate(language, 'export.errorTitle')}
+              </p>
+              <p className="mt-1 font-mono-cad text-xs text-[#FECACA]">{compileResult.error}</p>
             </div>
-
-            <div
-              data-testid="revit-bridge-card"
-              className="border border-[#2A2F38] bg-[#0E1013] p-3"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#2A2F38] pb-2.5">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <PlugZap className="h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
-                    <h2 className="font-mono-cad text-xs font-semibold text-[#E5E7EB]">
-                      {translate(language, 'bridge.title')}
-                    </h2>
-                    <span
-                      data-testid="bridge-status-badge"
-                      data-bridge-status={bridgeStatus}
-                      className={`inline-flex items-center gap-1.5 border px-1.5 py-0.5 font-mono-cad text-[10px] ${
-                        bridgeStatus === 'connected'
-                          ? 'border-[#22C55E]/60 bg-[#22C55E]/10 text-[#86EFAC]'
-                          : bridgeStatus === 'unauthorized'
-                            ? 'border-[#F59E0B]/60 bg-[#F59E0B]/10 text-[#FCD34D]'
-                            : bridgeStatus === 'checking'
-                              ? 'border-[#2563EB]/60 bg-[#2563EB]/10 text-[#93C5FD]'
-                              : bridgeStatus === 'error'
-                                ? 'border-[#EF4444]/60 bg-[#EF4444]/10 text-[#FCA5A5]'
-                                : 'border-[#2A2F38] bg-[#141619] text-[#9CA3AF]'
-                      }`}
-                    >
+          ) : (
+            <>
+              <div
+                data-testid="revit-bridge-card"
+                className="border border-[#2A2F38] bg-[#0E1013] p-3"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#2A2F38] pb-2.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <PlugZap className="h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
+                      <h3 className="font-mono-cad text-xs font-semibold text-[#E5E7EB]">
+                        {translate(language, 'bridge.title')}
+                      </h3>
                       <span
-                        aria-hidden="true"
-                        className={`h-1.5 w-1.5 rounded-full ${
+                        data-testid="bridge-status-badge"
+                        data-bridge-status={bridgeStatus}
+                        className={`inline-flex items-center gap-1.5 border px-1.5 py-0.5 font-mono-cad text-[10px] ${
                           bridgeStatus === 'connected'
-                            ? 'bg-[#4ADE80]'
+                            ? 'border-[#22C55E]/60 bg-[#22C55E]/10 text-[#86EFAC]'
                             : bridgeStatus === 'unauthorized'
-                              ? 'bg-[#F59E0B]'
+                              ? 'border-[#F59E0B]/60 bg-[#F59E0B]/10 text-[#FCD34D]'
                               : bridgeStatus === 'checking'
-                                ? 'bg-[#60A5FA]'
+                                ? 'border-[#2563EB]/60 bg-[#2563EB]/10 text-[#93C5FD]'
                                 : bridgeStatus === 'error'
-                                  ? 'bg-[#EF4444]'
-                                  : 'bg-[#6B7280]'
+                                  ? 'border-[#EF4444]/60 bg-[#EF4444]/10 text-[#FCA5A5]'
+                                  : 'border-[#2A2F38] bg-[#141619] text-[#9CA3AF]'
                         }`}
-                      />
-                      {translate(language, `bridge.status.${bridgeStatus}`)}
-                      {bridgeStatus === 'connected' && bridgeHealth?.revitVersion
-                        ? ` · Revit ${bridgeHealth.revitVersion}`
-                        : ''}
-                      {bridgeStatus === 'connected' && bridgeHealth?.activeDocumentType
-                        ? ` (${translate(language, `bridge.docType.${bridgeHealth.activeDocumentType}`)})`
-                        : ''}
-                    </span>
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            bridgeStatus === 'connected'
+                              ? 'bg-[#4ADE80]'
+                              : bridgeStatus === 'unauthorized'
+                                ? 'bg-[#F59E0B]'
+                                : bridgeStatus === 'checking'
+                                  ? 'bg-[#60A5FA]'
+                                  : bridgeStatus === 'error'
+                                    ? 'bg-[#EF4444]'
+                                    : 'bg-[#6B7280]'
+                          }`}
+                        />
+                        {translate(language, `bridge.status.${bridgeStatus}`)}
+                        {bridgeStatus === 'connected' && bridgeHealth?.revitVersion
+                          ? ` · Revit ${bridgeHealth.revitVersion}`
+                          : ''}
+                        {bridgeStatus === 'connected' && bridgeHealth?.activeDocumentType
+                          ? ` (${translate(language, `bridge.docType.${bridgeHealth.activeDocumentType}`)})`
+                          : ''}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-[#9CA3AF]">
+                      {translate(language, 'bridge.subtitle')}
+                    </p>
                   </div>
-                  <p className="mt-1 text-[11px] text-[#9CA3AF]">
-                    {translate(language, 'bridge.subtitle')}
-                  </p>
-                </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    data-testid="bridge-settings-toggle"
-                    aria-expanded={showBridgeSettings}
-                    onClick={() => setShowBridgeSettings((prev) => !prev)}
-                    className="flex items-center gap-1 border border-[#2A2F38] bg-[#141619] px-2.5 py-1.5 font-mono-cad text-[11px] text-[#9CA3AF] hover:border-[#2563EB] hover:text-[#E5E7EB]"
-                  >
-                    <Settings2 className="h-3.5 w-3.5" />
-                    {translate(language, 'bridge.settingsToggle')}
-                  </button>
-
-                  {onCheckBridge && (
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      data-testid="bridge-check-btn"
-                      disabled={bridgeStatus === 'checking'}
-                      onClick={() => void onCheckBridge()}
-                      className="flex items-center gap-1 border border-[#2A2F38] bg-[#141619] px-2.5 py-1.5 font-mono-cad text-[11px] text-[#E5E7EB] hover:border-[#2563EB] disabled:opacity-50"
+                      data-testid="bridge-settings-toggle"
+                      aria-expanded={showBridgeSettings}
+                      onClick={() => setShowBridgeSettings((prev) => !prev)}
+                      className="flex items-center gap-1 border border-[#2A2F38] bg-[#141619] px-2.5 py-1.5 font-mono-cad text-[11px] text-[#9CA3AF] hover:border-[#2563EB] hover:text-[#E5E7EB]"
                     >
-                      <RefreshCw
-                        className={`h-3.5 w-3.5 ${bridgeStatus === 'checking' ? 'animate-spin' : ''}`}
-                      />
-                      {translate(language, 'bridge.checkBtn')}
+                      <Settings2 className="h-3.5 w-3.5" />
+                      {translate(language, 'bridge.settingsToggle')}
                     </button>
-                  )}
 
-                  <button
-                    type="button"
-                    data-testid="bridge-send-btn"
-                    disabled={!canSendViaBridge}
-                    onClick={() => void onSendToRevit?.()}
-                    className={`flex items-center gap-1.5 border px-3 py-1.5 font-mono-cad text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-                      bridgeStatus === 'connected'
-                        ? 'border-[#16A34A] bg-[#16A34A] text-white hover:bg-[#15803D]'
-                        : 'border-[#2563EB] bg-[#2563EB] text-white hover:bg-[#1D4ED8]'
-                    }`}
-                  >
-                    <Send className="h-3.5 w-3.5" />
-                    {bridgeSending
-                      ? translate(language, 'bridge.sending')
-                      : translate(language, 'bridge.sendBtn')}
-                  </button>
-                </div>
-              </div>
-
-              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <label
-                    htmlFor="bridge-action-select"
-                    className="font-mono-cad text-[11px] text-[#9CA3AF]"
-                  >
-                    {translate(language, 'bridge.actionLabel')}:
-                  </label>
-                  <select
-                    id="bridge-action-select"
-                    value={effectiveBridgeConfig.defaultAction}
-                    onChange={(e) =>
-                      onChangeBridgeConfig?.({
-                        defaultAction: e.target.value as BridgeAction,
-                      })
-                    }
-                    className="border border-[#2A2F38] bg-[#141619] px-2 py-1 font-mono-cad text-[11px] text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
-                  >
-                    <option value="generate_active_rfa">
-                      {translate(language, 'bridge.action.generate_active_rfa')}
-                    </option>
-                    <option value="create_and_load_rvt">
-                      {translate(language, 'bridge.action.create_and_load_rvt')}
-                    </option>
-                  </select>
-                </div>
-
-                <span className="inline-flex items-center gap-1 font-mono-cad text-[10px] text-[#9CA3AF]">
-                  <ShieldCheck className="h-3 w-3 text-[#60A5FA]" />
-                  127.0.0.1:{effectiveBridgeConfig.port}
-                </span>
-              </div>
-
-              {bridgeStatus === 'offline' && !showBridgeSettings && !bridgeLastResult && (
-                <p className="mt-2 text-[11px] text-[#9CA3AF]">
-                  {translate(language, 'bridge.offlineHint')}
-                </p>
-              )}
-
-              {bridgeStatus === 'unauthorized' && (
-                <p className="mt-2 text-[11px] text-[#FCD34D]">
-                  {translate(language, 'bridge.unauthorizedHint')}
-                </p>
-              )}
-
-              {showBridgeSettings && (
-                <div
-                  data-testid="bridge-settings-panel"
-                  className="mt-2.5 space-y-2.5 border border-[#2A2F38] bg-[#141619] p-2.5"
-                >
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                    <div>
-                      <label
-                        htmlFor="bridge-port"
-                        className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                    {onCheckBridge && (
+                      <button
+                        type="button"
+                        data-testid="bridge-check-btn"
+                        disabled={bridgeStatus === 'checking'}
+                        onClick={() => void onCheckBridge()}
+                        className="flex items-center gap-1 border border-[#2A2F38] bg-[#141619] px-2.5 py-1.5 font-mono-cad text-[11px] text-[#E5E7EB] hover:border-[#2563EB] disabled:opacity-50"
                       >
-                        {translate(language, 'bridge.portLabel')}
-                      </label>
-                      <input
-                        id="bridge-port"
-                        type="number"
-                        min={REVIT_BRIDGE_MIN_PORT}
-                        max={REVIT_BRIDGE_MAX_PORT}
-                        step={1}
-                        value={portDraft}
-                        onChange={(e) => setPortDraft(e.target.value)}
-                        onBlur={(e) => commitPortDraft(e.target.value)}
-                        className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <label
-                        htmlFor="bridge-token"
-                        className="block font-mono-cad text-[10px] text-[#9CA3AF]"
-                      >
-                        {translate(language, 'bridge.tokenLabel')}
-                      </label>
-                      <div className="mt-1 flex items-center gap-1">
-                        <input
-                          id="bridge-token"
-                          type={showToken ? 'text' : 'password'}
-                          autoComplete="off"
-                          spellCheck={false}
-                          value={effectiveBridgeConfig.token}
-                          placeholder={translate(language, 'bridge.tokenPlaceholder')}
-                          onChange={(e) =>
-                            onChangeBridgeConfig?.({ token: e.target.value })
-                          }
-                          className="w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB] placeholder:text-[#6B7280] focus:border-[#2563EB] focus:outline-none"
+                        <RefreshCw
+                          className={`h-3.5 w-3.5 ${bridgeStatus === 'checking' ? 'animate-spin' : ''}`}
                         />
-                        <button
-                          type="button"
-                          onClick={() => setShowToken((prev) => !prev)}
-                          aria-label={showToken ? 'Hide token' : 'Show token'}
-                          className="border border-[#2A2F38] bg-[#0E1013] p-1.5 text-[#9CA3AF] hover:text-[#E5E7EB]"
-                        >
-                          {showToken ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                        </button>
-                      </div>
-                    </div>
+                        {translate(language, 'bridge.checkBtn')}
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      data-testid="bridge-send-btn"
+                      disabled={!canSendViaBridge}
+                      onClick={() => void onSendToRevit?.()}
+                      className={`flex items-center gap-1.5 border px-3 py-1.5 font-mono-cad text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                        bridgeStatus === 'connected'
+                          ? 'border-[#16A34A] bg-[#16A34A] text-white hover:bg-[#15803D]'
+                          : 'border-[#2563EB] bg-[#2563EB] text-white hover:bg-[#1D4ED8]'
+                      }`}
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      {bridgeSending
+                        ? translate(language, 'bridge.sending')
+                        : translate(language, 'bridge.sendBtn')}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label
+                      htmlFor="bridge-action-select"
+                      className="font-mono-cad text-[11px] text-[#9CA3AF]"
+                    >
+                      {translate(language, 'bridge.actionLabel')}:
+                    </label>
+                    <select
+                      id="bridge-action-select"
+                      value={effectiveBridgeConfig.defaultAction}
+                      onChange={(e) =>
+                        onChangeBridgeConfig?.({
+                          defaultAction: e.target.value as BridgeAction,
+                        })
+                      }
+                      className="border border-[#2A2F38] bg-[#141619] px-2 py-1 font-mono-cad text-[11px] text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
+                    >
+                      <option value="generate_active_rfa">
+                        {translate(language, 'bridge.action.generate_active_rfa')}
+                      </option>
+                      <option value="create_and_load_rvt">
+                        {translate(language, 'bridge.action.create_and_load_rvt')}
+                      </option>
+                    </select>
                   </div>
 
-                  {effectiveBridgeConfig.defaultAction === 'create_and_load_rvt' ? (
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <span className="inline-flex items-center gap-1 font-mono-cad text-[10px] text-[#9CA3AF]">
+                    <ShieldCheck className="h-3 w-3 text-[#60A5FA]" />
+                    127.0.0.1:{effectiveBridgeConfig.port}
+                  </span>
+                </div>
+
+                {bridgeStatus === 'offline' && !showBridgeSettings && !bridgeLastResult && (
+                  <p className="mt-2 text-[11px] text-[#9CA3AF]">
+                    {translate(language, 'bridge.offlineHint')}
+                  </p>
+                )}
+
+                {bridgeStatus === 'unauthorized' && (
+                  <p className="mt-2 text-[11px] text-[#FCD34D]">
+                    {translate(language, 'bridge.unauthorizedHint')}
+                  </p>
+                )}
+
+                {showBridgeSettings && (
+                  <div
+                    data-testid="bridge-settings-panel"
+                    className="mt-2.5 space-y-2.5 border border-[#2A2F38] bg-[#141619] p-2.5"
+                  >
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                       <div>
                         <label
-                          htmlFor="bridge-rft-path"
+                          htmlFor="bridge-port"
                           className="block font-mono-cad text-[10px] text-[#9CA3AF]"
                         >
-                          {translate(language, 'bridge.rftPathLabel')}
+                          {translate(language, 'bridge.portLabel')}
                         </label>
                         <input
-                          id="bridge-rft-path"
-                          type="text"
-                          value={effectiveBridgeConfig.rftPath}
-                          placeholder={translate(language, 'bridge.rftPathPlaceholder')}
-                          onChange={(e) =>
-                            onChangeBridgeConfig?.({ rftPath: e.target.value })
-                          }
-                          className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-[11px] text-[#E5E7EB] placeholder:text-[#6B7280] focus:border-[#2563EB] focus:outline-none"
+                          id="bridge-port"
+                          type="number"
+                          min={REVIT_BRIDGE_MIN_PORT}
+                          max={REVIT_BRIDGE_MAX_PORT}
+                          step={1}
+                          value={portDraft}
+                          onChange={(e) => setPortDraft(e.target.value)}
+                          onBlur={(e) => commitPortDraft(e.target.value)}
+                          className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
                         />
                       </div>
-                      <div>
+
+                      <div className="sm:col-span-2">
                         <label
-                          htmlFor="bridge-save-dir"
+                          htmlFor="bridge-token"
                           className="block font-mono-cad text-[10px] text-[#9CA3AF]"
                         >
-                          {translate(language, 'bridge.saveDirLabel')}
+                          {translate(language, 'bridge.tokenLabel')}
                         </label>
-                        <input
-                          id="bridge-save-dir"
-                          type="text"
-                          value={effectiveBridgeConfig.saveDirectory}
-                          placeholder={translate(language, 'bridge.saveDirPlaceholder')}
-                          onChange={(e) =>
-                            onChangeBridgeConfig?.({ saveDirectory: e.target.value })
-                          }
-                          className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-[11px] text-[#E5E7EB] placeholder:text-[#6B7280] focus:border-[#2563EB] focus:outline-none"
-                        />
+                        <div className="mt-1 flex items-center gap-1">
+                          <input
+                            id="bridge-token"
+                            type={showToken ? 'text' : 'password'}
+                            autoComplete="off"
+                            spellCheck={false}
+                            value={effectiveBridgeConfig.token}
+                            placeholder={translate(language, 'bridge.tokenPlaceholder')}
+                            onChange={(e) =>
+                              onChangeBridgeConfig?.({ token: e.target.value })
+                            }
+                            className="w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB] placeholder:text-[#6B7280] focus:border-[#2563EB] focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowToken((prev) => !prev)}
+                            aria-label={showToken ? 'Hide token' : 'Show token'}
+                            className="border border-[#2A2F38] bg-[#0E1013] p-1.5 text-[#9CA3AF] hover:text-[#E5E7EB]"
+                          >
+                            {showToken ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                          </button>
+                        </div>
                       </div>
-                      <label className="flex items-center gap-2 text-[11px] text-[#D1D5DB] sm:col-span-2">
+                    </div>
+
+                    {effectiveBridgeConfig.defaultAction === 'create_and_load_rvt' ? (
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <div>
+                          <label
+                            htmlFor="bridge-rft-path"
+                            className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                          >
+                            {translate(language, 'bridge.rftPathLabel')}
+                          </label>
+                          <input
+                            id="bridge-rft-path"
+                            type="text"
+                            value={effectiveBridgeConfig.rftPath}
+                            placeholder={translate(language, 'bridge.rftPathPlaceholder')}
+                            onChange={(e) =>
+                              onChangeBridgeConfig?.({ rftPath: e.target.value })
+                            }
+                            className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-[11px] text-[#E5E7EB] placeholder:text-[#6B7280] focus:border-[#2563EB] focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="bridge-save-dir"
+                            className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                          >
+                            {translate(language, 'bridge.saveDirLabel')}
+                          </label>
+                          <input
+                            id="bridge-save-dir"
+                            type="text"
+                            value={effectiveBridgeConfig.saveDirectory}
+                            placeholder={translate(language, 'bridge.saveDirPlaceholder')}
+                            onChange={(e) =>
+                              onChangeBridgeConfig?.({ saveDirectory: e.target.value })
+                            }
+                            className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-[11px] text-[#E5E7EB] placeholder:text-[#6B7280] focus:border-[#2563EB] focus:outline-none"
+                          />
+                        </div>
+                        <label className="flex items-center gap-2 text-[11px] text-[#D1D5DB] sm:col-span-2">
+                          <input
+                            id="bridge-overwrite-existing"
+                            type="checkbox"
+                            checked={effectiveBridgeConfig.overwriteExisting}
+                            onChange={(e) =>
+                              onChangeBridgeConfig?.({ overwriteExisting: e.target.checked })
+                            }
+                            className="accent-[#2563EB]"
+                          />
+                          {translate(language, 'bridge.overwriteExistingLabel')}
+                        </label>
+                      </div>
+                    ) : (
+                      <label className="flex items-center gap-2 text-[11px] text-[#D1D5DB]">
                         <input
-                          id="bridge-overwrite-existing"
+                          id="bridge-replace-forms"
                           type="checkbox"
-                          checked={effectiveBridgeConfig.overwriteExisting}
+                          checked={effectiveBridgeConfig.replaceExistingForms}
                           onChange={(e) =>
-                            onChangeBridgeConfig?.({ overwriteExisting: e.target.checked })
+                            onChangeBridgeConfig?.({ replaceExistingForms: e.target.checked })
                           }
                           className="accent-[#2563EB]"
                         />
-                        {translate(language, 'bridge.overwriteExistingLabel')}
+                        {translate(language, 'bridge.replaceFormsLabel')}
                       </label>
-                    </div>
-                  ) : (
-                    <label className="flex items-center gap-2 text-[11px] text-[#D1D5DB]">
-                      <input
-                        id="bridge-replace-forms"
-                        type="checkbox"
-                        checked={effectiveBridgeConfig.replaceExistingForms}
-                        onChange={(e) =>
-                          onChangeBridgeConfig?.({ replaceExistingForms: e.target.checked })
-                        }
-                        className="accent-[#2563EB]"
-                      />
-                      {translate(language, 'bridge.replaceFormsLabel')}
-                    </label>
-                  )}
+                    )}
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2A2F38] pt-2">
-                    <label className="flex items-center gap-2 text-[11px] text-[#9CA3AF]">
-                      <input
-                        id="bridge-autoconnect"
-                        type="checkbox"
-                        checked={effectiveBridgeConfig.autoConnect}
-                        onChange={(e) =>
-                          onChangeBridgeConfig?.({ autoConnect: e.target.checked })
-                        }
-                        className="accent-[#2563EB]"
-                      />
-                      {translate(language, 'bridge.autoConnectLabel')}
-                    </label>
-                    <span className="text-[10px] text-[#6B7280]">
-                      {translate(language, 'bridge.securityNote')}
-                    </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2A2F38] pt-2">
+                      <label className="flex items-center gap-2 text-[11px] text-[#9CA3AF]">
+                        <input
+                          id="bridge-autoconnect"
+                          type="checkbox"
+                          checked={effectiveBridgeConfig.autoConnect}
+                          onChange={(e) =>
+                            onChangeBridgeConfig?.({ autoConnect: e.target.checked })
+                          }
+                          className="accent-[#2563EB]"
+                        />
+                        {translate(language, 'bridge.autoConnectLabel')}
+                      </label>
+                      <span className="text-[10px] text-[#6B7280]">
+                        {translate(language, 'bridge.securityNote')}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {bridgeLastResult && (
+                  <div
+                    role="status"
+                    data-testid="bridge-result-banner"
+                    className={`mt-2.5 border p-2 font-mono-cad text-[11px] ${
+                      bridgeLastResult.ok
+                        ? 'border-[#22C55E]/60 bg-[#22C55E]/10 text-[#BBF7D0]'
+                        : 'border-[#EF4444]/60 bg-[#EF4444]/10 text-[#FCA5A5]'
+                    }`}
+                  >
+                    <p>
+                      {bridgeLastResult.ok
+                        ? bridgeLastResult.response?.message
+                        : resolveBridgeErrorText(bridgeLastResult)}
+                    </p>
+                    {bridgeLastResult.ok && bridgeLastResult.response?.summary && (
+                      <p className="mt-1 text-[10px] text-[#86EFAC]">
+                        {translate(language, 'bridge.sentSummary', {
+                          solids: bridgeLastResult.response.summary.solids,
+                          materialParams: bridgeLastResult.response.summary.materialParams,
+                          referencePlanes: bridgeLastResult.response.summary.referencePlanes,
+                        })}
+                        {bridgeLastResult.response.summary.savedRfaPath
+                          ? ` · ${bridgeLastResult.response.summary.savedRfaPath}`
+                          : ''}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="border border-[#2A2F38] bg-[#0E1013] p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2F38] pb-2.5">
+                  <div>
+                    <h3 className="font-mono-cad text-xs font-semibold text-[#E5E7EB]">
+                      {translate(language, 'export.summaryTitle')}
+                    </h3>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono-cad text-[11px] text-[#9CA3AF]">
+                      <span>
+                        {translate(language, 'export.familyType')}:{' '}
+                        <strong className="font-medium text-[#E5E7EB]">{model.typeName}</strong>
+                      </span>
+                      <span title={model.category}>
+                        {getRevitCategoryLabel(model.category, language)}
+                      </span>
+                      <span>
+                        {translate(language, 'export.originMode')}:{' '}
+                        <strong className="font-medium text-[#E5E7EB]">
+                          {translate(language, `inspector.originMode.${model.originMode ?? 'corner'}`)}
+                        </strong>
+                      </span>
+                      <span>
+                        {translate(language, 'export.primitivesCount')}: {model.primitives.length}
+                      </span>
+                      {model.typeVariants && model.typeVariants.length > 0 && (
+                        <span data-testid="export-summary-type-variants">
+                          {translate(language, 'export.typeVariantsCount')}:{' '}
+                          <strong className="font-medium text-[#E5E7EB]">
+                            {1 + model.typeVariants.length}
+                          </strong>
+                        </span>
+                      )}
+                      {model.connectors && model.connectors.length > 0 && (
+                        <span data-testid="export-summary-mep">
+                          {translate(language, 'export.mepConnectorsCount')}:{' '}
+                          <strong className="font-medium text-[#E5E7EB]">
+                            {model.connectors.length}
+                          </strong>
+                        </span>
+                      )}
+                      {model.sharedParameters?.filePath && (
+                        <span
+                          data-testid="export-summary-shared-params"
+                          className="text-[#93C5FD]"
+                        >
+                          {translate(language, 'export.sharedParamsActive')}
+                        </span>
+                      )}
+                      <span>
+                        {translate(language, 'export.bytes')}: {(byteLength / 1024).toFixed(1)} KB
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      autoFocus
+                      onClick={handleCopy}
+                      className="flex items-center gap-1.5 border border-[#2A2F38] bg-[#141619] px-3 py-1.5 font-mono-cad text-xs text-[#E5E7EB] hover:border-[#2563EB]"
+                    >
+                      {copyState === 'copied' ? (
+                        <Check className="h-3.5 w-3.5 text-[#4ADE80]" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                      {copyState === 'copied'
+                        ? translate(language, 'export.copied')
+                        : translate(language, 'export.copy')}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleDownload}
+                      className="flex items-center gap-1.5 border border-[#2563EB] bg-[#2563EB] px-3 py-1.5 font-mono-cad text-xs font-medium text-white hover:bg-[#1D4ED8]"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      {translate(language, 'export.download')}
+                    </button>
                   </div>
                 </div>
-              )}
 
-              {bridgeLastResult && (
-                <div
-                  role="status"
-                  data-testid="bridge-result-banner"
-                  className={`mt-2.5 border p-2 font-mono-cad text-[11px] ${
-                    bridgeLastResult.ok
-                      ? 'border-[#22C55E]/60 bg-[#22C55E]/10 text-[#BBF7D0]'
-                      : 'border-[#EF4444]/60 bg-[#EF4444]/10 text-[#FCA5A5]'
-                  }`}
-                >
-                  <p>
-                    {bridgeLastResult.ok
-                      ? bridgeLastResult.response?.message
-                      : resolveBridgeErrorText(bridgeLastResult)}
-                  </p>
-                  {bridgeLastResult.ok && bridgeLastResult.response?.summary && (
-                    <p className="mt-1 text-[10px] text-[#86EFAC]">
-                      {translate(language, 'bridge.sentSummary', {
-                        solids: bridgeLastResult.response.summary.solids,
-                        materialParams: bridgeLastResult.response.summary.materialParams,
-                        referencePlanes: bridgeLastResult.response.summary.referencePlanes,
-                      })}
-                      {bridgeLastResult.response.summary.savedRfaPath
-                        ? ` · ${bridgeLastResult.response.summary.savedRfaPath}`
-                        : ''}
+                <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <div className="border border-[#2A2F38] bg-[#141619] p-2">
+                    <p className="font-mono-cad text-[11px] font-semibold text-[#93C5FD]">
+                      {translate(language, 'export.step1Title')}
                     </p>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <details className="border border-[#2A2F38] bg-[#0E1013] p-3">
-              <summary className="cursor-pointer font-mono-cad text-xs font-semibold text-[#9CA3AF] hover:text-[#E5E7EB]">
-                {translate(language, 'export.codeToggle')}
-              </summary>
-              <pre className="font-mono-cad mt-2.5 max-h-56 overflow-auto border border-[#2A2F38] bg-[#141619] p-3 text-[11px] leading-relaxed text-[#D1D5DB]">
-                {compileResult.script}
-              </pre>
-            </details>
-          </>
-        )}
-
-        <div
-          data-testid="pdf-dossier-card"
-          className="border border-[#2A2F38] bg-[#0E1013] p-3"
-        >
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
-                <h2 className="font-mono-cad text-xs font-semibold text-[#E5E7EB]">
-                  {translate(language, 'pdf.title')}
-                </h2>
-              </div>
-              <p className="mt-1 text-[11px] text-[#9CA3AF]">
-                {translate(language, 'pdf.subtitle')}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                data-testid="pdf-titleblock-toggle"
-                aria-expanded={showPdfSettings}
-                onClick={() => setShowPdfSettings((prev) => !prev)}
-                className="flex items-center gap-1 border border-[#2A2F38] bg-[#141619] px-2.5 py-1.5 font-mono-cad text-[11px] text-[#9CA3AF] hover:border-[#2563EB] hover:text-[#E5E7EB]"
-              >
-                <Settings2 className="h-3.5 w-3.5" />
-                {translate(language, 'pdf.settingsToggle')}
-              </button>
-
-              <button
-                type="button"
-                data-testid="export-pdf-dossier-btn"
-                disabled={busyFormat !== null}
-                onClick={() => void handleExportPdfDossier()}
-                className="flex items-center gap-1.5 border border-[#2563EB] bg-[#2563EB] px-3 py-1.5 font-mono-cad text-xs font-medium text-white hover:bg-[#1D4ED8] disabled:opacity-50"
-              >
-                <Download className="h-3.5 w-3.5" />
-                {busyFormat === 'pdf'
-                  ? translate(language, 'pdf.generating')
-                  : translate(language, 'pdf.downloadBtn')}
-              </button>
-            </div>
-          </div>
-
-          {showPdfSettings && (
-            <div
-              data-testid="pdf-titleblock-panel"
-              className="mt-2.5 space-y-2.5 border border-[#2A2F38] bg-[#141619] p-2.5"
-            >
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="pdf-studio-name"
-                    className="block font-mono-cad text-[10px] text-[#9CA3AF]"
-                  >
-                    {translate(language, 'pdf.studioLabel')}
-                  </label>
-                  <input
-                    id="pdf-studio-name"
-                    type="text"
-                    value={effectivePdfTitleBlock.studioName}
-                    placeholder={translate(language, 'pdf.studioPlaceholder')}
-                    onChange={(e) => updatePdfTitleBlock({ studioName: e.target.value })}
-                    className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB] placeholder:text-[#6B7280] focus:border-[#2563EB] focus:outline-none"
-                  />
+                    <p className="mt-0.5 text-[11px] text-[#9CA3AF]">
+                      {translate(language, 'export.step1Body')}
+                    </p>
+                  </div>
+                  <div className="border border-[#2A2F38] bg-[#141619] p-2">
+                    <p className="font-mono-cad text-[11px] font-semibold text-[#93C5FD]">
+                      {translate(language, 'export.step2Title')}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[#9CA3AF]">
+                      {translate(language, 'export.step2Body')}
+                    </p>
+                  </div>
+                  <div className="border border-[#2A2F38] bg-[#141619] p-2">
+                    <p className="font-mono-cad text-[11px] font-semibold text-[#93C5FD]">
+                      {translate(language, 'export.step3Title')}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[#9CA3AF]">
+                      {translate(language, 'export.step3Body')}
+                    </p>
+                  </div>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="pdf-project-name"
-                    className="block font-mono-cad text-[10px] text-[#9CA3AF]"
-                  >
-                    {translate(language, 'pdf.projectLabel')}
-                  </label>
-                  <input
-                    id="pdf-project-name"
-                    type="text"
-                    value={effectivePdfTitleBlock.projectName}
-                    placeholder={translate(language, 'pdf.projectPlaceholder')}
-                    onChange={(e) => updatePdfTitleBlock({ projectName: e.target.value })}
-                    className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB] placeholder:text-[#6B7280] focus:border-[#2563EB] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="pdf-furniture-code"
-                    className="block font-mono-cad text-[10px] text-[#9CA3AF]"
-                  >
-                    {translate(language, 'pdf.codeLabel')}
-                  </label>
-                  <input
-                    id="pdf-furniture-code"
-                    type="text"
-                    value={effectivePdfTitleBlock.furnitureCode}
-                    placeholder={translate(language, 'pdf.codePlaceholder')}
-                    onChange={(e) => updatePdfTitleBlock({ furnitureCode: e.target.value })}
-                    className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB] placeholder:text-[#6B7280] focus:border-[#2563EB] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="pdf-date"
-                    className="block font-mono-cad text-[10px] text-[#9CA3AF]"
-                  >
-                    {translate(language, 'pdf.dateLabel')}
-                  </label>
-                  <input
-                    id="pdf-date"
-                    type="date"
-                    value={effectivePdfTitleBlock.date}
-                    onChange={(e) => updatePdfTitleBlock({ date: e.target.value })}
-                    className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
-                  />
-                </div>
+                {copyState === 'failed' && (
+                  <p className="mt-2 font-mono-cad text-xs text-[#FCA5A5]">
+                    {translate(language, 'export.copyFailed')}
+                  </p>
+                )}
               </div>
 
-              <div>
-                <label
-                  htmlFor="pdf-notes"
-                  className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+              <details className="border border-[#2A2F38] bg-[#0E1013] p-3">
+                <summary className="cursor-pointer font-mono-cad text-xs font-semibold text-[#9CA3AF] hover:text-[#E5E7EB]">
+                  {translate(language, 'export.codeToggle')}
+                </summary>
+                <pre className="font-mono-cad mt-2.5 max-h-56 overflow-auto border border-[#2A2F38] bg-[#141619] p-3 text-[11px] leading-relaxed text-[#D1D5DB]">
+                  {compileResult.script}
+                </pre>
+              </details>
+            </>
+          )}
+
+          <details className="border border-[#2A2F38] bg-[#0E1013] p-3">
+            <summary className="cursor-pointer font-mono-cad text-xs font-semibold text-[#E5E7EB]">
+              {translate(language, 'export.guideToggle')}
+            </summary>
+            <div className="mt-3 space-y-3">
+              {guideSections.map((sec) => (
+                <div key={sec.title}>
+                  <h3 className="font-mono-cad text-xs font-semibold text-[#93C5FD]">
+                    {sec.title}
+                  </h3>
+                  <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-[#9CA3AF]">
+                    {sec.items.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </details>
+        </section>
+
+        {/* Section 2: Documentation, Drawings & Cut List */}
+        <section data-testid="export-section-docs" className="space-y-3 border-t border-[#2A2F38] pt-3">
+          <h2 className="font-mono-cad text-[11px] font-semibold uppercase tracking-wider text-[#93C5FD]">
+            {translate(language, 'export.sectionDocs')}
+          </h2>
+
+          <div
+            data-testid="pdf-dossier-card"
+            className="border border-[#2A2F38] bg-[#0E1013] p-3"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
+                  <h3 className="font-mono-cad text-xs font-semibold text-[#E5E7EB]">
+                    {translate(language, 'pdf.title')}
+                  </h3>
+                </div>
+                <p className="mt-1 text-[11px] text-[#9CA3AF]">
+                  {translate(language, 'pdf.subtitle')}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  data-testid="pdf-titleblock-toggle"
+                  aria-expanded={showPdfSettings}
+                  onClick={() => setShowPdfSettings((prev) => !prev)}
+                  className="flex items-center gap-1 border border-[#2A2F38] bg-[#141619] px-2.5 py-1.5 font-mono-cad text-[11px] text-[#9CA3AF] hover:border-[#2563EB] hover:text-[#E5E7EB]"
                 >
-                  {translate(language, 'pdf.notesLabel')}
-                </label>
-                <textarea
-                  id="pdf-notes"
-                  rows={2}
-                  value={effectivePdfTitleBlock.notes}
-                  placeholder={translate(language, 'pdf.notesPlaceholder')}
-                  onChange={(e) => updatePdfTitleBlock({ notes: e.target.value })}
-                  className="mt-1 w-full resize-y border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB] placeholder:text-[#6B7280] focus:border-[#2563EB] focus:outline-none"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2A2F38] pt-2">
-                <label className="flex items-center gap-2 text-[11px] text-[#D1D5DB]">
-                  <input
-                    id="pdf-include-nesting"
-                    type="checkbox"
-                    checked={effectivePdfTitleBlock.includeNestingSummary}
-                    onChange={(e) =>
-                      updatePdfTitleBlock({ includeNestingSummary: e.target.checked })
-                    }
-                    className="accent-[#2563EB]"
-                  />
-                  {translate(language, 'pdf.includeNestingLabel')}
-                </label>
+                  <Settings2 className="h-3.5 w-3.5" />
+                  {translate(language, 'pdf.settingsToggle')}
+                </button>
 
                 <button
                   type="button"
-                  data-testid="pdf-titleblock-reset-btn"
-                  onClick={resetPdfTitleBlock}
-                  className="flex items-center gap-1 border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-[10px] text-[#9CA3AF] hover:border-[#2563EB] hover:text-[#E5E7EB]"
+                  data-testid="export-pdf-dossier-btn"
+                  disabled={busyFormat !== null}
+                  onClick={() => void handleExportPdfDossier()}
+                  className="flex items-center gap-1.5 border border-[#2563EB] bg-[#2563EB] px-3 py-1.5 font-mono-cad text-xs font-medium text-white hover:bg-[#1D4ED8] disabled:opacity-50"
                 >
-                  <RotateCcw className="h-3 w-3" />
-                  {translate(language, 'pdf.resetTitleBlock')}
+                  <Download className="h-3.5 w-3.5" />
+                  {busyFormat === 'pdf'
+                    ? translate(language, 'pdf.generating')
+                    : translate(language, 'pdf.downloadBtn')}
                 </button>
               </div>
             </div>
-          )}
 
-          {pdfStatus && (
-            <div
-              role="status"
-              data-testid="pdf-dossier-status"
-              className={`mt-2.5 border p-2 font-mono-cad text-[11px] ${
-                pdfStatus.kind === 'ok'
-                  ? 'border-[#22C55E]/60 bg-[#22C55E]/10 text-[#BBF7D0]'
-                  : 'border-[#EF4444]/60 bg-[#EF4444]/10 text-[#FCA5A5]'
-              }`}
-            >
-              {pdfStatus.message}
-            </div>
-          )}
-        </div>
+            {showPdfSettings && (
+              <div
+                data-testid="pdf-titleblock-panel"
+                className="mt-2.5 space-y-2.5 border border-[#2A2F38] bg-[#141619] p-2.5"
+              >
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="pdf-studio-name"
+                      className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                    >
+                      {translate(language, 'pdf.studioLabel')}
+                    </label>
+                    <input
+                      id="pdf-studio-name"
+                      type="text"
+                      value={effectivePdfTitleBlock.studioName}
+                      placeholder={translate(language, 'pdf.studioPlaceholder')}
+                      onChange={(e) => updatePdfTitleBlock({ studioName: e.target.value })}
+                      className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB] placeholder:text-[#6B7280] focus:border-[#2563EB] focus:outline-none"
+                    />
+                  </div>
 
-        <div className="border border-[#2A2F38] bg-[#0E1013] p-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="font-mono-cad text-xs font-semibold text-[#E5E7EB]">
-              {translate(language, 'export.otherFormatsTitle')}
-            </h2>
-            <span className="text-[11px] text-[#9CA3AF]">
-              {translate(language, 'export.otherFormatsHint')}
-            </span>
+                  <div>
+                    <label
+                      htmlFor="pdf-project-name"
+                      className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                    >
+                      {translate(language, 'pdf.projectLabel')}
+                    </label>
+                    <input
+                      id="pdf-project-name"
+                      type="text"
+                      value={effectivePdfTitleBlock.projectName}
+                      placeholder={translate(language, 'pdf.projectPlaceholder')}
+                      onChange={(e) => updatePdfTitleBlock({ projectName: e.target.value })}
+                      className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB] placeholder:text-[#6B7280] focus:border-[#2563EB] focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="pdf-furniture-code"
+                      className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                    >
+                      {translate(language, 'pdf.codeLabel')}
+                    </label>
+                    <input
+                      id="pdf-furniture-code"
+                      type="text"
+                      value={effectivePdfTitleBlock.furnitureCode}
+                      placeholder={translate(language, 'pdf.codePlaceholder')}
+                      onChange={(e) => updatePdfTitleBlock({ furnitureCode: e.target.value })}
+                      className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB] placeholder:text-[#6B7280] focus:border-[#2563EB] focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="pdf-date"
+                      className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                    >
+                      {translate(language, 'pdf.dateLabel')}
+                    </label>
+                    <input
+                      id="pdf-date"
+                      type="date"
+                      value={effectivePdfTitleBlock.date}
+                      onChange={(e) => updatePdfTitleBlock({ date: e.target.value })}
+                      className="mt-1 w-full border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="pdf-notes"
+                    className="block font-mono-cad text-[10px] text-[#9CA3AF]"
+                  >
+                    {translate(language, 'pdf.notesLabel')}
+                  </label>
+                  <textarea
+                    id="pdf-notes"
+                    rows={2}
+                    value={effectivePdfTitleBlock.notes}
+                    placeholder={translate(language, 'pdf.notesPlaceholder')}
+                    onChange={(e) => updatePdfTitleBlock({ notes: e.target.value })}
+                    className="mt-1 w-full resize-y border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB] placeholder:text-[#6B7280] focus:border-[#2563EB] focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2A2F38] pt-2">
+                  <label className="flex items-center gap-2 text-[11px] text-[#D1D5DB]">
+                    <input
+                      id="pdf-include-nesting"
+                      type="checkbox"
+                      checked={effectivePdfTitleBlock.includeNestingSummary}
+                      onChange={(e) =>
+                        updatePdfTitleBlock({ includeNestingSummary: e.target.checked })
+                      }
+                      className="accent-[#2563EB]"
+                    />
+                    {translate(language, 'pdf.includeNestingLabel')}
+                  </label>
+
+                  <button
+                    type="button"
+                    data-testid="pdf-titleblock-reset-btn"
+                    onClick={resetPdfTitleBlock}
+                    className="flex items-center gap-1 border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-[10px] text-[#9CA3AF] hover:border-[#2563EB] hover:text-[#E5E7EB]"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    {translate(language, 'pdf.resetTitleBlock')}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {pdfStatus && (
+              <div
+                role="status"
+                data-testid="pdf-dossier-status"
+                className={`mt-2.5 border p-2 font-mono-cad text-[11px] ${
+                  pdfStatus.kind === 'ok'
+                    ? 'border-[#22C55E]/60 bg-[#22C55E]/10 text-[#BBF7D0]'
+                    : 'border-[#EF4444]/60 bg-[#EF4444]/10 text-[#FCA5A5]'
+                }`}
+              >
+                {pdfStatus.message}
+              </div>
+            )}
           </div>
 
-          <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {(
               [
-                { id: 'glb', ext: '.GLB', key: 'export.formatGlb', Icon: Box },
-                { id: 'usdz', ext: '.USDZ', key: 'export.formatUsdz', Icon: Smartphone },
-                { id: 'ifc', ext: '.IFC', key: 'export.formatIfc', Icon: Globe },
-                { id: 'dxf', ext: '.DXF', key: 'export.formatDxf', Icon: Layers },
                 { id: 'svg', ext: '.SVG', key: 'export.formatSvg', Icon: PenTool },
+                { id: 'dxf', ext: '.DXF', key: 'export.formatDxf', Icon: Layers },
                 { id: 'csv', ext: '.CSV', key: 'export.formatCsv', Icon: FileSpreadsheet },
-                { id: 'stl', ext: '.STL', key: 'export.formatStl', Icon: Printer },
-                { id: 'obj', ext: '.OBJ', key: 'export.formatObj', Icon: Box },
                 {
                   id: 'shared_params',
                   ext: '.TXT',
@@ -1044,18 +1065,61 @@ export function ExportModal({
               <button
                 key={id}
                 type="button"
+                data-testid={id === 'shared_params' ? 'export-shared-params-btn' : undefined}
+                disabled={busyFormat !== null}
+                onClick={() => void handleOptionalExport(id)}
+                className="flex items-start gap-2 border border-[#2A2F38] bg-[#0E1013] px-2.5 py-2 text-left transition-colors hover:border-[#2563EB] disabled:opacity-50"
+              >
+                <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
+                <span className="min-w-0">
+                  <span className="font-mono-cad block text-xs font-semibold text-[#E5E7EB]">
+                    {ext}
+                  </span>
+                  <span className="block truncate text-[10px] text-[#9CA3AF]">
+                    {busyFormat === id
+                      ? translate(language, 'export.generatingFormat')
+                      : translate(language, key)}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* Section 3: OpenBIM & 3D Interoperability */}
+        <section data-testid="export-section-interop" className="space-y-2.5 border-t border-[#2A2F38] pt-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-mono-cad text-[11px] font-semibold uppercase tracking-wider text-[#93C5FD]">
+              {translate(language, 'export.sectionInterop')}
+            </h2>
+            <span className="text-[11px] text-[#9CA3AF]">
+              {translate(language, 'export.otherFormatsHint')}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {(
+              [
+                { id: 'ifc', ext: '.IFC', key: 'export.formatIfc', Icon: Globe },
+                { id: 'glb', ext: '.GLB', key: 'export.formatGlb', Icon: Box },
+                { id: 'usdz', ext: '.USDZ', key: 'export.formatUsdz', Icon: Smartphone },
+                { id: 'stl', ext: '.STL', key: 'export.formatStl', Icon: Printer },
+                { id: 'obj', ext: '.OBJ', key: 'export.formatObj', Icon: Box },
+              ] as const
+            ).map(({ id, ext, key, Icon }) => (
+              <button
+                key={id}
+                type="button"
                 data-testid={
-                  id === 'shared_params'
-                    ? 'export-shared-params-btn'
-                    : id === 'usdz'
-                      ? 'export-usdz-btn'
-                      : id === 'ifc'
-                        ? 'export-ifc-btn'
-                        : undefined
+                  id === 'usdz'
+                    ? 'export-usdz-btn'
+                    : id === 'ifc'
+                      ? 'export-ifc-btn'
+                      : undefined
                 }
                 disabled={busyFormat !== null}
                 onClick={() => void handleOptionalExport(id)}
-                className="flex items-start gap-2 border border-[#2A2F38] bg-[#141619] px-2.5 py-2 text-left transition-colors hover:border-[#2563EB] disabled:opacity-50"
+                className="flex items-start gap-2 border border-[#2A2F38] bg-[#0E1013] px-2.5 py-2 text-left transition-colors hover:border-[#2563EB] disabled:opacity-50"
               >
                 <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
                 <span className="min-w-0">
@@ -1075,27 +1139,7 @@ export function ExportModal({
           {otherError && (
             <p className="mt-2 font-mono-cad text-xs text-[#FCA5A5]">{otherError}</p>
           )}
-        </div>
-
-        <details className="border border-[#2A2F38] bg-[#0E1013] p-3">
-          <summary className="cursor-pointer font-mono-cad text-xs font-semibold text-[#E5E7EB]">
-            {translate(language, 'export.guideToggle')}
-          </summary>
-          <div className="mt-3 space-y-3">
-            {guideSections.map((sec) => (
-              <div key={sec.title}>
-                <h2 className="font-mono-cad text-xs font-semibold text-[#93C5FD]">
-                  {sec.title}
-                </h2>
-                <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-[#9CA3AF]">
-                  {sec.items.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </details>
+        </section>
       </div>
     </dialog>
   );

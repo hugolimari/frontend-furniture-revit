@@ -4,13 +4,18 @@ import {
   Blocks,
   Box as BoxIcon,
   CheckCircle2,
+  ChevronRight,
   Copy,
   Download,
   FilePlus2,
   Plus,
+  Redo2,
   Repeat,
+  RotateCcw,
   Save,
+  SlidersHorizontal,
   Trash2,
+  Undo2,
   Upload,
   X,
 } from 'lucide-react';
@@ -21,13 +26,19 @@ import {
   CustomTemplatePreviewResult,
   CustomTemplateSpecV1,
   encodePartPathKey,
+  getRevitCategoryLabel,
   Language,
+  ParamValue,
   parseCustomTemplateJson,
   RevitCategoryId,
   TEMPLATE_ENVIRONMENTS,
   TemplateEnvironment,
+  toSnakeCaseIdentifier,
+  UnitMode,
 } from '../../core';
 import { translate } from '../../i18n/strings';
+import { generateUniqueCustomTemplateId } from '../../services/customTemplates';
+import { DraggableNumberInput } from '../DraggableNumberInput';
 import {
   appendPartItemAtParent,
   buildScopeSuggestions,
@@ -36,6 +47,7 @@ import {
   createDefaultRepeatBlock,
   flattenPartTree,
   getPartItemAtPath,
+  isIntegerCountParam,
   PartPath,
   removePartItemAtPath,
   updatePartItemAtPath,
@@ -49,9 +61,20 @@ type BuilderTab = 'parts' | 'params' | 'materials' | 'meta';
 
 interface CustomTemplateBuilderPanelProps {
   language: Language;
+  unitMode?: UnitMode;
   savedSpecs: readonly CustomTemplateSpecV1[];
   draftSpec: CustomTemplateSpecV1;
   preview: CustomTemplatePreviewResult;
+  testParams?: Record<string, ParamValue>;
+  hasCustomTestParams?: boolean;
+  onChangeTestParam?: (paramId: string, value: ParamValue) => void;
+  onResetTestParams?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  draftNotice?: 'restored' | 'native_choice' | null;
+  onDismissDraftNotice?: () => void;
   selectedPartPath: PartPath | null;
   onSelectPartPath: (path: PartPath | null) => void;
   onChangeDraftSpec: (next: CustomTemplateSpecV1) => void;
@@ -86,9 +109,20 @@ const ADDABLE_PART_KINDS: Array<{ kind: CustomPartSpec['kind']; label: string }>
 
 export function CustomTemplateBuilderPanel({
   language,
+  unitMode = 'm',
   savedSpecs,
   draftSpec,
   preview,
+  testParams,
+  hasCustomTestParams = false,
+  onChangeTestParam,
+  onResetTestParams,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
+  draftNotice = null,
+  onDismissDraftNotice,
   selectedPartPath,
   onSelectPartPath,
   onChangeDraftSpec,
@@ -106,7 +140,17 @@ export function CustomTemplateBuilderPanel({
   const [newPartKind, setNewPartKind] = useState<CustomPartSpec['kind']>('box');
   const [rawJsonText, setRawJsonText] = useState(() => JSON.stringify(draftSpec, null, 2));
   const [rawJsonError, setRawJsonError] = useState<string | null>(null);
+  const [manualIdLocked, setManualIdLocked] = useState(false);
+  const lastAutoIdRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const otherLang: Language = language === 'es' ? 'en' : 'es';
+
+  useEffect(() => {
+    if (draftSpec.id !== lastAutoIdRef.current) {
+      setManualIdLocked(false);
+      lastAutoIdRef.current = null;
+    }
+  }, [draftSpec.id]);
 
   useEffect(() => {
     if (activeTab === 'meta') {
@@ -225,16 +269,103 @@ export function CustomTemplateBuilderPanel({
           </p>
         </div>
 
-        <button
-          type="button"
-          data-testid="builder-close-btn"
-          aria-label={translate(language, 'builder.close')}
-          onClick={onClose}
-          className="border border-[#2A2F38] bg-[#0E1013] p-1 text-[#9CA3AF] hover:text-[#E5E7EB]"
-        >
-          <X className="h-4 w-4" />
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          {onUndo && onRedo && (
+            <>
+              <button
+                type="button"
+                data-testid="builder-undo-btn"
+                disabled={!canUndo}
+                aria-label={translate(language, 'topbar.undo')}
+                title={translate(language, 'topbar.undoTitle')}
+                onClick={onUndo}
+                className="border border-[#2A2F38] bg-[#0E1013] p-1 text-[#9CA3AF] hover:border-[#2563EB] hover:text-[#E5E7EB] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                data-testid="builder-redo-btn"
+                disabled={!canRedo}
+                aria-label={translate(language, 'topbar.redo')}
+                title={translate(language, 'topbar.redoTitle')}
+                onClick={onRedo}
+                className="border border-[#2A2F38] bg-[#0E1013] p-1 text-[#9CA3AF] hover:border-[#2563EB] hover:text-[#E5E7EB] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Redo2 className="h-3.5 w-3.5" />
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            data-testid="builder-close-btn"
+            aria-label={translate(language, 'builder.close')}
+            onClick={onClose}
+            className="border border-[#2A2F38] bg-[#0E1013] p-1 text-[#9CA3AF] hover:text-[#E5E7EB]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       </div>
+
+      {/* Resumed Draft / Native Template Quick-Choice Notice */}
+      {draftNotice && (
+        <div
+          role="status"
+          data-testid="builder-draft-notice"
+          data-notice-kind={draftNotice}
+          className="space-y-1.5 border-b border-[#2563EB]/40 bg-[#101A2E] px-3.5 py-2 text-[11px] text-[#DBEAFE]"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <span>
+              {translate(
+                language,
+                draftNotice === 'restored' ? 'builder.draft.restored' : 'builder.draft.nativeChoice'
+              )}
+            </span>
+            {onDismissDraftNotice && (
+              <button
+                type="button"
+                aria-label={translate(language, 'builder.draft.dismiss')}
+                onClick={onDismissDraftNotice}
+                className="shrink-0 text-[#93C5FD] hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              data-testid="builder-notice-new-btn"
+              onClick={onNewBlank}
+              className="border border-[#3B82F6]/60 bg-[#0E1013] px-2 py-0.5 font-mono-cad text-[10px] text-[#93C5FD] hover:border-[#60A5FA] hover:text-white"
+            >
+              {translate(language, 'builder.newBlank')}
+            </button>
+            {CUSTOM_EXAMPLE_SPECS[0] && (
+              <button
+                type="button"
+                data-testid="builder-notice-example-btn"
+                onClick={() => onDuplicateExample(CUSTOM_EXAMPLE_SPECS[0])}
+                className="border border-[#3B82F6]/60 bg-[#0E1013] px-2 py-0.5 font-mono-cad text-[10px] text-[#93C5FD] hover:border-[#60A5FA] hover:text-white"
+              >
+                {translate(language, 'builder.duplicateFromExample')}
+              </button>
+            )}
+            {savedSpecs.length > 0 && (
+              <button
+                type="button"
+                data-testid="builder-notice-saved-btn"
+                onClick={() => onLoadSavedSpec(savedSpecs[0].id)}
+                className="border border-[#3B82F6]/60 bg-[#0E1013] px-2 py-0.5 font-mono-cad text-[10px] text-[#93C5FD] hover:border-[#60A5FA] hover:text-white"
+              >
+                {translate(language, 'builder.draft.editSaved')} ({savedSpecs.length})
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Template Lifecycle Toolbar: Saved Select + New / Duplicate Examples + Import/Export/Save */}
       <div className="space-y-2 border-b border-[#2A2F38] bg-[#0E1013] px-3.5 py-2.5">
@@ -445,6 +576,126 @@ export function CustomTemplateBuilderPanel({
         )}
       </div>
 
+      {/* Live Interactive "Probar mueble (Vista previa)" Accordion */}
+      <details
+        data-testid="builder-test-accordion"
+        className="group border-b border-[#2A2F38] bg-[#101318]"
+      >
+        <summary
+          data-testid="builder-test-accordion-summary"
+          className="flex cursor-pointer list-none items-center gap-1.5 px-3.5 py-2 font-mono-cad text-[11px] font-medium text-[#DBEAFE] select-none hover:bg-[#171C24] [&::-webkit-details-marker]:hidden"
+        >
+          <ChevronRight
+            aria-hidden="true"
+            className="h-3.5 w-3.5 shrink-0 text-[#60A5FA] transition-transform group-open:rotate-90"
+          />
+          <SlidersHorizontal aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
+          <span className="truncate">{translate(language, 'builder.test.title')}</span>
+          {hasCustomTestParams && (
+            <span className="ml-auto shrink-0 border border-[#2563EB]/60 bg-[#2563EB]/20 px-1.5 py-0 text-[9px] text-[#93C5FD]">
+              LIVE
+            </span>
+          )}
+        </summary>
+
+        <div className="space-y-2 border-t border-[#2A2F38]/80 bg-[#0E1013]/80 px-3.5 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] text-[#9CA3AF]">
+              {translate(language, 'builder.test.hint')}
+            </span>
+            {onResetTestParams && (
+              <button
+                type="button"
+                data-testid="builder-test-reset-btn"
+                disabled={!hasCustomTestParams}
+                onClick={onResetTestParams}
+                className="flex shrink-0 items-center gap-1 border border-[#2A2F38] bg-[#141619] px-2 py-0.5 font-mono-cad text-[10px] text-[#D1D5DB] hover:border-[#2563EB] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <RotateCcw className="h-2.5 w-2.5" />
+                {translate(language, 'builder.test.reset')}
+              </button>
+            )}
+          </div>
+
+          {draftSpec.params.length === 0 ? (
+            <p className="text-[11px] text-[#9CA3AF]">
+              {translate(language, 'builder.test.empty')}
+            </p>
+          ) : (
+            <div className="max-h-56 overflow-y-auto pr-1">
+              {draftSpec.params.map((desc) => {
+                const rawVal = testParams?.[desc.id] ?? desc.defaultValue;
+                const resolvedVal = preview.resolvedParams[desc.id] ?? rawVal;
+
+                if (desc.kind === 'number') {
+                  const isCount = isIntegerCountParam(desc, draftSpec);
+                  return (
+                    <DraggableNumberInput
+                      key={desc.id}
+                      id={`builder-test-param-${desc.id}`}
+                      label={desc.label[language] || desc.id}
+                      value={Number(rawVal)}
+                      appliedValue={
+                        typeof resolvedVal === 'number' ? Number(resolvedVal) : undefined
+                      }
+                      min={desc.min ?? 0.01}
+                      max={desc.max ?? 10}
+                      step={desc.step ?? 0.05}
+                      isCount={isCount}
+                      unitMode={unitMode}
+                      language={language}
+                      onChange={(next) => onChangeTestParam?.(desc.id, next)}
+                    />
+                  );
+                }
+
+                if (desc.kind === 'boolean') {
+                  return (
+                    <label
+                      key={desc.id}
+                      className="flex cursor-pointer items-center justify-between border-b border-[#2A2F38] py-2 text-xs text-[#D1D5DB] last:border-b-0"
+                    >
+                      <span>{desc.label[language] || desc.id}</span>
+                      <input
+                        type="checkbox"
+                        data-testid={`builder-test-param-${desc.id}`}
+                        checked={Boolean(rawVal)}
+                        onChange={(e) => onChangeTestParam?.(desc.id, e.target.checked)}
+                        className="h-4 w-4 cursor-pointer accent-[#2563EB]"
+                      />
+                    </label>
+                  );
+                }
+
+                return (
+                  <div
+                    key={desc.id}
+                    className="flex items-center justify-between border-b border-[#2A2F38] py-2 text-xs last:border-b-0"
+                  >
+                    <label htmlFor={`builder-test-param-${desc.id}`} className="text-[#D1D5DB]">
+                      {desc.label[language] || desc.id}
+                    </label>
+                    <select
+                      id={`builder-test-param-${desc.id}`}
+                      data-testid={`builder-test-param-${desc.id}`}
+                      value={String(rawVal)}
+                      onChange={(e) => onChangeTestParam?.(desc.id, e.target.value)}
+                      className="border border-[#2A2F38] bg-[#141619] px-2 py-1 text-xs text-[#E5E7EB]"
+                    >
+                      {(desc.options ?? []).map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label[language] || opt.value}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </details>
+
       {/* Section Tabs */}
       <div
         role="tablist"
@@ -617,6 +868,7 @@ export function CustomTemplateBuilderPanel({
                   item={selectedItem}
                   partPath={selectedPartPath}
                   language={language}
+                  unitMode={unitMode}
                   scopeValues={preview.scopeValues}
                   partDiagnostics={selectedPartDiagnostics}
                   onChangeItem={handleUpdateSelectedItem}
@@ -635,6 +887,7 @@ export function CustomTemplateBuilderPanel({
           <ParamsAndLogicTab
             spec={draftSpec}
             language={language}
+            unitMode={unitMode}
             scopeValues={preview.scopeValues}
             onChangeSpec={onChangeDraftSpec}
           />
@@ -644,6 +897,7 @@ export function CustomTemplateBuilderPanel({
           <MaterialsAndSymbolicTab
             spec={draftSpec}
             language={language}
+            unitMode={unitMode}
             scopeValues={preview.scopeValues}
             onChangeSpec={onChangeDraftSpec}
           />
@@ -658,48 +912,37 @@ export function CustomTemplateBuilderPanel({
 
               <div className="grid grid-cols-2 gap-2">
                 <label className="col-span-2 flex flex-col gap-0.5">
-                  <span className="font-mono-cad text-[10px] text-[#9CA3AF]">Template ID</span>
+                  <span className="font-mono-cad text-[10px] text-[#9CA3AF]">
+                    {translate(language, 'builder.meta.name')}
+                  </span>
                   <input
                     type="text"
-                    data-testid="builder-meta-id"
-                    value={draftSpec.id}
-                    autoCorrect="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    onChange={(e) => onChangeDraftSpec({ ...draftSpec, id: e.target.value })}
-                    className="border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB]"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-0.5">
-                  <span className="font-mono-cad text-[10px] text-[#9CA3AF]">Nombre (ES)</span>
-                  <input
-                    type="text"
-                    data-testid="builder-meta-label-es"
-                    value={draftSpec.label.es}
-                    onChange={(e) =>
+                    data-testid="builder-meta-name"
+                    value={draftSpec.label[language]}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      let nextId = draftSpec.id;
+                      const canAutoId =
+                        !isSavedSpec &&
+                        !manualIdLocked &&
+                        (draftSpec.id.startsWith('custom_mueble') ||
+                          draftSpec.id === lastAutoIdRef.current);
+                      if (canAutoId && val.trim().length > 0) {
+                        const existingIds = new Set(savedSpecs.map((s) => s.id));
+                        const slug = generateUniqueCustomTemplateId(
+                          toSnakeCaseIdentifier(val, 'custom_mueble'),
+                          existingIds
+                        );
+                        nextId = slug;
+                        lastAutoIdRef.current = slug;
+                      }
                       onChangeDraftSpec({
                         ...draftSpec,
-                        label: { ...draftSpec.label, es: e.target.value },
-                      })
-                    }
-                    className="border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-xs text-[#E5E7EB]"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-0.5">
-                  <span className="font-mono-cad text-[10px] text-[#9CA3AF]">Name (EN)</span>
-                  <input
-                    type="text"
-                    data-testid="builder-meta-label-en"
-                    value={draftSpec.label.en}
-                    onChange={(e) =>
-                      onChangeDraftSpec({
-                        ...draftSpec,
-                        label: { ...draftSpec.label, en: e.target.value },
-                      })
-                    }
-                    className="border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-xs text-[#E5E7EB]"
+                        id: nextId,
+                        label: { es: val, en: val },
+                      });
+                    }}
+                    className="border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-xs text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
                   />
                 </label>
 
@@ -724,9 +967,15 @@ export function CustomTemplateBuilderPanel({
                 </label>
 
                 <label className="flex flex-col gap-0.5">
-                  <span className="font-mono-cad text-[10px] text-[#9CA3AF]">Revit Category</span>
+                  <span
+                    title="BuiltInCategory"
+                    className="font-mono-cad text-[10px] text-[#9CA3AF]"
+                  >
+                    {translate(language, 'inspector.categoryLabel')}
+                  </span>
                   <select
                     value={draftSpec.defaultCategory}
+                    title={draftSpec.defaultCategory}
                     onChange={(e) =>
                       onChangeDraftSpec({
                         ...draftSpec,
@@ -737,41 +986,98 @@ export function CustomTemplateBuilderPanel({
                   >
                     {REVIT_CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
-                        {cat}
+                        {getRevitCategoryLabel(cat, language)}
                       </option>
                     ))}
                   </select>
                 </label>
 
                 <label className="col-span-2 flex flex-col gap-0.5">
-                  <span className="font-mono-cad text-[10px] text-[#9CA3AF]">Descripción (ES)</span>
+                  <span className="font-mono-cad text-[10px] text-[#9CA3AF]">
+                    {translate(language, 'builder.meta.description')}
+                  </span>
                   <input
                     type="text"
-                    value={draftSpec.description.es}
-                    onChange={(e) =>
+                    data-testid="builder-meta-description"
+                    value={draftSpec.description[language]}
+                    onChange={(e) => {
+                      const val = e.target.value;
                       onChangeDraftSpec({
                         ...draftSpec,
-                        description: { ...draftSpec.description, es: e.target.value },
-                      })
-                    }
+                        description: { es: val, en: val },
+                      });
+                    }}
                     className="border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-xs text-[#E5E7EB]"
                   />
                 </label>
 
-                <label className="col-span-2 flex flex-col gap-0.5">
-                  <span className="font-mono-cad text-[10px] text-[#9CA3AF]">Description (EN)</span>
-                  <input
-                    type="text"
-                    value={draftSpec.description.en}
-                    onChange={(e) =>
-                      onChangeDraftSpec({
-                        ...draftSpec,
-                        description: { ...draftSpec.description, en: e.target.value },
-                      })
-                    }
-                    className="border border-[#2A2F38] bg-[#0E1013] px-2 py-1 text-xs text-[#E5E7EB]"
-                  />
-                </label>
+                {/* Collapsible Technical ID & Second Language */}
+                <details
+                  data-testid="builder-meta-advanced-details"
+                  className="col-span-2 border border-[#2A2F38] bg-[#0E1013]/60 p-2 text-[10px] text-[#9CA3AF]"
+                >
+                  <summary
+                    data-testid="builder-meta-advanced-summary"
+                    className="flex cursor-pointer select-none items-center justify-between gap-2 font-mono-cad text-[10px] text-[#9CA3AF] hover:text-[#E5E7EB]"
+                  >
+                    <span>{translate(language, 'builder.meta.advancedToggle')}</span>
+                    <span className="truncate font-mono-cad text-[10px] text-[#60A5FA]">
+                      {draftSpec.id}
+                    </span>
+                  </summary>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <label className="col-span-2 flex flex-col gap-0.5">
+                      <span className="font-mono-cad text-[10px] text-[#9CA3AF]">Template ID</span>
+                      <input
+                        type="text"
+                        data-testid="builder-meta-id"
+                        value={draftSpec.id}
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        onChange={(e) => {
+                          setManualIdLocked(true);
+                          lastAutoIdRef.current = null;
+                          onChangeDraftSpec({ ...draftSpec, id: e.target.value });
+                        }}
+                        className="border border-[#2A2F38] bg-[#141619] px-2 py-1 font-mono-cad text-xs text-[#E5E7EB]"
+                      />
+                    </label>
+                    <label className="col-span-2 flex flex-col gap-0.5">
+                      <span className="font-mono-cad text-[10px] text-[#9CA3AF]">
+                        {translate(language, 'builder.meta.otherLangName')}
+                      </span>
+                      <input
+                        type="text"
+                        data-testid={`builder-meta-label-${otherLang}`}
+                        value={draftSpec.label[otherLang]}
+                        onChange={(e) =>
+                          onChangeDraftSpec({
+                            ...draftSpec,
+                            label: { ...draftSpec.label, [otherLang]: e.target.value },
+                          })
+                        }
+                        className="border border-[#2A2F38] bg-[#141619] px-2 py-1 text-xs text-[#E5E7EB]"
+                      />
+                    </label>
+                    <label className="col-span-2 flex flex-col gap-0.5">
+                      <span className="font-mono-cad text-[10px] text-[#9CA3AF]">
+                        {translate(language, 'builder.meta.otherLangDesc')}
+                      </span>
+                      <input
+                        type="text"
+                        value={draftSpec.description[otherLang]}
+                        onChange={(e) =>
+                          onChangeDraftSpec({
+                            ...draftSpec,
+                            description: { ...draftSpec.description, [otherLang]: e.target.value },
+                          })
+                        }
+                        className="border border-[#2A2F38] bg-[#141619] px-2 py-1 text-xs text-[#E5E7EB]"
+                      />
+                    </label>
+                  </div>
+                </details>
               </div>
 
               <FormulaInput

@@ -3,6 +3,7 @@ import { Blocks, Check, LayoutGrid, Pencil, Search, X } from 'lucide-react';
 import {
   countTemplatesByEnvironment,
   filterTemplatesCatalog,
+  getRevitCategoryLabel,
   getTemplateEnvironment,
   getTemplateEnvironmentLabel,
   getTemplateThumbnailData,
@@ -452,7 +453,9 @@ export function TemplateCatalogModal({
                       </div>
 
                       <div className="mt-2.5 flex items-center justify-between border-t border-[#2A2F38]/80 pt-2 font-mono-cad text-[10px] text-[#6B7280]">
-                        <span>{tpl.defaultCategory}</span>
+                        <span title={tpl.defaultCategory}>
+                          {getRevitCategoryLabel(tpl.defaultCategory, language)}
+                        </span>
                         <span>
                           {translate(language, 'catalog.solidsBadge', {
                             count: thumb.primitiveCount,

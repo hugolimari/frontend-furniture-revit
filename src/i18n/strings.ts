@@ -271,6 +271,9 @@ export type UiMessageKey =
   | 'export.errorTitle'
   | 'export.bytes'
   | 'export.primitivesCount'
+  | 'export.sectionRevit'
+  | 'export.sectionDocs'
+  | 'export.sectionInterop'
   | 'export.otherFormatsTitle'
   | 'export.otherFormatsHint'
   | 'export.formatGlb'
@@ -402,6 +405,30 @@ export type UiMessageKey =
   | 'builder.formula.availableVars'
   | 'builder.formula.invalid'
   | 'builder.emptySavedHint'
+  | 'builder.test.title'
+  | 'builder.test.reset'
+  | 'builder.test.hint'
+  | 'builder.test.empty'
+  | 'builder.draft.restored'
+  | 'builder.draft.nativeChoice'
+  | 'builder.draft.editSaved'
+  | 'builder.draft.dismiss'
+  | 'builder.params.name'
+  | 'builder.params.isCount'
+  | 'builder.params.advancedToggle'
+  | 'builder.params.otherLang'
+  | 'builder.params.varNamePlaceholder'
+  | 'builder.params.renameError'
+  | 'builder.materials.name'
+  | 'builder.materials.fineTune'
+  | 'builder.materials.otherLang'
+  | 'builder.meta.name'
+  | 'builder.meta.description'
+  | 'builder.meta.advancedToggle'
+  | 'builder.meta.otherLangName'
+  | 'builder.meta.otherLangDesc'
+  | 'builder.angles.degHint'
+  | 'builder.angles.radHint'
   | 'topbar.mode.furniture'
   | 'topbar.mode.room'
   | 'topbar.modeLabel'
@@ -592,7 +619,7 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'topbar.reset': 'Restablecer',
     'topbar.importJson': 'Importar JSON',
     'topbar.exportJson': 'Guardar JSON',
-    'topbar.export': 'Exportar .py',
+    'topbar.export': 'Exportar',
     'topbar.actionsMenu': 'Archivo',
     'topbar.toggleInspector': 'Mostrar u ocultar panel lateral',
     'topbar.bridgeStatus': 'Puente Revit',
@@ -618,7 +645,7 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'share.copyFailedBanner': 'No se pudo copiar el enlace al portapapeles.',
     'pdf.title': 'Ficha Técnica / Dossier PDF Multipágina',
     'pdf.subtitle':
-      'Captura 3D limpia, planta y alzados acotados, identidad BIM, acabados con muestra de color, BOM y planchas/costos (carga diferida).',
+      'Captura 3D limpia, planta y alzados acotados, identidad BIM, acabados con muestra de color, despiece y costos.',
     'pdf.downloadBtn': 'Descargar Ficha PDF',
     'pdf.generating': 'Generando PDF...',
     'pdf.settingsToggle': 'Membrete / Cajetín',
@@ -631,7 +658,7 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'pdf.dateLabel': 'Fecha',
     'pdf.notesLabel': 'Notas técnicas (opcional)',
     'pdf.notesPlaceholder': 'Observaciones de instalación, herrajes o acabados...',
-    'pdf.includeNestingLabel': 'Incluir resumen de planchas, tapacantos y costos (Parte 5)',
+    'pdf.includeNestingLabel': 'Incluir resumen de planchas, tapacantos y costos',
     'pdf.resetTitleBlock': 'Restablecer membrete',
     'pdf.generatedSuccess': 'Ficha Técnica PDF generada ({pages} páginas).',
     'pdf.generatedError': 'No se pudo generar la Ficha Técnica PDF.',
@@ -716,9 +743,9 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'cutting.colUnitPrice': 'Precio unit.',
     'cutting.colSubtotal': 'Subtotal',
     'cutting.colBasis': 'Base de cálculo',
-    'bridge.title': 'Puente Directo Revit (1 clic · JSON seguro)',
+    'bridge.title': 'Puente Directo Revit (1 clic)',
     'bridge.subtitle':
-      'Envía el ModelIR validado directo a 127.0.0.1 sin copiar/pegar .py (cero ejecución remota de Python).',
+      'Envía el mueble directamente a Revit abierto en tu PC sin descargar archivos intermedios.',
     'bridge.status.offline': 'Apagado (solo web)',
     'bridge.status.checking': 'Verificando...',
     'bridge.status.unauthorized': 'Token requerido',
@@ -766,7 +793,7 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'presets.clampedNotice': 'Preset cargado con {count} parámetro(s) ajustado(s) al rango permitido.',
     'tabs.parameters': 'Parámetros',
     'tabs.materials': 'Materiales',
-    'tabs.revit': 'Revit / LOD',
+    'tabs.revit': 'Revit / BIM',
     'inspector.manualHintTitle': 'Medidas estándar y edición manual',
     'inspector.manualHintBody':
       'Las barras deslizan entre medidas estándar recomendadas. Si deseas otra medida, escribe el número directamente; solo se limitará si rompe una holgura física o lógica.',
@@ -782,7 +809,7 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'inspector.materialFinishPalette': 'Acabado rápido',
     'inspector.materialShininess': 'Brillo (Shininess)',
     'inspector.materialSmoothness': 'Suavidad (Smoothness)',
-    'inspector.categoryLabel': 'Categoría Revit (BuiltInCategory)',
+    'inspector.categoryLabel': 'Categoría BIM / Revit',
     'inspector.originModeTitle': 'Punto de inserción (Origen 0,0,0)',
     'inspector.originModeHint':
       'Desplaza el mueble respecto a la tríada (0,0,0) en visor 3D, Revit, DXF y SVG.',
@@ -790,30 +817,30 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'inspector.originMode.back-center': 'Centro posterior',
     'inspector.originMode.center': 'Centro',
     'inspector.materialParamsTitle': 'Parámetros de material editables (Tipo)',
-    'inspector.materialParamsScope': 'Tipo -> GroupTypeId.Materials (MATERIAL_ID_PARAM)',
-    'inspector.identityTitle': 'Identidad de Tipo BIM (Revit)',
+    'inspector.materialParamsScope': 'Editables por tipo en propiedades de Material de Revit',
+    'inspector.identityTitle': 'Identidad de Tipo BIM',
     'inspector.identityReset': 'Restablecer auto',
     'inspector.identityCustomBadge': 'Editado',
-    'inspector.typeNameLabel': 'Nombre de Tipo (typeName)',
+    'inspector.typeNameLabel': 'Nombre de Tipo',
     'inspector.typeNameInvalidChars':
       'Evita caracteres reservados de Revit (\\ : { } [ ] | ; < > ? ` ~) en el Nombre de Tipo.',
-    'inspector.descriptionLabel': 'Descripción (ALL_MODEL_DESCRIPTION)',
-    'inspector.typeCommentsLabel': 'Comentarios de Tipo (ALL_MODEL_TYPE_COMMENTS)',
-    'inspector.manufacturerLabel': 'Fabricante (ALL_MODEL_MANUFACTURER)',
-    'inspector.modelCodeLabel': 'Modelo / SKU (ALL_MODEL_MODEL)',
-    'inspector.keynoteLabel': 'Nota clave (KEYNOTE_PARAM)',
+    'inspector.descriptionLabel': 'Descripción',
+    'inspector.typeCommentsLabel': 'Comentarios de Tipo',
+    'inspector.manufacturerLabel': 'Fabricante',
+    'inspector.modelCodeLabel': 'Modelo / SKU',
+    'inspector.keynoteLabel': 'Nota clave',
     'inspector.classificationCodeLabel': 'Clasificación OmniClass / Uniclass',
-    'inspector.unitCostLabel': 'Costo unitario (ALL_MODEL_COST)',
-    'inspector.urlLabel': 'URL ficha técnica (ALL_MODEL_URL)',
-    'inspector.sharedParamsTitle': 'Shared Parameters (Tablas / Schedules)',
+    'inspector.unitCostLabel': 'Costo unitario',
+    'inspector.urlLabel': 'URL ficha técnica',
+    'inspector.sharedParamsTitle': 'Parámetros compartidos (Tablas / Schedules)',
     'inspector.sharedParamsPathLabel': 'Ruta opcional del archivo .txt en tu PC',
     'inspector.sharedParamsPathPlaceholder': 'C:\\BIM\\MuebleGen_SharedParameters.txt',
     'inspector.sharedParamsHint':
-      'Si indicas la ruta local, el kernel enlaza Info_* y clasificación como Shared Parameters con GUIDs deterministas.',
+      'Si indicas la ruta local, Revit enlaza las cotas Info_* y la clasificación como parámetros compartidos para tablas.',
     'inspector.sharedParamsDownload': 'Descargar MuebleGen_SharedParameters.txt',
     'inspector.typeVariantsTitle': 'Variantes Multi-Tipo (.rfa)',
     'inspector.typeVariantsHint':
-      'Captura combinaciones de toggles Yes/No, acabados e identidad para generar múltiples FamilyType en una sola ejecución.',
+      'Captura combinaciones de opciones Sí/No, acabados e identidad para generar múltiples tipos de familia en una sola ejecución.',
     'inspector.typeVariantsEmpty': 'Sin variantes guardadas (se generará solo el tipo principal).',
     'inspector.typeVariantsNamePlaceholder': 'Ej. Nogal Oscuro / Con Puertas',
     'inspector.typeVariantsAdd': 'Capturar tipo',
@@ -822,18 +849,18 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'inspector.typeVariantsDuplicateError': 'Ya existe un tipo con ese nombre.',
     'inspector.typeVariantsInvalidChars': 'Nombre inválido: evita caracteres reservados de Revit.',
     'inspector.mepConnectorsTitle': 'Conectores MEP activos',
-    'inspector.mepConnectorsScope': 'ConnectorElement (Tubería / Eléctrico / Datos) en Revit 2024–2027',
+    'inspector.mepConnectorsScope': 'Conectores de tubería, electricidad y datos en Revit 2024–2027',
     'inspector.revitNotice':
-      'La edición dimensional ocurre en la web; Revit 2024–2027 recibe geometría horneada con materiales editables (Mat_*), Reference Planes fuertes, cotas Info_* y controles Yes/No dinámicos.',
+      'Ajusta medidas y acabados aquí; Revit 2024–2027 recibe la familia lista con materiales editables, planos de alineación, cotas informativas y opciones Sí/No.',
     'inspector.infoParamsTitle': 'Parámetros informativos (solo lectura en Tipo)',
-    'inspector.yesNoParamsTitle': 'Parámetros dinámicos Yes/No (Instancia)',
+    'inspector.yesNoParamsTitle': 'Opciones Sí/No dinámicas (Ejemplar)',
     'inspector.derivedParamsTitle': 'Fórmulas derivadas (not)',
     'inspector.noParams': 'Sin parámetros en este grupo.',
     'inspector.lockedFormula': 'Fórmula constante bloqueada',
-    'inspector.instanceScope': 'Instancia -> IS_VISIBLE_PARAM',
-    'export.title': 'Exportar script para Revit 2024–2027 (pyRevit)',
+    'inspector.instanceScope': 'Control de visibilidad por ejemplar en Revit',
+    'export.title': 'Exportar proyecto (BIM, CAD, 3D y PDF)',
     'export.subtitle':
-      'Script Python único autocontenido (PAYLOAD_B64 + núcleo IronPython 2.7). Ejecútalo manualmente en el Editor de Familias.',
+      'Descarga tu diseño listo para Autodesk Revit, OpenBIM (IFC4), AutoCAD, visores 3D o entrega a cliente en PDF.',
     'export.copy': 'Copiar script',
     'export.copied': 'Copiado',
     'export.copyFailed': 'Error al copiar; selecciona el texto manualmente',
@@ -858,7 +885,10 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'export.errorTitle': 'Error de validación geométrica',
     'export.bytes': 'Tamaño',
     'export.primitivesCount': 'Sólidos',
-    'export.otherFormatsTitle': 'Otros formatos opcionales (solo sólidos visibles activos)',
+    'export.sectionRevit': '1. Autodesk Revit 2024–2027',
+    'export.sectionDocs': '2. Documentación, planos y despiece',
+    'export.sectionInterop': '3. Interoperabilidad BIM y 3D',
+    'export.otherFormatsTitle': 'Planos, CAD y despiece (sólidos visibles activos)',
     'export.otherFormatsHint':
       'Exporta el estado actual sin alterar el script principal de Revit 2024–2027.',
     'export.formatGlb': 'Malla PBR 3D (Blender / Rhino)',
@@ -906,8 +936,8 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'viewport.pieceClose': 'Deseleccionar pieza',
     'viewport.shortcutsHint': '1–5 Vistas · F Encuadrar',
     'viewport.brepErrorBadge': '{count} pieza(s) con error B-Rep',
-    'topbar.customBuilder': 'Plantillas Propias',
-    'topbar.customBuilderTooltip': 'Abrir Editor Visual de Plantillas Propias',
+    'topbar.customBuilder': 'Crear mueble',
+    'topbar.customBuilderTooltip': 'Crear o editar un mueble a medida',
     'catalog.customBadge': 'Propia',
     'catalog.filterCustom': 'Propias',
     'catalog.openBuilder': 'Editor de Plantillas Propias',
@@ -950,7 +980,7 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'builder.parts.none': 'Ninguna',
     'builder.parts.when': 'Condición estructural (when)',
     'builder.parts.transformTitle': 'Rotación 3D y Pivote',
-    'builder.parts.enableRotation': 'Habilitar rotación 3D (radianes ZYX)',
+    'builder.parts.enableRotation': 'Habilitar rotación 3D (°)',
     'builder.parts.voidTitle': 'Vacío / Corte Booleano (Void)',
     'builder.parts.isVoid': 'Marcar como volumen vacío (isVoid)',
     'builder.parts.cutTargets': 'IDs de sólidos a cortar (separados por coma)',
@@ -993,6 +1023,30 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'builder.formula.availableVars': 'Variables disponibles',
     'builder.formula.invalid': 'Error de fórmula',
     'builder.emptySavedHint': 'Aún no tienes plantillas guardadas. Crea una desde cero o duplica un ejemplo.',
+    'builder.test.title': 'Probar mueble (Vista previa)',
+    'builder.test.reset': 'Restablecer defaults',
+    'builder.test.hint': 'Ajusta medidas y opciones para probar el mueble en 3D sin guardar.',
+    'builder.test.empty': 'Esta plantilla no tiene parámetros editables.',
+    'builder.draft.restored': 'Borrador en curso conservado. Puedes continuar o elegir otra opción:',
+    'builder.draft.nativeChoice': 'Estás viendo una plantilla de catálogo. Empieza un mueble nuevo o edita uno propio:',
+    'builder.draft.editSaved': 'Editar guardado',
+    'builder.draft.dismiss': 'Ocultar aviso',
+    'builder.params.name': 'Nombre',
+    'builder.params.isCount': 'Es cantidad entera (ej. Nº repisas)',
+    'builder.params.advancedToggle': 'ID técnico, segundo idioma y Revit',
+    'builder.params.otherLang': 'Nombre (EN)',
+    'builder.params.varNamePlaceholder': 'nombre_var',
+    'builder.params.renameError': 'Nombre inválido o duplicado',
+    'builder.materials.name': 'Nombre del material',
+    'builder.materials.fineTune': 'Ajuste fino e ID técnico',
+    'builder.materials.otherLang': 'Nombre (EN)',
+    'builder.meta.name': 'Nombre del mueble',
+    'builder.meta.description': 'Descripción',
+    'builder.meta.advancedToggle': 'ID técnico y segundo idioma (EN)',
+    'builder.meta.otherLangName': 'Nombre (EN)',
+    'builder.meta.otherLangDesc': 'Descripción (EN)',
+    'builder.angles.degHint': 'Grados (°)',
+    'builder.angles.radHint': 'Radianes (rad)',
     'topbar.mode.furniture': 'Mueble',
     'topbar.mode.room': 'Ambiente',
     'topbar.modeLabel': 'Modo de trabajo',
@@ -1189,7 +1243,7 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'topbar.reset': 'Reset',
     'topbar.importJson': 'Import JSON',
     'topbar.exportJson': 'Save JSON',
-    'topbar.export': 'Export .py',
+    'topbar.export': 'Export',
     'topbar.actionsMenu': 'File',
     'topbar.toggleInspector': 'Show or hide inspector panel',
     'topbar.bridgeStatus': 'Revit Bridge',
@@ -1215,7 +1269,7 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'share.copyFailedBanner': 'Could not copy the shareable link to clipboard.',
     'pdf.title': 'Multi-Page Technical Dossier (PDF)',
     'pdf.subtitle':
-      'Clean 3D capture, dimensioned plan & elevations, BIM identity, finishes with color swatches, BOM, and cutting sheets/costs (lazy-loaded).',
+      'Clean 3D capture, dimensioned plan & elevations, BIM identity, finishes with color swatches, BOM, and cutting costs.',
     'pdf.downloadBtn': 'Download PDF Dossier',
     'pdf.generating': 'Generating PDF...',
     'pdf.settingsToggle': 'Title Block',
@@ -1228,7 +1282,7 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'pdf.dateLabel': 'Date',
     'pdf.notesLabel': 'Technical notes (optional)',
     'pdf.notesPlaceholder': 'Installation, hardware, or finish remarks...',
-    'pdf.includeNestingLabel': 'Include cutting sheets, edge banding & cost summary (Part 5)',
+    'pdf.includeNestingLabel': 'Include cutting sheets, edge banding & cost summary',
     'pdf.resetTitleBlock': 'Reset title block',
     'pdf.generatedSuccess': 'Technical Dossier PDF generated ({pages} pages).',
     'pdf.generatedError': 'Could not generate the Technical Dossier PDF.',
@@ -1313,9 +1367,9 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'cutting.colUnitPrice': 'Unit price',
     'cutting.colSubtotal': 'Subtotal',
     'cutting.colBasis': 'Calculation basis',
-    'bridge.title': 'Direct Revit Bridge (1-click · Safe JSON)',
+    'bridge.title': 'Direct Revit Bridge (1-click)',
     'bridge.subtitle':
-      'Send validated ModelIR directly to 127.0.0.1 without copying .py scripts (zero remote Python execution).',
+      'Send your furniture directly to Revit running on your PC with no intermediate files.',
     'bridge.status.offline': 'Offline (web only)',
     'bridge.status.checking': 'Checking...',
     'bridge.status.unauthorized': 'Token required',
@@ -1363,7 +1417,7 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'presets.clampedNotice': 'Preset loaded with {count} parameter(s) clamped to valid bounds.',
     'tabs.parameters': 'Parameters',
     'tabs.materials': 'Materials',
-    'tabs.revit': 'Revit / LOD',
+    'tabs.revit': 'Revit / BIM',
     'inspector.manualHintTitle': 'Standard sliders & manual input',
     'inspector.manualHintBody':
       'Sliders span standard recommended sizes. For custom dimensions, type the number directly into any field; values are only constrained by physical or logical clearances.',
@@ -1379,7 +1433,7 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'inspector.materialFinishPalette': 'Quick finish',
     'inspector.materialShininess': 'Shininess',
     'inspector.materialSmoothness': 'Smoothness',
-    'inspector.categoryLabel': 'Revit Category (BuiltInCategory)',
+    'inspector.categoryLabel': 'BIM / Revit Category',
     'inspector.originModeTitle': 'Insertion Point (Origin 0,0,0)',
     'inspector.originModeHint':
       'Shifts furniture relative to the (0,0,0) triad across 3D viewport, Revit, DXF, and SVG.',
@@ -1387,30 +1441,30 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'inspector.originMode.back-center': 'Back center',
     'inspector.originMode.center': 'Center',
     'inspector.materialParamsTitle': 'Editable material parameters (Type)',
-    'inspector.materialParamsScope': 'Type -> GroupTypeId.Materials (MATERIAL_ID_PARAM)',
-    'inspector.identityTitle': 'BIM Type Identity (Revit)',
+    'inspector.materialParamsScope': 'Editable by Type in Revit Material properties',
+    'inspector.identityTitle': 'BIM Type Identity',
     'inspector.identityReset': 'Reset auto',
     'inspector.identityCustomBadge': 'Custom',
-    'inspector.typeNameLabel': 'Type Name (typeName)',
+    'inspector.typeNameLabel': 'Type Name',
     'inspector.typeNameInvalidChars':
       'Avoid Revit reserved characters (\\ : { } [ ] | ; < > ? ` ~) in Type Name.',
-    'inspector.descriptionLabel': 'Description (ALL_MODEL_DESCRIPTION)',
-    'inspector.typeCommentsLabel': 'Type Comments (ALL_MODEL_TYPE_COMMENTS)',
-    'inspector.manufacturerLabel': 'Manufacturer (ALL_MODEL_MANUFACTURER)',
-    'inspector.modelCodeLabel': 'Model / SKU (ALL_MODEL_MODEL)',
-    'inspector.keynoteLabel': 'Keynote (KEYNOTE_PARAM)',
+    'inspector.descriptionLabel': 'Description',
+    'inspector.typeCommentsLabel': 'Type Comments',
+    'inspector.manufacturerLabel': 'Manufacturer',
+    'inspector.modelCodeLabel': 'Model / SKU',
+    'inspector.keynoteLabel': 'Keynote',
     'inspector.classificationCodeLabel': 'Classification (OmniClass / Uniclass)',
-    'inspector.unitCostLabel': 'Unit Cost (ALL_MODEL_COST)',
-    'inspector.urlLabel': 'Spec Sheet URL (ALL_MODEL_URL)',
+    'inspector.unitCostLabel': 'Unit Cost',
+    'inspector.urlLabel': 'Spec Sheet URL',
     'inspector.sharedParamsTitle': 'Shared Parameters (Schedules)',
     'inspector.sharedParamsPathLabel': 'Optional local .txt file path',
     'inspector.sharedParamsPathPlaceholder': 'C:\\BIM\\MuebleGen_SharedParameters.txt',
     'inspector.sharedParamsHint':
-      'When provided, the Revit kernel binds Info_* and classification as Shared Parameters using deterministic GUIDs.',
+      'When provided, Revit links Info_* dimensions and classification as Shared Parameters for schedules.',
     'inspector.sharedParamsDownload': 'Download MuebleGen_SharedParameters.txt',
     'inspector.typeVariantsTitle': 'Multi-Type Variants (.rfa)',
     'inspector.typeVariantsHint':
-      'Snapshot Yes/No toggles, material finishes, and BIM identity to generate multiple FamilyTypes in one run.',
+      'Snapshot Yes/No switches, material finishes, and BIM identity to generate multiple family types in one run.',
     'inspector.typeVariantsEmpty': 'No saved variants (only the primary type will be created).',
     'inspector.typeVariantsNamePlaceholder': 'e.g. Dark Walnut / With Doors',
     'inspector.typeVariantsAdd': 'Capture type',
@@ -1419,18 +1473,18 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'inspector.typeVariantsDuplicateError': 'A type with that name already exists.',
     'inspector.typeVariantsInvalidChars': 'Invalid name: avoid Revit reserved characters.',
     'inspector.mepConnectorsTitle': 'Active MEP Connectors',
-    'inspector.mepConnectorsScope': 'ConnectorElement (Pipe / Electrical / Data) in Revit 2024–2027',
+    'inspector.mepConnectorsScope': 'Pipe, electrical & data connectors in Revit 2024–2027',
     'inspector.revitNotice':
-      'Dimensional flexing happens in the web designer; Revit 2024–2027 receives baked geometry with editable material parameters (Mat_*), Strong Reference Planes, Info_* metadata, and live Yes/No switches.',
+      'Adjust dimensions and finishes here; Revit 2024–2027 receives a ready family with editable materials, alignment planes, info dimensions, and live Yes/No switches.',
     'inspector.infoParamsTitle': 'Informative parameters (read-only in Type Properties)',
-    'inspector.yesNoParamsTitle': 'Dynamic Yes/No parameters (Instance)',
+    'inspector.yesNoParamsTitle': 'Dynamic Yes/No switches (Instance)',
     'inspector.derivedParamsTitle': 'Derived formulas (not)',
     'inspector.noParams': 'No parameters in this group.',
     'inspector.lockedFormula': 'Constant formula locked',
-    'inspector.instanceScope': 'Instance -> IS_VISIBLE_PARAM',
-    'export.title': 'Export script for Revit 2024–2027 (pyRevit)',
+    'inspector.instanceScope': 'Per-instance visibility control in Revit',
+    'export.title': 'Export project (BIM, CAD, 3D & PDF)',
     'export.subtitle':
-      'Self-contained Python script (PAYLOAD_B64 + static IronPython 2.7 kernel). Run manually inside the Family Editor.',
+      'Download your design ready for Autodesk Revit, OpenBIM (IFC4), AutoCAD, 3D viewers, or client PDF delivery.',
     'export.copy': 'Copy script',
     'export.copied': 'Copied',
     'export.copyFailed': 'Copy failed; select text manually',
@@ -1455,7 +1509,10 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'export.errorTitle': 'Geometry validation error',
     'export.bytes': 'Size',
     'export.primitivesCount': 'Solids',
-    'export.otherFormatsTitle': 'Other optional formats (currently visible solids)',
+    'export.sectionRevit': '1. Autodesk Revit 2024–2027',
+    'export.sectionDocs': '2. Documentation, drawings & cut list',
+    'export.sectionInterop': '3. BIM & 3D interoperability',
+    'export.otherFormatsTitle': 'Drawings, CAD & cut list (currently visible solids)',
     'export.otherFormatsHint':
       'Exports the active configuration alongside the main Revit 2024–2027 script.',
     'export.formatGlb': 'PBR 3D Mesh (Blender / Rhino)',
@@ -1503,8 +1560,8 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'viewport.pieceClose': 'Deselect part',
     'viewport.shortcutsHint': '1–5 Views · F Fit',
     'viewport.brepErrorBadge': '{count} part(s) with B-Rep error',
-    'topbar.customBuilder': 'Custom Templates',
-    'topbar.customBuilderTooltip': 'Open Visual Custom Template Builder',
+    'topbar.customBuilder': 'Build furniture',
+    'topbar.customBuilderTooltip': 'Create or edit a custom furniture piece',
     'catalog.customBadge': 'Custom',
     'catalog.filterCustom': 'Custom',
     'catalog.openBuilder': 'Custom Template Builder',
@@ -1547,7 +1604,7 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'builder.parts.none': 'None',
     'builder.parts.when': 'Structural guard (when)',
     'builder.parts.transformTitle': '3D Rotation & Pivot',
-    'builder.parts.enableRotation': 'Enable 3D rotation (ZYX radians)',
+    'builder.parts.enableRotation': 'Enable 3D rotation (°)',
     'builder.parts.voidTitle': 'Void / Boolean Cut',
     'builder.parts.isVoid': 'Mark as void volume (isVoid)',
     'builder.parts.cutTargets': 'Target solid IDs to cut (comma-separated)',
@@ -1590,6 +1647,30 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'builder.formula.availableVars': 'Available variables',
     'builder.formula.invalid': 'Formula error',
     'builder.emptySavedHint': 'No custom templates saved yet. Create one from scratch or duplicate an example.',
+    'builder.test.title': 'Test furniture (Live preview)',
+    'builder.test.reset': 'Reset defaults',
+    'builder.test.hint': 'Stretch dimensions and options in 3D without saving or closing the builder.',
+    'builder.test.empty': 'This template has no editable parameters.',
+    'builder.draft.restored': 'In-progress draft preserved. Continue editing or choose another option:',
+    'builder.draft.nativeChoice': 'You are viewing a catalog template. Start fresh or pick one of your saved templates:',
+    'builder.draft.editSaved': 'Edit saved',
+    'builder.draft.dismiss': 'Dismiss',
+    'builder.params.name': 'Name',
+    'builder.params.isCount': 'Integer count (e.g. # of shelves)',
+    'builder.params.advancedToggle': 'Technical ID, second language & Revit',
+    'builder.params.otherLang': 'Name (ES)',
+    'builder.params.varNamePlaceholder': 'var_name',
+    'builder.params.renameError': 'Invalid or duplicate name',
+    'builder.materials.name': 'Material name',
+    'builder.materials.fineTune': 'Fine tune & technical ID',
+    'builder.materials.otherLang': 'Name (ES)',
+    'builder.meta.name': 'Furniture name',
+    'builder.meta.description': 'Description',
+    'builder.meta.advancedToggle': 'Technical ID & second language (ES)',
+    'builder.meta.otherLangName': 'Name (ES)',
+    'builder.meta.otherLangDesc': 'Description (ES)',
+    'builder.angles.degHint': 'Degrees (°)',
+    'builder.angles.radHint': 'Radians (rad)',
     'topbar.mode.furniture': 'Furniture',
     'topbar.mode.room': 'Room',
     'topbar.modeLabel': 'Workspace mode',

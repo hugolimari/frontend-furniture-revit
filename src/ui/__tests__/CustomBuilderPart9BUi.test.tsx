@@ -165,6 +165,15 @@ describe('Part 9B — Visual Custom Template Builder Logic & UI', () => {
     const status = container.querySelector('[data-testid="builder-validation-status"]')!;
     expect(status.getAttribute('data-valid')).toBe('true');
 
+    // Switch to Expert Mode to edit raw x2 formula with autocomplete
+    const expertBtn = container.querySelector(
+      '[data-testid="builder-mode-expert"]'
+    ) as HTMLButtonElement;
+    expect(expertBtn).not.toBeNull();
+    await act(async () => {
+      expertBtn.click();
+    });
+
     // 2. Introduce ExpressionError in x2 of costado_izq
     const x2Input = container.querySelector('[data-testid="part-field-x2"]') as HTMLInputElement;
     expect(x2Input).not.toBeNull();

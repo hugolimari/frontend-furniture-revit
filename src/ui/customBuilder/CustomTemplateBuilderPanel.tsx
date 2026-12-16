@@ -20,17 +20,24 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ADVANCED_MODE_PART_KINDS,
+  createAnchoredDefaultBoxPart,
+  createAnchoredDefaultCylinderPart,
   CUSTOM_EXAMPLE_SPECS,
   CustomPartItem,
   CustomPartSpec,
   CustomTemplatePreviewResult,
   CustomTemplateSpecV1,
+  detectEnvelopeParams,
   encodePartPathKey,
   getRevitCategoryLabel,
+  inferSimpleRepeatBlock,
+  InferredSimpleRepeat,
   Language,
   ParamValue,
   parseCustomTemplateJson,
   RevitCategoryId,
+  SIMPLE_MODE_PART_KINDS,
   TEMPLATE_ENVIRONMENTS,
   TemplateEnvironment,
   toSnakeCaseIdentifier,
@@ -48,6 +55,7 @@ import {
   flattenPartTree,
   getPartItemAtPath,
   isIntegerCountParam,
+  makeUniqueIdentifier,
   PartPath,
   removePartItemAtPath,
   updatePartItemAtPath,
@@ -62,6 +70,7 @@ type BuilderTab = 'parts' | 'params' | 'materials' | 'meta';
 interface CustomTemplateBuilderPanelProps {
   language: Language;
   unitMode?: UnitMode;
+  initialBuilderMode?: 'simple' | 'expert';
   savedSpecs: readonly CustomTemplateSpecV1[];
   draftSpec: CustomTemplateSpecV1;
   preview: CustomTemplatePreviewResult;
@@ -110,6 +119,7 @@ const ADDABLE_PART_KINDS: Array<{ kind: CustomPartSpec['kind']; label: string }>
 export function CustomTemplateBuilderPanel({
   language,
   unitMode = 'm',
+  initialBuilderMode = 'simple',
   savedSpecs,
   draftSpec,
   preview,
@@ -136,6 +146,7 @@ export function CustomTemplateBuilderPanel({
   onExportJson,
   onClose,
 }: CustomTemplateBuilderPanelProps) {
+  const [builderMode, setBuilderMode] = useState<'simple' | 'expert'>(initialBuilderMode);
   const [activeTab, setActiveTab] = useState<BuilderTab>('parts');
   const [newPartKind, setNewPartKind] = useState<CustomPartSpec['kind']>('box');
   const [rawJsonText, setRawJsonText] = useState(() => JSON.stringify(draftSpec, null, 2));
@@ -144,6 +155,7 @@ export function CustomTemplateBuilderPanel({
   const lastAutoIdRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const otherLang: Language = language === 'es' ? 'en' : 'es';
+  const isSimpleMode = builderMode === 'simple';
 
   useEffect(() => {
     if (draftSpec.id !== lastAutoIdRef.current) {
@@ -159,12 +171,48 @@ export function CustomTemplateBuilderPanel({
     }
   }, [activeTab, draftSpec]);
 
+  const envelope = useMemo(() => detectEnvelopeParams(draftSpec), [draftSpec]);
   const flattenedParts = useMemo(() => flattenPartTree(draftSpec.parts), [draftSpec.parts]);
 
-  const selectedPathKey = selectedPartPath ? encodePartPathKey(selectedPartPath) : null;
+  const simpleRepeatMap = useMemo(() => {
+    const map = new Map<string, InferredSimpleRepeat>();
+    for (const node of flattenedParts) {
+      if (node.item.kind === 'repeat') {
+        const inferred = inferSimpleRepeatBlock(node.item, envelope, draftSpec.variables);
+        if (inferred) {
+          map.set(node.pathKey, inferred);
+        }
+      }
+    }
+    return map;
+  }, [flattenedParts, envelope, draftSpec.variables]);
+
+  // In Simple Mode, hide the internal single child row of recognized simple repeats
+  const visibleParts = useMemo(() => {
+    if (!isSimpleMode) return flattenedParts;
+    return flattenedParts.filter((node) => {
+      if (node.path.length <= 1) return true;
+      const parentKey = encodePartPathKey(node.path.slice(0, -1));
+      return !simpleRepeatMap.has(parentKey);
+    });
+  }, [flattenedParts, isSimpleMode, simpleRepeatMap]);
+
+  // If 3D click selected a child inside a recognized simple repeat, edit the parent repeat cleanly in Simple Mode
+  const effectiveSelectedPath: PartPath | null = useMemo(() => {
+    if (!selectedPartPath) return null;
+    if (isSimpleMode && selectedPartPath.length > 1) {
+      const parentPath = selectedPartPath.slice(0, -1);
+      if (simpleRepeatMap.has(encodePartPathKey(parentPath))) {
+        return parentPath;
+      }
+    }
+    return selectedPartPath;
+  }, [selectedPartPath, isSimpleMode, simpleRepeatMap]);
+
+  const selectedPathKey = effectiveSelectedPath ? encodePartPathKey(effectiveSelectedPath) : null;
   const selectedItem: CustomPartItem | null = useMemo(
-    () => (selectedPartPath ? getPartItemAtPath(draftSpec.parts, selectedPartPath) : null),
-    [draftSpec.parts, selectedPartPath]
+    () => (effectiveSelectedPath ? getPartItemAtPath(draftSpec.parts, effectiveSelectedPath) : null),
+    [draftSpec.parts, effectiveSelectedPath]
   );
 
   // Determine which part paths currently have diagnostics or B-Rep errors
@@ -186,13 +234,21 @@ export function CustomTemplateBuilderPanel({
 
   const selectedPartDiagnostics = useMemo(() => {
     if (!selectedPathKey) return [];
-    const generatedIds = new Set(preview.partPathToPrimitives[selectedPathKey] ?? []);
+    const childKey =
+      isSimpleMode && simpleRepeatMap.has(selectedPathKey) ? `${selectedPathKey}.0` : null;
+    const generatedIds = new Set([
+      ...(preview.partPathToPrimitives[selectedPathKey] ?? []),
+      ...(childKey ? preview.partPathToPrimitives[childKey] ?? [] : []),
+    ]);
     return preview.diagnostics.filter((d) => {
-      if (d.partPath && encodePartPathKey(d.partPath) === selectedPathKey) return true;
+      if (d.partPath) {
+        const key = encodePartPathKey(d.partPath);
+        if (key === selectedPathKey || (childKey && key === childKey)) return true;
+      }
       if (d.primitiveId && generatedIds.has(d.primitiveId)) return true;
       return false;
     });
-  }, [preview.diagnostics, preview.partPathToPrimitives, selectedPathKey]);
+  }, [preview.diagnostics, preview.partPathToPrimitives, selectedPathKey, isSimpleMode, simpleRepeatMap]);
 
   const isSavedSpec = savedSpecs.some((s) => s.id === draftSpec.id);
   const defaultMatId = draftSpec.materials[0]?.id ?? 'madera';
@@ -203,7 +259,16 @@ export function CustomTemplateBuilderPanel({
 
   const handleAddRootPart = (kind: CustomPartSpec['kind']) => {
     const existingIds = collectAllPartIds(draftSpec.parts);
-    const newPart = createDefaultPart(kind, defaultMatId, existingIds);
+    let newPart: CustomPartSpec;
+    if (isSimpleMode && kind === 'box') {
+      const id = makeUniqueIdentifier('tablero', existingIds);
+      newPart = createAnchoredDefaultBoxPart(id, defaultMatId, envelope);
+    } else if (isSimpleMode && kind === 'cylinder') {
+      const id = makeUniqueIdentifier('barra', existingIds);
+      newPart = createAnchoredDefaultCylinderPart(id, defaultMatId, envelope);
+    } else {
+      newPart = createDefaultPart(kind, defaultMatId, existingIds);
+    }
     const { parts, newPath } = appendPartItemAtParent(draftSpec.parts, [], newPart);
     onChangeDraftSpec({ ...draftSpec, parts });
     onSelectPartPath(newPath);
@@ -226,8 +291,8 @@ export function CustomTemplateBuilderPanel({
   };
 
   const handleUpdateSelectedItem = (nextItem: CustomPartItem) => {
-    if (!selectedPartPath) return;
-    const nextParts = updatePartItemAtPath(draftSpec.parts, selectedPartPath, () => nextItem);
+    if (!effectiveSelectedPath) return;
+    const nextParts = updatePartItemAtPath(draftSpec.parts, effectiveSelectedPath, () => nextItem);
     onChangeDraftSpec({ ...draftSpec, parts: nextParts });
   };
 
@@ -256,54 +321,92 @@ export function CustomTemplateBuilderPanel({
       className="flex h-full w-[440px] max-w-[92vw] shrink-0 flex-col border-l border-[#2A2F38] bg-[#141619] text-[#E5E7EB] lg:w-[500px]"
     >
       {/* Header */}
-      <div className="flex items-start justify-between gap-2 border-b border-[#2A2F38] px-3.5 py-2.5">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <Blocks className="h-4 w-4 shrink-0 text-[#60A5FA]" />
-            <h2 className="truncate font-mono-cad text-xs font-semibold uppercase tracking-wide text-[#F9FAFB]">
-              {translate(language, 'builder.title')}
-            </h2>
+      <div className="space-y-2 border-b border-[#2A2F38] px-3.5 py-2.5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <Blocks className="h-4 w-4 shrink-0 text-[#60A5FA]" />
+              <h2 className="truncate font-mono-cad text-xs font-semibold uppercase tracking-wide text-[#F9FAFB]">
+                {translate(language, 'builder.title')}
+              </h2>
+            </div>
+            <p className="mt-0.5 text-[11px] text-[#9CA3AF]">
+              {translate(language, 'builder.subtitle')}
+            </p>
           </div>
-          <p className="mt-0.5 text-[11px] text-[#9CA3AF]">
-            {translate(language, 'builder.subtitle')}
-          </p>
+
+          <div className="flex shrink-0 items-center gap-1">
+            {onUndo && onRedo && (
+              <>
+                <button
+                  type="button"
+                  data-testid="builder-undo-btn"
+                  disabled={!canUndo}
+                  aria-label={translate(language, 'topbar.undo')}
+                  title={translate(language, 'topbar.undoTitle')}
+                  onClick={onUndo}
+                  className="border border-[#2A2F38] bg-[#0E1013] p-1 text-[#9CA3AF] hover:border-[#2563EB] hover:text-[#E5E7EB] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Undo2 className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="builder-redo-btn"
+                  disabled={!canRedo}
+                  aria-label={translate(language, 'topbar.redo')}
+                  title={translate(language, 'topbar.redoTitle')}
+                  onClick={onRedo}
+                  className="border border-[#2A2F38] bg-[#0E1013] p-1 text-[#9CA3AF] hover:border-[#2563EB] hover:text-[#E5E7EB] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Redo2 className="h-3.5 w-3.5" />
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              data-testid="builder-close-btn"
+              aria-label={translate(language, 'builder.close')}
+              onClick={onClose}
+              className="border border-[#2A2F38] bg-[#0E1013] p-1 text-[#9CA3AF] hover:text-[#E5E7EB]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
-          {onUndo && onRedo && (
-            <>
-              <button
-                type="button"
-                data-testid="builder-undo-btn"
-                disabled={!canUndo}
-                aria-label={translate(language, 'topbar.undo')}
-                title={translate(language, 'topbar.undoTitle')}
-                onClick={onUndo}
-                className="border border-[#2A2F38] bg-[#0E1013] p-1 text-[#9CA3AF] hover:border-[#2563EB] hover:text-[#E5E7EB] disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <Undo2 className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                data-testid="builder-redo-btn"
-                disabled={!canRedo}
-                aria-label={translate(language, 'topbar.redo')}
-                title={translate(language, 'topbar.redoTitle')}
-                onClick={onRedo}
-                className="border border-[#2A2F38] bg-[#0E1013] p-1 text-[#9CA3AF] hover:border-[#2563EB] hover:text-[#E5E7EB] disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <Redo2 className="h-3.5 w-3.5" />
-              </button>
-            </>
-          )}
+        {/* Simple Mode (default) vs Expert Mode Toggle */}
+        <div
+          role="group"
+          aria-label={translate(language, 'builder.mode.label')}
+          data-testid="builder-mode-toggle"
+          data-mode={builderMode}
+          className="grid grid-cols-2 border border-[#2A2F38] bg-[#0E1013] p-0.5"
+        >
           <button
             type="button"
-            data-testid="builder-close-btn"
-            aria-label={translate(language, 'builder.close')}
-            onClick={onClose}
-            className="border border-[#2A2F38] bg-[#0E1013] p-1 text-[#9CA3AF] hover:text-[#E5E7EB]"
+            aria-pressed={isSimpleMode}
+            data-testid="builder-mode-simple"
+            onClick={() => setBuilderMode('simple')}
+            className={`px-2 py-1 font-mono-cad text-[10px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#3B82F6] ${
+              isSimpleMode
+                ? 'bg-[#2563EB] text-white'
+                : 'text-[#9CA3AF] hover:text-[#E5E7EB]'
+            }`}
           >
-            <X className="h-4 w-4" />
+            {translate(language, 'builder.mode.simple')}
+          </button>
+          <button
+            type="button"
+            aria-pressed={!isSimpleMode}
+            data-testid="builder-mode-expert"
+            onClick={() => setBuilderMode('expert')}
+            className={`px-2 py-1 font-mono-cad text-[10px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#3B82F6] ${
+              !isSimpleMode
+                ? 'bg-[#2563EB] text-white'
+                : 'text-[#9CA3AF] hover:text-[#E5E7EB]'
+            }`}
+          >
+            {translate(language, 'builder.mode.expert')}
           </button>
         </div>
       </div>
@@ -707,7 +810,7 @@ export function CustomTemplateBuilderPanel({
             { id: 'parts', labelKey: 'builder.tab.parts' },
             { id: 'params', labelKey: 'builder.tab.params' },
             { id: 'materials', labelKey: 'builder.tab.materials' },
-            { id: 'meta', labelKey: 'builder.tab.meta' },
+            { id: 'meta', labelKey: isSimpleMode ? 'builder.tab.metaSimple' : 'builder.tab.meta' },
           ] as Array<{ id: BuilderTab; labelKey: string }>
         ).map((tab) => {
           const active = activeTab === tab.id;
@@ -739,7 +842,7 @@ export function CustomTemplateBuilderPanel({
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-mono-cad text-[11px] font-semibold uppercase tracking-wider text-[#93C5FD]">
-                  {translate(language, 'builder.parts.title')} ({flattenedParts.length})
+                  {translate(language, 'builder.parts.title')} ({visibleParts.length})
                 </h3>
                 <div className="flex items-center gap-1">
                   <select
@@ -747,13 +850,30 @@ export function CustomTemplateBuilderPanel({
                     data-testid="builder-new-part-kind"
                     value={newPartKind}
                     onChange={(e) => setNewPartKind(e.target.value as CustomPartSpec['kind'])}
-                    className="border border-[#2A2F38] bg-[#0E1013] px-1.5 py-0.5 font-mono-cad text-[10px] text-[#E5E7EB]"
+                    className="max-w-[165px] border border-[#2A2F38] bg-[#0E1013] px-1.5 py-0.5 font-mono-cad text-[10px] text-[#E5E7EB]"
                   >
-                    {ADDABLE_PART_KINDS.map((k) => (
-                      <option key={k.kind} value={k.kind}>
-                        {k.label}
-                      </option>
-                    ))}
+                    {isSimpleMode ? (
+                      <>
+                        {SIMPLE_MODE_PART_KINDS.map((kind) => (
+                          <option key={kind} value={kind}>
+                            {translate(language, `builder.kind.${kind}`)}
+                          </option>
+                        ))}
+                        <optgroup label={translate(language, 'builder.kind.advancedGroup')}>
+                          {ADVANCED_MODE_PART_KINDS.map((kind) => (
+                            <option key={kind} value={kind}>
+                              {translate(language, `builder.kind.${kind}`)}
+                            </option>
+                          ))}
+                        </optgroup>
+                      </>
+                    ) : (
+                      ADDABLE_PART_KINDS.map((k) => (
+                        <option key={k.kind} value={k.kind}>
+                          {k.label}
+                        </option>
+                      ))
+                    )}
                   </select>
                   <button
                     type="button"
@@ -764,14 +884,16 @@ export function CustomTemplateBuilderPanel({
                     <Plus className="h-3 w-3" />
                     {translate(language, 'builder.parts.addPart')}
                   </button>
-                  <button
-                    type="button"
-                    data-testid="builder-add-repeat-btn"
-                    onClick={handleAddRepeatBlock}
-                    className="border border-[#F59E0B]/60 bg-[#F59E0B]/15 px-2 py-0.5 font-mono-cad text-[10px] text-[#FCD34D] hover:bg-[#F59E0B]/25"
-                  >
-                    {translate(language, 'builder.parts.addRepeat')}
-                  </button>
+                  {!isSimpleMode && (
+                    <button
+                      type="button"
+                      data-testid="builder-add-repeat-btn"
+                      onClick={handleAddRepeatBlock}
+                      className="border border-[#F59E0B]/60 bg-[#F59E0B]/15 px-2 py-0.5 font-mono-cad text-[10px] text-[#FCD34D] hover:bg-[#F59E0B]/25"
+                    >
+                      {translate(language, 'builder.parts.addRepeat')}
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -780,7 +902,7 @@ export function CustomTemplateBuilderPanel({
               </p>
 
               {/* Hierarchical Parts List */}
-              {flattenedParts.length === 0 ? (
+              {visibleParts.length === 0 ? (
                 <div className="border border-[#2A2F38] bg-[#0E1013] p-4 text-center text-xs text-[#9CA3AF]">
                   {translate(language, 'builder.parts.empty')}
                 </div>
@@ -789,17 +911,28 @@ export function CustomTemplateBuilderPanel({
                   data-testid="builder-parts-list"
                   className="max-h-48 space-y-1 overflow-y-auto border border-[#2A2F38] bg-[#0E1013] p-1.5"
                 >
-                  {flattenedParts.map((node) => {
+                  {visibleParts.map((node) => {
                     const isSelected = selectedPathKey === node.pathKey;
-                    const hasErr = errorPathKeys.has(node.pathKey);
+                    const simpleRep = isSimpleMode ? simpleRepeatMap.get(node.pathKey) : undefined;
+                    const hasErr =
+                      errorPathKeys.has(node.pathKey) ||
+                      (Boolean(simpleRep) && errorPathKeys.has(`${node.pathKey}.0`));
                     const item = node.item;
                     const isRepeat = item.kind === 'repeat';
-                    const title = isRepeat
-                      ? item.id || `repeat(${item.repeat.varName})`
-                      : item.id;
-                    const badge = isRepeat
-                      ? `repeat:${item.repeat.varName}`
-                      : item.kind;
+                    const title = simpleRep
+                      ? simpleRep.baseId
+                      : isRepeat
+                        ? item.id || `repeat(${item.repeat.varName})`
+                        : item.id;
+                    const badge = simpleRep
+                      ? simpleRep.repeat.count.mode === 'fixed'
+                        ? `×${simpleRep.repeat.count.count}`
+                        : `×${simpleRep.repeat.count.paramId}`
+                      : isRepeat
+                        ? `repeat:${item.repeat.varName}`
+                        : isSimpleMode
+                          ? translate(language, `builder.kind.${item.kind}`)
+                          : item.kind;
                     const isVoidPart = item.kind !== 'repeat' && Boolean(item.isVoid);
 
                     return (
@@ -862,17 +995,19 @@ export function CustomTemplateBuilderPanel({
 
             {/* Active Selected Part Form */}
             <div className="border-t border-[#2A2F38] pt-3">
-              {selectedItem && selectedPartPath ? (
+              {selectedItem && effectiveSelectedPath ? (
                 <PartEditorForm
                   spec={draftSpec}
                   item={selectedItem}
-                  partPath={selectedPartPath}
+                  partPath={effectiveSelectedPath}
                   language={language}
                   unitMode={unitMode}
+                  builderMode={builderMode}
                   scopeValues={preview.scopeValues}
                   partDiagnostics={selectedPartDiagnostics}
                   onChangeItem={handleUpdateSelectedItem}
                   onAddChildPart={handleAddChildPart}
+                  onSwitchToExpert={() => setBuilderMode('expert')}
                 />
               ) : (
                 <p className="border border-[#2A2F38] bg-[#0E1013] p-3 text-center text-xs text-[#9CA3AF]">
@@ -888,6 +1023,7 @@ export function CustomTemplateBuilderPanel({
             spec={draftSpec}
             language={language}
             unitMode={unitMode}
+            builderMode={builderMode}
             scopeValues={preview.scopeValues}
             onChangeSpec={onChangeDraftSpec}
           />
@@ -1080,60 +1216,64 @@ export function CustomTemplateBuilderPanel({
                 </details>
               </div>
 
-              <FormulaInput
-                label="BIM Type Name (supports ${var})"
-                value={draftSpec.identity?.typeName ?? ''}
-                mode="template"
-                allowEmpty
-                onChangeText={(typeName) =>
-                  onChangeDraftSpec({
-                    ...draftSpec,
-                    identity: {
-                      ...(draftSpec.identity ?? {}),
-                      typeName: typeName || undefined,
-                    },
-                  })
-                }
-                scopeIds={metaScope.scopeIds}
-                suggestions={metaScope.suggestions}
-                scopeValues={preview.scopeValues}
-                compact
-              />
-            </section>
-
-            {/* Raw CustomTemplateSpecV1 JSON Editor */}
-            <section className="space-y-2 border-t border-[#2A2F38] pt-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-mono-cad text-[11px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
-                  {translate(language, 'builder.meta.rawJsonTitle')}
-                </h3>
-                <button
-                  type="button"
-                  data-testid="builder-apply-json-btn"
-                  onClick={handleApplyRawJson}
-                  className="border border-[#2563EB] bg-[#2563EB]/20 px-2 py-0.5 font-mono-cad text-[10px] text-[#93C5FD] hover:bg-[#2563EB]/35"
-                >
-                  {translate(language, 'builder.meta.applyJson')}
-                </button>
-              </div>
-              <textarea
-                data-testid="builder-raw-json"
-                rows={12}
-                value={rawJsonText}
-                spellCheck={false}
-                onChange={(e) => setRawJsonText(e.target.value)}
-                className="w-full resize-y border border-[#2A2F38] bg-[#0E1013] p-2 font-mono-cad text-[10px] leading-relaxed text-[#D1D5DB] focus:border-[#2563EB] focus:outline-none"
-              />
-              {rawJsonError && (
-                <p
-                  role="alert"
-                  data-testid="builder-raw-json-error"
-                  className="border border-[#EF4444]/60 bg-[#1F1215] p-2 font-mono-cad text-[10px] text-[#FCA5A5]"
-                >
-                  {rawJsonError}
-                </p>
+              {!isSimpleMode && (
+                <FormulaInput
+                  label="BIM Type Name (supports ${var})"
+                  value={draftSpec.identity?.typeName ?? ''}
+                  mode="template"
+                  allowEmpty
+                  onChangeText={(typeName) =>
+                    onChangeDraftSpec({
+                      ...draftSpec,
+                      identity: {
+                        ...(draftSpec.identity ?? {}),
+                        typeName: typeName || undefined,
+                      },
+                    })
+                  }
+                  scopeIds={metaScope.scopeIds}
+                  suggestions={metaScope.suggestions}
+                  scopeValues={preview.scopeValues}
+                  compact
+                />
               )}
             </section>
+
+            {/* Raw CustomTemplateSpecV1 JSON Editor (Expert Mode only) */}
+            {!isSimpleMode && (
+              <section className="space-y-2 border-t border-[#2A2F38] pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-mono-cad text-[11px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
+                    {translate(language, 'builder.meta.rawJsonTitle')}
+                  </h3>
+                  <button
+                    type="button"
+                    data-testid="builder-apply-json-btn"
+                    onClick={handleApplyRawJson}
+                    className="border border-[#2563EB] bg-[#2563EB]/20 px-2 py-0.5 font-mono-cad text-[10px] text-[#93C5FD] hover:bg-[#2563EB]/35"
+                  >
+                    {translate(language, 'builder.meta.applyJson')}
+                  </button>
+                </div>
+                <textarea
+                  data-testid="builder-raw-json"
+                  rows={12}
+                  value={rawJsonText}
+                  spellCheck={false}
+                  onChange={(e) => setRawJsonText(e.target.value)}
+                  className="w-full resize-y border border-[#2A2F38] bg-[#0E1013] p-2 font-mono-cad text-[10px] leading-relaxed text-[#D1D5DB] focus:border-[#2563EB] focus:outline-none"
+                />
+                {rawJsonError && (
+                  <p
+                    role="alert"
+                    data-testid="builder-raw-json-error"
+                    className="border border-[#EF4444]/60 bg-[#1F1215] p-2 font-mono-cad text-[10px] text-[#FCA5A5]"
+                  >
+                    {rawJsonError}
+                  </p>
+                )}
+              </section>
+            )}
           </div>
         )}
       </div>

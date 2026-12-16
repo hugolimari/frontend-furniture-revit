@@ -429,6 +429,84 @@ export type UiMessageKey =
   | 'builder.meta.otherLangDesc'
   | 'builder.angles.degHint'
   | 'builder.angles.radHint'
+  | 'builder.mode.label'
+  | 'builder.mode.simple'
+  | 'builder.mode.expert'
+  | 'builder.tab.metaSimple'
+  | 'builder.kind.box'
+  | 'builder.kind.cylinder'
+  | 'builder.kind.stadium'
+  | 'builder.kind.arc_band'
+  | 'builder.kind.polygon'
+  | 'builder.kind.revolve'
+  | 'builder.kind.sweep'
+  | 'builder.kind.blend'
+  | 'builder.kind.advancedGroup'
+  | 'builder.role.panel'
+  | 'builder.role.trim'
+  | 'builder.role.hardware'
+  | 'builder.role.fixture'
+  | 'builder.simple.partName'
+  | 'builder.simple.thicknessTitle'
+  | 'builder.simple.linkThickness'
+  | 'builder.simple.edgeBandingTitle'
+  | 'builder.simple.edge.none'
+  | 'builder.simple.edge.front_2mm'
+  | 'builder.simple.edge.front_2mm_3_045mm'
+  | 'builder.simple.edge.all_2mm'
+  | 'builder.simple.placementTitle'
+  | 'builder.simple.axisX'
+  | 'builder.simple.axisY'
+  | 'builder.simple.axisZ'
+  | 'builder.simple.anchor.x.start'
+  | 'builder.simple.anchor.x.center'
+  | 'builder.simple.anchor.x.end'
+  | 'builder.simple.anchor.x.stretch_inner'
+  | 'builder.simple.anchor.x.stretch_full'
+  | 'builder.simple.anchor.y.start'
+  | 'builder.simple.anchor.y.center'
+  | 'builder.simple.anchor.y.end'
+  | 'builder.simple.anchor.y.stretch_inner'
+  | 'builder.simple.anchor.y.stretch_full'
+  | 'builder.simple.anchor.z.start'
+  | 'builder.simple.anchor.z.center'
+  | 'builder.simple.anchor.z.end'
+  | 'builder.simple.anchor.z.stretch_inner'
+  | 'builder.simple.anchor.z.stretch_full'
+  | 'builder.simple.sizeLabel'
+  | 'builder.simple.offsetLabel'
+  | 'builder.simple.centerOffsetLabel'
+  | 'builder.simple.clearanceLabel'
+  | 'builder.simple.overhangLabel'
+  | 'builder.simple.diameterLabel'
+  | 'builder.simple.orientationLabel'
+  | 'builder.simple.axisZVert'
+  | 'builder.simple.axisXHoriz'
+  | 'builder.simple.axisYHoriz'
+  | 'builder.simple.lengthAxis'
+  | 'builder.simple.centerPos'
+  | 'builder.simple.repeatToggle'
+  | 'builder.simple.repeatAxis'
+  | 'builder.simple.repeatCount'
+  | 'builder.simple.repeatCountFixed'
+  | 'builder.simple.repeatCountParam'
+  | 'builder.simple.repeatModeDistribute'
+  | 'builder.simple.repeatModeFixedStep'
+  | 'builder.simple.repeatSpanInner'
+  | 'builder.simple.repeatSpanFull'
+  | 'builder.simple.repeatStartMargin'
+  | 'builder.simple.repeatEndMargin'
+  | 'builder.simple.repeatStep'
+  | 'builder.simple.repeatControlledHint'
+  | 'builder.simple.advancedFormulaTitle'
+  | 'builder.simple.advancedFormulaBody'
+  | 'builder.simple.openExpertBtn'
+  | 'builder.simple.convertAnchorBtn'
+  | 'builder.simple.advancedRepeatTitle'
+  | 'builder.simple.advancedRepeatBody'
+  | 'builder.simple.advancedShapeTitle'
+  | 'builder.simple.advancedShapeBody'
+  | 'builder.simple.expertHintParams'
   | 'topbar.mode.furniture'
   | 'topbar.mode.room'
   | 'topbar.modeLabel'
@@ -1047,6 +1125,88 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'builder.meta.otherLangDesc': 'Descripción (EN)',
     'builder.angles.degHint': 'Grados (°)',
     'builder.angles.radHint': 'Radianes (rad)',
+    'builder.mode.label': 'Modo del constructor',
+    'builder.mode.simple': 'Modo Simple',
+    'builder.mode.expert': 'Modo Experto',
+    'builder.tab.metaSimple': 'General',
+    'builder.kind.box': 'Tablero rectangular',
+    'builder.kind.cylinder': 'Barra / Pata cilíndrica',
+    'builder.kind.stadium': 'Cubierta cápsula',
+    'builder.kind.arc_band': 'Faldón / Panel curvo',
+    'builder.kind.polygon': 'Polígono con huecos',
+    'builder.kind.revolve': 'Pieza torneada (Revolve)',
+    'builder.kind.sweep': 'Perfil en trayectoria (Sweep)',
+    'builder.kind.blend': 'Transición 3D (Blend)',
+    'builder.kind.advancedGroup': 'Formas avanzadas',
+    'builder.role.panel': 'Tablero de corte (entra a Nesting)',
+    'builder.role.trim': 'Listón / Moldura',
+    'builder.role.hardware': 'Herraje / Estructura metálica',
+    'builder.role.fixture': 'Accesorio / Cubierta pétrea',
+    'builder.simple.partName': 'Nombre de pieza',
+    'builder.simple.thicknessTitle': 'Espesor rápido',
+    'builder.simple.linkThickness': 'Espesor general',
+    'builder.simple.edgeBandingTitle': 'Tapacantos rápidos (Nesting 2D)',
+    'builder.simple.edge.none': 'Sin canto',
+    'builder.simple.edge.front_2mm': 'Solo frente (2 mm)',
+    'builder.simple.edge.front_2mm_3_045mm': 'Frente 2 mm + 3×0.45 mm',
+    'builder.simple.edge.all_2mm': '4 cantos (2 mm)',
+    'builder.simple.placementTitle': 'Tamaño y anclaje',
+    'builder.simple.axisX': 'Ancho (X)',
+    'builder.simple.axisY': 'Profundidad (Y)',
+    'builder.simple.axisZ': 'Altura (Z)',
+    'builder.simple.anchor.x.start': 'Izquierda',
+    'builder.simple.anchor.x.center': 'Centro',
+    'builder.simple.anchor.x.end': 'Derecha',
+    'builder.simple.anchor.x.stretch_inner': 'Entre costados',
+    'builder.simple.anchor.x.stretch_full': 'De lado a lado',
+    'builder.simple.anchor.y.start': 'Frente',
+    'builder.simple.anchor.y.center': 'Centro',
+    'builder.simple.anchor.y.end': 'Fondo',
+    'builder.simple.anchor.y.stretch_inner': 'Interior',
+    'builder.simple.anchor.y.stretch_full': 'Fondo completo',
+    'builder.simple.anchor.z.start': 'Piso',
+    'builder.simple.anchor.z.center': 'Centro',
+    'builder.simple.anchor.z.end': 'Arriba',
+    'builder.simple.anchor.z.stretch_inner': 'Interior',
+    'builder.simple.anchor.z.stretch_full': 'Altura completa',
+    'builder.simple.sizeLabel': 'Medida',
+    'builder.simple.offsetLabel': 'Margen',
+    'builder.simple.centerOffsetLabel': 'Desplazamiento',
+    'builder.simple.clearanceLabel': 'Holgura',
+    'builder.simple.overhangLabel': 'Vuelo / Margen',
+    'builder.simple.diameterLabel': 'Diámetro',
+    'builder.simple.orientationLabel': 'Orientación',
+    'builder.simple.axisZVert': 'Vertical (Z)',
+    'builder.simple.axisXHoriz': 'Horizontal ancho (X)',
+    'builder.simple.axisYHoriz': 'Horizontal fondo (Y)',
+    'builder.simple.lengthAxis': 'Largo de la barra',
+    'builder.simple.centerPos': 'Posición del centro',
+    'builder.simple.repeatToggle': 'Repetir esta pieza',
+    'builder.simple.repeatAxis': 'Eje de repetición',
+    'builder.simple.repeatCount': 'Cantidad',
+    'builder.simple.repeatCountFixed': 'Fija',
+    'builder.simple.repeatCountParam': 'Parámetro',
+    'builder.simple.repeatModeDistribute': 'Repartir en el espacio',
+    'builder.simple.repeatModeFixedStep': 'Cada paso fijo',
+    'builder.simple.repeatSpanInner': 'Espacio interior',
+    'builder.simple.repeatSpanFull': 'Medida completa',
+    'builder.simple.repeatStartMargin': 'Margen inicial',
+    'builder.simple.repeatEndMargin': 'Margen final',
+    'builder.simple.repeatStep': 'Cada',
+    'builder.simple.repeatControlledHint': 'Posición controlada por la repetición en este eje.',
+    'builder.simple.advancedFormulaTitle': 'Posición por fórmula avanzada',
+    'builder.simple.advancedFormulaBody':
+      'Esta pieza usa expresiones personalizadas que no corresponden a un anclaje estándar.',
+    'builder.simple.openExpertBtn': 'Editar en Modo Experto',
+    'builder.simple.convertAnchorBtn': 'Convertir a anclaje visual',
+    'builder.simple.advancedRepeatTitle': 'Repetición con fórmulas avanzadas',
+    'builder.simple.advancedRepeatBody':
+      'Este bloque de repetición usa variables o múltiples piezas hijas. Cambia a Modo Experto para editarlo.',
+    'builder.simple.advancedShapeTitle': 'Geometría B-Rep avanzada',
+    'builder.simple.advancedShapeBody':
+      'Esta forma avanzada se edita en detalle desde el Modo Experto.',
+    'builder.simple.expertHintParams':
+      'Las reglas de clamping y variables de fórmula están disponibles en Modo Experto.',
     'topbar.mode.furniture': 'Mueble',
     'topbar.mode.room': 'Ambiente',
     'topbar.modeLabel': 'Modo de trabajo',
@@ -1671,6 +1831,88 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'builder.meta.otherLangDesc': 'Description (ES)',
     'builder.angles.degHint': 'Degrees (°)',
     'builder.angles.radHint': 'Radians (rad)',
+    'builder.mode.label': 'Builder mode',
+    'builder.mode.simple': 'Simple Mode',
+    'builder.mode.expert': 'Expert Mode',
+    'builder.tab.metaSimple': 'General',
+    'builder.kind.box': 'Rectangular board',
+    'builder.kind.cylinder': 'Bar / Cylindrical leg',
+    'builder.kind.stadium': 'Capsule tabletop',
+    'builder.kind.arc_band': 'Curved apron / panel',
+    'builder.kind.polygon': 'Polygon with holes',
+    'builder.kind.revolve': 'Turned part (Revolve)',
+    'builder.kind.sweep': 'Swept profile (Sweep)',
+    'builder.kind.blend': '3D Transition (Blend)',
+    'builder.kind.advancedGroup': 'Advanced shapes',
+    'builder.role.panel': 'Cut board (included in Nesting)',
+    'builder.role.trim': 'Slat / Molding',
+    'builder.role.hardware': 'Hardware / Metal frame',
+    'builder.role.fixture': 'Accessory / Stone top',
+    'builder.simple.partName': 'Part name',
+    'builder.simple.thicknessTitle': 'Quick thickness',
+    'builder.simple.linkThickness': 'General thickness',
+    'builder.simple.edgeBandingTitle': 'Quick edge banding (2D Nesting)',
+    'builder.simple.edge.none': 'No edging',
+    'builder.simple.edge.front_2mm': 'Front only (2 mm)',
+    'builder.simple.edge.front_2mm_3_045mm': 'Front 2 mm + 3×0.45 mm',
+    'builder.simple.edge.all_2mm': '4 edges (2 mm)',
+    'builder.simple.placementTitle': 'Size & anchoring',
+    'builder.simple.axisX': 'Width (X)',
+    'builder.simple.axisY': 'Depth (Y)',
+    'builder.simple.axisZ': 'Height (Z)',
+    'builder.simple.anchor.x.start': 'Left',
+    'builder.simple.anchor.x.center': 'Center',
+    'builder.simple.anchor.x.end': 'Right',
+    'builder.simple.anchor.x.stretch_inner': 'Between sides',
+    'builder.simple.anchor.x.stretch_full': 'Full width',
+    'builder.simple.anchor.y.start': 'Front',
+    'builder.simple.anchor.y.center': 'Center',
+    'builder.simple.anchor.y.end': 'Back',
+    'builder.simple.anchor.y.stretch_inner': 'Interior',
+    'builder.simple.anchor.y.stretch_full': 'Full depth',
+    'builder.simple.anchor.z.start': 'Floor',
+    'builder.simple.anchor.z.center': 'Center',
+    'builder.simple.anchor.z.end': 'Top',
+    'builder.simple.anchor.z.stretch_inner': 'Interior',
+    'builder.simple.anchor.z.stretch_full': 'Full height',
+    'builder.simple.sizeLabel': 'Size',
+    'builder.simple.offsetLabel': 'Margin',
+    'builder.simple.centerOffsetLabel': 'Shift',
+    'builder.simple.clearanceLabel': 'Clearance',
+    'builder.simple.overhangLabel': 'Overhang / Margin',
+    'builder.simple.diameterLabel': 'Diameter',
+    'builder.simple.orientationLabel': 'Orientation',
+    'builder.simple.axisZVert': 'Vertical (Z)',
+    'builder.simple.axisXHoriz': 'Horizontal width (X)',
+    'builder.simple.axisYHoriz': 'Horizontal depth (Y)',
+    'builder.simple.lengthAxis': 'Bar length',
+    'builder.simple.centerPos': 'Center position',
+    'builder.simple.repeatToggle': 'Repeat this part',
+    'builder.simple.repeatAxis': 'Repeat axis',
+    'builder.simple.repeatCount': 'Count',
+    'builder.simple.repeatCountFixed': 'Fixed',
+    'builder.simple.repeatCountParam': 'Parameter',
+    'builder.simple.repeatModeDistribute': 'Distribute evenly',
+    'builder.simple.repeatModeFixedStep': 'Every fixed step',
+    'builder.simple.repeatSpanInner': 'Inner span',
+    'builder.simple.repeatSpanFull': 'Full span',
+    'builder.simple.repeatStartMargin': 'Start margin',
+    'builder.simple.repeatEndMargin': 'End margin',
+    'builder.simple.repeatStep': 'Step every',
+    'builder.simple.repeatControlledHint': 'Position along this axis is controlled by Repeat.',
+    'builder.simple.advancedFormulaTitle': 'Custom formula placement',
+    'builder.simple.advancedFormulaBody':
+      'This part uses custom expressions that do not match a standard anchor.',
+    'builder.simple.openExpertBtn': 'Edit in Expert Mode',
+    'builder.simple.convertAnchorBtn': 'Convert to visual anchor',
+    'builder.simple.advancedRepeatTitle': 'Advanced formula repeat block',
+    'builder.simple.advancedRepeatBody':
+      'This repeat block uses custom variables or multiple child parts. Switch to Expert Mode to edit it.',
+    'builder.simple.advancedShapeTitle': 'Advanced B-Rep geometry',
+    'builder.simple.advancedShapeBody':
+      'This advanced shape is edited in detail from Expert Mode.',
+    'builder.simple.expertHintParams':
+      'Clamping rules and global formula variables are available in Expert Mode.',
     'topbar.mode.furniture': 'Furniture',
     'topbar.mode.room': 'Room',
     'topbar.modeLabel': 'Workspace mode',

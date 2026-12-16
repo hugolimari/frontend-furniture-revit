@@ -28,6 +28,7 @@ interface ParamsAndLogicTabProps {
   spec: CustomTemplateSpecV1;
   language: Language;
   unitMode?: UnitMode;
+  builderMode?: 'simple' | 'expert';
   scopeValues: ExprScope;
   onChangeSpec: (next: CustomTemplateSpecV1) => void;
 }
@@ -36,9 +37,11 @@ export function ParamsAndLogicTab({
   spec,
   language,
   unitMode = 'm',
+  builderMode = 'expert',
   scopeValues,
   onChangeSpec,
 }: ParamsAndLogicTabProps) {
+  const isSimple = builderMode === 'simple';
   const [autoIdParams, setAutoIdParams] = useState<ReadonlySet<string>>(() => new Set());
   const paramIds = new Set(spec.params.map((p) => p.id));
   const paramOnlyScope = buildScopeSuggestions(spec, {
@@ -491,7 +494,8 @@ export function ParamsAndLogicTab({
                   </div>
                 )}
 
-                {/* Collapsible Technical ID, Second Language & Revit Binding */}
+                {/* Collapsible Technical ID, Second Language & Revit Binding (Expert Mode) */}
+                {!isSimple && (
                 <details className="border-t border-[#2A2F38]/70 pt-1.5 text-[10px] text-[#9CA3AF]">
                   <summary
                     data-testid={`builder-param-advanced-summary-${idx}`}
@@ -581,12 +585,22 @@ export function ParamsAndLogicTab({
                     </div>
                   </div>
                 </details>
+                )}
               </div>
             );
           })}
         </div>
       </section>
 
+      {isSimple ? (
+        <p
+          data-testid="builder-params-simple-hint"
+          className="border-t border-[#2A2F38] pt-2.5 text-[11px] text-[#9CA3AF]"
+        >
+          {translate(language, 'builder.simple.expertHintParams')}
+        </p>
+      ) : (
+        <>
       {/* 2. Clamping Rules */}
       <section className="space-y-2 border-t border-[#2A2F38] pt-3">
         <div className="flex items-center justify-between gap-2">
@@ -750,6 +764,8 @@ export function ParamsAndLogicTab({
           })}
         </div>
       </section>
+        </>
+      )}
     </div>
   );
 }

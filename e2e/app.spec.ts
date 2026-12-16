@@ -1155,12 +1155,13 @@ test.describe('MuebleGen E2E', () => {
     const builder = page.getByTestId('custom-builder-panel');
     await expect(builder).toBeVisible();
 
-    // 2) Duplicate example credenza from CUSTOM_EXAMPLE_SPECS
+    // 2) Duplicate example credenza from CUSTOM_EXAMPLE_SPECS and switch to Expert Mode for formula editing
     await builder.getByTestId('builder-dup-example-custom_credenza_alistonada').click();
     await expect(builder.getByTestId('builder-validation-status')).toHaveAttribute(
       'data-valid',
       'true'
     );
+    await builder.getByTestId('builder-mode-expert').click();
 
     // 3) Trigger live ExpressionError on costado_izq.x2 -> verify error message & disabled save without crashing WebGL
     const x2Input = builder.getByTestId('part-field-x2');

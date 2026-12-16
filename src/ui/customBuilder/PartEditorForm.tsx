@@ -1,5 +1,6 @@
-import { AlertTriangle, Plus, Repeat, Trash2 } from 'lucide-react';
+import { AlertTriangle, Plus, Repeat, Sparkles, Trash2 } from 'lucide-react';
 import {
+  ADVANCED_MODE_PART_KINDS,
   CustomLoop2D,
   CustomPartItem,
   CustomPartRepeatBlock,
@@ -18,6 +19,7 @@ import {
 } from '../../core';
 import { translate } from '../../i18n/strings';
 import { AngleFormulaInput } from './AngleFormulaInput';
+import { ArchitectPartEditor } from './ArchitectPartEditor';
 import {
   buildScopeSuggestions,
   collectAllPartIds,
@@ -37,10 +39,12 @@ interface PartEditorFormProps {
   partPath: PartPath;
   language: Language;
   unitMode?: UnitMode;
+  builderMode?: 'simple' | 'expert';
   scopeValues: ExprScope;
   partDiagnostics: readonly CustomTemplateDiagnostic[];
   onChangeItem: (next: CustomPartItem) => void;
   onAddChildPart?: (parentPath: PartPath, kind: CustomPartSpec['kind']) => void;
+  onSwitchToExpert?: () => void;
 }
 
 const PART_KINDS: Array<{ kind: CustomPartSpec['kind']; label: string }> = [
@@ -355,10 +359,12 @@ export function PartEditorForm({
   partPath,
   language,
   unitMode = 'm',
+  builderMode = 'expert',
   scopeValues,
   partDiagnostics,
   onChangeItem,
   onAddChildPart,
+  onSwitchToExpert,
 }: PartEditorFormProps) {
   const { scopeIds, suggestions } = buildScopeSuggestions(spec, {
     partPath,
@@ -378,6 +384,42 @@ export function PartEditorForm({
   ];
 
   const solidTargetSuggestions = collectSolidPartIdSuggestions(spec.parts);
+  const isSimple = builderMode === 'simple';
+
+  // In Simple Mode, delegate box, cylinder, and repeat items to the visual ArchitectPartEditor
+  if (isSimple && (item.kind === 'box' || item.kind === 'cylinder' || item.kind === 'repeat')) {
+    return (
+      <div className="space-y-3" data-testid="part-editor-simple-wrapper">
+        {partDiagnostics.length > 0 && (
+          <div
+            role="alert"
+            data-testid="part-diagnostics-box"
+            className="space-y-1 border border-[#EF4444]/80 bg-[#1F1215] p-2.5 text-[11px] text-[#FCA5A5]"
+          >
+            {partDiagnostics.map((d, idx) => (
+              <div key={idx} className="flex items-start gap-1.5">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#EF4444]" />
+                <span>
+                  <strong className="font-mono-cad">[{d.category.toUpperCase()} · {d.code}]</strong>{' '}
+                  {d.message}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+        <ArchitectPartEditor
+          spec={spec}
+          item={item}
+          language={language}
+          unitMode={unitMode}
+          scopeValues={scopeValues}
+          outerScopeIds={outerScope.scopeIds}
+          onChangeItem={onChangeItem}
+          onSwitchToExpert={() => onSwitchToExpert?.()}
+        />
+      </div>
+    );
+  }
 
   // Repeat block editor
   if (item.kind === 'repeat') {
@@ -667,13 +709,37 @@ export function PartEditorForm({
           >
             {PART_ROLES.map((r) => (
               <option key={r} value={r}>
-                {r}
+                {translate(language, `builder.role.${r}`)}
               </option>
             ))}
           </select>
         </label>
       </div>
 
+      {/* Advanced shapes in Simple Mode show a focused banner pointing to Expert Mode */}
+      {isSimple && (ADVANCED_MODE_PART_KINDS as readonly string[]).includes(part.kind) ? (
+        <div
+          data-testid="simple-advanced-shape-notice"
+          className="space-y-2.5 border border-[#F59E0B]/50 bg-[#1B1710] p-3 text-xs text-[#FDE68A]"
+        >
+          <div className="flex items-center gap-1.5 font-mono-cad font-semibold">
+            <Sparkles className="h-3.5 w-3.5 text-[#F59E0B]" />
+            <span>{translate(language, 'builder.simple.advancedShapeTitle')}</span>
+          </div>
+          <p className="text-[11px] leading-relaxed text-[#D1D5DB]">
+            {translate(language, 'builder.simple.advancedShapeBody')}
+          </p>
+          <button
+            type="button"
+            data-testid="simple-open-expert-btn"
+            onClick={() => onSwitchToExpert?.()}
+            className="border border-[#3B82F6] bg-[#2563EB]/25 px-2.5 py-1 font-mono-cad text-[11px] font-medium text-[#DBEAFE] hover:bg-[#2563EB]/40"
+          >
+            {translate(language, 'builder.simple.openExpertBtn')}
+          </button>
+        </div>
+      ) : (
+      <>
       {/* Geometry-specific Formula Fields */}
       <fieldset className="space-y-2 border border-[#2A2F38] bg-[#141619] p-2.5">
         <legend className="px-1 font-mono-cad text-[10px] font-semibold uppercase tracking-wider text-[#60A5FA]">
@@ -1466,8 +1532,10 @@ export function PartEditorForm({
         )}
       </fieldset>
 
-      {/* Visibility, When Guard & Subcategory */}
-      <div className="grid grid-cols-2 gap-2">
+      {/* Visibility, When Guard, Rotation, Void & Shorthand Repeat (Expert Mode only) */}
+      {!isSimple && (
+        <>
+          <div className="grid grid-cols-2 gap-2">
         <label className="flex flex-col gap-0.5">
           <span className="font-mono-cad text-[10px] text-[#9CA3AF]">
             {translate(language, 'builder.parts.visibilityParam')}
@@ -1698,6 +1766,10 @@ export function PartEditorForm({
           />
         )}
       </div>
+        </>
+      )}
+      </>
+      )}
     </div>
   );
 }

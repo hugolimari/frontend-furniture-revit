@@ -110,7 +110,13 @@ describe('Architect Builder Plan — Part 2: Critical Fixes, Units, Angles, Live
       root.render(<UnitHarness unitMode="mm" />);
     });
 
-    // In Parts tab, FormulaInput for x2 ('espesor' = 0.018 m) must show mm preview hint
+    // Switch to Expert Mode to verify FormulaInput mm preview hint on raw x2 ('espesor' = 0.018 m)
+    const expertBtn = container.querySelector('[data-testid="builder-mode-expert"]') as HTMLButtonElement;
+    expect(expertBtn).not.toBeNull();
+    await act(async () => {
+      expertBtn.click();
+    });
+
     const x2Preview = container.querySelector('[data-testid="part-field-x2-preview"]');
     expect(x2Preview?.textContent).toContain('0.018 m (18 mm)');
 
@@ -183,6 +189,11 @@ describe('Architect Builder Plan — Part 2: Critical Fixes, Units, Angles, Live
 
     await act(async () => {
       root.render(<RenameHarness />);
+    });
+
+    // Switch to Expert Mode where global formula variables are shown
+    await act(async () => {
+      (container.querySelector('[data-testid="builder-mode-expert"]') as HTMLButtonElement).click();
     });
 
     await act(async () => {

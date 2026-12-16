@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  collectPrimitiveIdsForModularBay,
   compileCustomTemplate,
   compileModularCabinetToCustomSpec,
   compileRevit2027,
@@ -16,13 +17,18 @@ import {
   createWallCabinetPreset,
   extractBayIdFromPrimitiveId,
   extractPanelPieces,
+  findFirstModularLeafId,
   MAX_MODULAR_BAY_DEPTH,
+  mergeModularBayToParent,
   MODULAR_ARCHETYPE_PRESETS,
   MODULAR_CABINET_SCHEMA_VERSION,
   ModularCabinetSpecV1,
   ParamValue,
   parseCustomTemplateJson,
+  resolveBayIdForPrimitiveId,
+  resolveModularBay3DGuides,
   serializeCustomTemplateSpec,
+  splitModularBay,
   validateCustomTemplateSpec,
   validateModularCabinetSpec,
   validateModelIR,
@@ -551,5 +557,57 @@ describe('ModularCabinetSpecV1 — schema validation, bay ID extraction & persis
       expect(imported.renamedFrom).toBe('mi_gabinete_modular');
       expect(imported.spec.modularSpec?.id).toBe(imported.spec.id);
     }
+  });
+
+  it('splits, merges, resolves 3D guides, and synchronizes bay/primitive IDs cleanly via treeOps', () => {
+    const wall = createWallCabinetPreset('test_ops');
+    expect(findFirstModularLeafId(wall.rootBay)).toBe('vano_principal');
+
+    // Split into 2 horizontal columns
+    const split2 = splitModularBay(wall.rootBay, 'vano_principal', 'horizontal', 2);
+    expect(split2).not.toBeNull();
+    expect(countModularLeaves(split2!.rootBay)).toBe(2);
+
+    // Split second column vertically into 2 tiers
+    const splitNode = split2!.rootBay;
+    expect(splitNode.kind).toBe('split');
+    const rightColId = splitNode.kind === 'split' ? splitNode.children[1].id : '';
+    const splitVert = splitModularBay(split2!.rootBay, rightColId, 'vertical', 2);
+    expect(splitVert).not.toBeNull();
+    expect(countModularLeaves(splitVert!.rootBay)).toBe(3);
+
+    const updatedModular: ModularCabinetSpecV1 = { ...wall, rootBay: splitVert!.rootBay };
+    const compiled = compileModularCabinetToCustomSpec(updatedModular);
+    const built = buildDefaults(compiled);
+
+    // 3D guides exist for all bays, marking open empty leaves clearly
+    const guides = resolveModularBay3DGuides(updatedModular, built.resolved);
+    const leafGuides = guides.filter((g) => g.isEmpty);
+    expect(leafGuides.length).toBe(3);
+    for (const g of leafGuides) {
+      expect(g.x2).toBeGreaterThan(g.x1);
+      expect(g.y2).toBeGreaterThan(g.y1);
+      expect(g.z2).toBeGreaterThan(g.z1);
+    }
+
+    // Check bidirectional primitive <-> bay ID resolution on tall cabinet
+    const closet = createTallCabinetPreset('test_closet_sync');
+    const closetSpec = compileModularCabinetToCustomSpec(closet);
+    const closetBuild = buildDefaults(closetSpec);
+    const allPrimIds = closetBuild.model.primitives.map((p) => p.id);
+
+    expect(resolveBayIdForPrimitiveId(closet, 'tubo_colgador__zona_colgador')).toBe('zona_colgador');
+    expect(resolveBayIdForPrimitiveId(closet, 'cajon_frente__cajonera_inf__1')).toBe('cajonera_inf');
+    expect(resolveBayIdForPrimitiveId(closet, 'costado_izq')).toBeNull();
+
+    const drawerPrimIds = collectPrimitiveIdsForModularBay(closet, 'cajonera_inf', allPrimIds);
+    expect(drawerPrimIds.length).toBeGreaterThanOrEqual(3);
+    expect(drawerPrimIds.every((id) => id.includes('__cajonera_inf'))).toBe(true);
+
+    // Merge vertical split back to single column
+    const merged = mergeModularBayToParent(splitVert!.rootBay, splitVert!.firstChildId);
+    expect(merged).not.toBeNull();
+    expect(merged!.mergedBayId).toBe(rightColId);
+    expect(countModularLeaves(merged!.rootBay)).toBe(2);
   });
 });

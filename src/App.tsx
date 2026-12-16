@@ -7,18 +7,23 @@ import {
   BridgeHealthResponseV1,
   clampShininess,
   clampSmoothness,
+  collectPrimitiveIdsForModularBay,
   compileCustomTemplate,
   createRoomInstanceFromTemplate,
   CustomTemplateSpecV1,
   encodePartPathKey,
   evaluateCustomTemplatePreview,
   evaluateRoomScene,
+  findFirstModularLeafId,
+  findModularBayById,
   getStudioPresetsForTemplate,
   IdentityOverride,
   MaterialFinishOverride,
   MaterialSpec,
   OriginMode,
   ParamValue,
+  resolveBayIdForPrimitiveId,
+  resolveModularBay3DGuides,
   RevitCategoryId,
   RoomSceneSpecV1,
   roundRoomMeters,
@@ -33,6 +38,7 @@ import { translate } from './i18n/strings';
 import {
   compileCustomTemplateRegistry,
   createBlankCustomTemplateSpec,
+  createDefaultModularCustomSpec,
   duplicateCustomTemplateSpec,
   exportCustomTemplateJsonFile,
   importCustomTemplateJsonText,
@@ -83,7 +89,11 @@ import {
 } from './services/storage';
 import { resolveUndoRedoShortcut, useUndoableState } from './services/undoHistory';
 import { buildShareableUrl, hydrateWorkspaceFromShareHash } from './services/urlShare';
-import { getPartItemAtPath, type PartPath } from './ui/customBuilder';
+import {
+  getPartItemAtPath,
+  type BuilderUiMode,
+  type PartPath,
+} from './ui/customBuilder';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { InspectorPanel } from './ui/InspectorPanel';
 import type { RoomExportModalTab } from './ui/room';
@@ -224,6 +234,8 @@ export default function App() {
     null
   );
   const [selectedBuilderPartPath, setSelectedBuilderPartPath] = useState<PartPath | null>([0]);
+  const [builderActiveMode, setBuilderActiveMode] = useState<BuilderUiMode>('modular');
+  const [selectedModularBayId, setSelectedModularBayId] = useState<string | null>(null);
   const [isCatalogOpen, setIsCatalogOpen] = useState(false);
   const [hasOpenedCatalog, setHasOpenedCatalog] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
@@ -396,6 +408,7 @@ export default function App() {
   const syncSelectedBuilderPart = useCallback((nextDraft: CustomTemplateSpecV1 | null) => {
     if (!nextDraft) {
       setSelectedBuilderPartPath(null);
+      setSelectedModularBayId(null);
       return;
     }
     setSelectedBuilderPartPath((cur) => {
@@ -404,6 +417,14 @@ export default function App() {
       }
       return nextDraft.parts.length > 0 ? [0] : null;
     });
+    if (nextDraft.modularSpec) {
+      const rootBay = nextDraft.modularSpec.rootBay;
+      setSelectedModularBayId((cur) =>
+        cur && findModularBayById(rootBay, cur) ? cur : findFirstModularLeafId(rootBay)
+      );
+    } else {
+      setSelectedModularBayId(null);
+    }
   }, []);
 
   const handleUndoBuilder = useCallback(() => {
@@ -719,17 +740,63 @@ export default function App() {
     return evaluateCustomTemplatePreview(draftCustomSpec, effectiveBuilderTestParams);
   }, [isCustomBuilderOpen, draftCustomSpec, effectiveBuilderTestParams]);
 
+  const isModularBuilderActive = Boolean(
+    isCustomBuilderOpen && draftCustomSpec?.modularSpec && builderActiveMode === 'modular'
+  );
+
+  const effectiveSelectedModularBayId = useMemo(() => {
+    if (!isModularBuilderActive || !draftCustomSpec?.modularSpec) return null;
+    const rootBay = draftCustomSpec.modularSpec.rootBay;
+    if (selectedModularBayId && findModularBayById(rootBay, selectedModularBayId)) {
+      return selectedModularBayId;
+    }
+    return findFirstModularLeafId(rootBay);
+  }, [isModularBuilderActive, draftCustomSpec?.modularSpec, selectedModularBayId]);
+
+  const modularBayGuides = useMemo(() => {
+    if (!isModularBuilderActive || !draftCustomSpec?.modularSpec || !builderPreview) {
+      return undefined;
+    }
+    return resolveModularBay3DGuides(draftCustomSpec.modularSpec, builderPreview.resolvedParams);
+  }, [isModularBuilderActive, draftCustomSpec?.modularSpec, builderPreview]);
+
   const selectedBuilderPrimitiveIds = useMemo(() => {
-    if (!isCustomBuilderOpen || !builderPreview || !selectedBuilderPartPath) {
+    if (!isCustomBuilderOpen || !builderPreview) {
+      return undefined;
+    }
+    if (isModularBuilderActive && draftCustomSpec?.modularSpec) {
+      if (!effectiveSelectedModularBayId) return [];
+      return collectPrimitiveIdsForModularBay(
+        draftCustomSpec.modularSpec,
+        effectiveSelectedModularBayId,
+        builderPreview.previewModel.primitives.map((p) => p.id)
+      );
+    }
+    if (!selectedBuilderPartPath) {
       return undefined;
     }
     const key = encodePartPathKey(selectedBuilderPartPath);
     return builderPreview.partPathToPrimitives[key] ?? [];
-  }, [isCustomBuilderOpen, builderPreview, selectedBuilderPartPath]);
+  }, [
+    isCustomBuilderOpen,
+    builderPreview,
+    isModularBuilderActive,
+    draftCustomSpec?.modularSpec,
+    effectiveSelectedModularBayId,
+    selectedBuilderPartPath,
+  ]);
 
   const handleViewportSelectPrimitive = useCallback(
     (primitiveId: string | null) => {
       if (!isCustomBuilderOpen || !builderPreview) return;
+      if (isModularBuilderActive && draftCustomSpec?.modularSpec) {
+        if (!primitiveId) return;
+        const matchedBayId = resolveBayIdForPrimitiveId(draftCustomSpec.modularSpec, primitiveId);
+        if (matchedBayId) {
+          setSelectedModularBayId(matchedBayId);
+        }
+        return;
+      }
       if (!primitiveId) {
         setSelectedBuilderPartPath(null);
         return;
@@ -739,7 +806,7 @@ export default function App() {
         setSelectedBuilderPartPath(pathKey.split('.').map(Number));
       }
     },
-    [isCustomBuilderOpen, builderPreview]
+    [isCustomBuilderOpen, builderPreview, isModularBuilderActive, draftCustomSpec?.modularSpec]
   );
 
   const handleOpenCustomBuilder = useCallback(
@@ -759,6 +826,9 @@ export default function App() {
           saveCustomBuilderDraft(nextDraft);
           setBuilderTestParams({});
           setSelectedBuilderPartPath(nextDraft.parts.length > 0 ? [0] : null);
+          setSelectedModularBayId(
+            nextDraft.modularSpec ? findFirstModularLeafId(nextDraft.modularSpec.rootBay) : null
+          );
           setBuilderDraftNotice(null);
         }
       } else if (currentDraft) {
@@ -766,11 +836,14 @@ export default function App() {
         syncSelectedBuilderPart(currentDraft);
         setBuilderDraftNotice('restored');
       } else {
-        const blank = createBlankCustomTemplateSpec(existingIds);
-        builderDraftHistory.resetHistory(blank);
-        saveCustomBuilderDraft(blank);
+        const starter = createDefaultModularCustomSpec(existingIds);
+        builderDraftHistory.resetHistory(starter);
+        saveCustomBuilderDraft(starter);
         setBuilderTestParams({});
-        setSelectedBuilderPartPath(blank.parts.length > 0 ? [0] : null);
+        setSelectedBuilderPartPath(starter.parts.length > 0 ? [0] : null);
+        setSelectedModularBayId(
+          starter.modularSpec ? findFirstModularLeafId(starter.modularSpec.rootBay) : null
+        );
         setBuilderDraftNotice(customSpecs.length > 0 ? 'native_choice' : null);
       }
 
@@ -1631,6 +1704,11 @@ export default function App() {
                 onSelectPrimitive={
                   isCustomBuilderOpen ? handleViewportSelectPrimitive : undefined
                 }
+                modularBayGuides={modularBayGuides}
+                selectedModularBayId={effectiveSelectedModularBayId}
+                onSelectModularBay={
+                  isModularBuilderActive ? (bayId) => setSelectedModularBayId(bayId) : undefined
+                }
               />
             </ErrorBoundary>
           )}
@@ -1693,6 +1771,9 @@ export default function App() {
               onDismissDraftNotice={() => setBuilderDraftNotice(null)}
               selectedPartPath={selectedBuilderPartPath}
               onSelectPartPath={setSelectedBuilderPartPath}
+              selectedBayId={effectiveSelectedModularBayId}
+              onSelectBayId={setSelectedModularBayId}
+              onActiveModeChange={setBuilderActiveMode}
               onChangeDraftSpec={setDraftCustomSpec}
               onLoadSavedSpec={handleLoadSavedCustomSpec}
               onNewBlank={handleNewBlankCustomSpec}

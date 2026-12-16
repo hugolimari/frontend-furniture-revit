@@ -21,8 +21,10 @@ import {
 } from 'lucide-react';
 import {
   ADVANCED_MODE_PART_KINDS,
+  compileModularCabinetToCustomSpec,
   createAnchoredDefaultBoxPart,
   createAnchoredDefaultCylinderPart,
+  createModularArchetypePreset,
   CUSTOM_EXAMPLE_SPECS,
   CustomPartItem,
   CustomPartSpec,
@@ -30,6 +32,7 @@ import {
   CustomTemplateSpecV1,
   detectEnvelopeParams,
   encodePartPathKey,
+  findFirstModularLeafId,
   getRevitCategoryLabel,
   inferSimpleRepeatBlock,
   InferredSimpleRepeat,
@@ -62,15 +65,17 @@ import {
 } from './builderHelpers';
 import { FormulaInput } from './FormulaInput';
 import { MaterialsAndSymbolicTab } from './MaterialsAndSymbolicTab';
+import { ModularBayBuilderView } from './ModularBayBuilderView';
 import { ParamsAndLogicTab } from './ParamsAndLogicTab';
 import { PartEditorForm } from './PartEditorForm';
 
 type BuilderTab = 'parts' | 'params' | 'materials' | 'meta';
+export type BuilderUiMode = 'modular' | 'simple' | 'expert';
 
 interface CustomTemplateBuilderPanelProps {
   language: Language;
   unitMode?: UnitMode;
-  initialBuilderMode?: 'simple' | 'expert';
+  initialBuilderMode?: BuilderUiMode;
   savedSpecs: readonly CustomTemplateSpecV1[];
   draftSpec: CustomTemplateSpecV1;
   preview: CustomTemplatePreviewResult;
@@ -86,6 +91,9 @@ interface CustomTemplateBuilderPanelProps {
   onDismissDraftNotice?: () => void;
   selectedPartPath: PartPath | null;
   onSelectPartPath: (path: PartPath | null) => void;
+  selectedBayId?: string | null;
+  onSelectBayId?: (bayId: string | null) => void;
+  onActiveModeChange?: (mode: BuilderUiMode) => void;
   onChangeDraftSpec: (next: CustomTemplateSpecV1) => void;
   onLoadSavedSpec: (id: string) => void;
   onNewBlank: () => void;
@@ -119,7 +127,7 @@ const ADDABLE_PART_KINDS: Array<{ kind: CustomPartSpec['kind']; label: string }>
 export function CustomTemplateBuilderPanel({
   language,
   unitMode = 'm',
-  initialBuilderMode = 'simple',
+  initialBuilderMode,
   savedSpecs,
   draftSpec,
   preview,
@@ -135,6 +143,9 @@ export function CustomTemplateBuilderPanel({
   onDismissDraftNotice,
   selectedPartPath,
   onSelectPartPath,
+  selectedBayId: externalSelectedBayId,
+  onSelectBayId: externalOnSelectBayId,
+  onActiveModeChange,
   onChangeDraftSpec,
   onLoadSavedSpec,
   onNewBlank,
@@ -146,16 +157,48 @@ export function CustomTemplateBuilderPanel({
   onExportJson,
   onClose,
 }: CustomTemplateBuilderPanelProps) {
-  const [builderMode, setBuilderMode] = useState<'simple' | 'expert'>(initialBuilderMode);
+  const [builderMode, setBuilderMode] = useState<BuilderUiMode>(() => {
+    if (initialBuilderMode) return initialBuilderMode;
+    return draftSpec.modularSpec ? 'modular' : 'simple';
+  });
+  const [internalSelectedBayId, setInternalSelectedBayId] = useState<string | null>(() =>
+    draftSpec.modularSpec ? findFirstModularLeafId(draftSpec.modularSpec.rootBay) : null
+  );
   const [activeTab, setActiveTab] = useState<BuilderTab>('parts');
   const [newPartKind, setNewPartKind] = useState<CustomPartSpec['kind']>('box');
   const [rawJsonText, setRawJsonText] = useState(() => JSON.stringify(draftSpec, null, 2));
   const [rawJsonError, setRawJsonError] = useState<string | null>(null);
   const [manualIdLocked, setManualIdLocked] = useState(false);
   const lastAutoIdRef = useRef<string | null>(null);
+  const prevSpecIdRef = useRef<string>(draftSpec.id);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const otherLang: Language = language === 'es' ? 'en' : 'es';
+  const hasModularSpec = Boolean(draftSpec.modularSpec);
+  const isModularMode = builderMode === 'modular' && hasModularSpec;
   const isSimpleMode = builderMode === 'simple';
+  const freePartsMode: 'simple' | 'expert' = builderMode === 'expert' ? 'expert' : 'simple';
+
+  const activeSelectedBayId =
+    externalSelectedBayId !== undefined ? externalSelectedBayId : internalSelectedBayId;
+  const handleSelectBay = (bayId: string | null) => {
+    setInternalSelectedBayId(bayId);
+    externalOnSelectBayId?.(bayId);
+  };
+
+  useEffect(() => {
+    onActiveModeChange?.(isModularMode ? 'modular' : freePartsMode);
+  }, [isModularMode, freePartsMode, onActiveModeChange]);
+
+  useEffect(() => {
+    const idChanged = prevSpecIdRef.current !== draftSpec.id;
+    prevSpecIdRef.current = draftSpec.id;
+    if (!draftSpec.modularSpec && builderMode === 'modular') {
+      setBuilderMode('simple');
+    } else if (idChanged && draftSpec.modularSpec) {
+      setBuilderMode('modular');
+      handleSelectBay(findFirstModularLeafId(draftSpec.modularSpec.rootBay));
+    }
+  }, [draftSpec.id, draftSpec.modularSpec, builderMode]);
 
   useEffect(() => {
     if (draftSpec.id !== lastAutoIdRef.current) {
@@ -163,6 +206,42 @@ export function CustomTemplateBuilderPanel({
       lastAutoIdRef.current = null;
     }
   }, [draftSpec.id]);
+
+  // Any manual edit in Simple/Expert mode detaches `modularSpec` so compiled parts never drift out of sync
+  const handleFreePartsChangeDraftSpec = (next: CustomTemplateSpecV1) => {
+    if (next.modularSpec) {
+      const { modularSpec: _detached, ...freeSpec } = next;
+      onChangeDraftSpec(freeSpec);
+      return;
+    }
+    onChangeDraftSpec(next);
+  };
+
+  const handleUnlockModularToFreeParts = () => {
+    if (draftSpec.modularSpec) {
+      const { modularSpec: _detached, ...freeSpec } = draftSpec;
+      onChangeDraftSpec(freeSpec);
+    }
+    setBuilderMode('simple');
+    setActiveTab('parts');
+  };
+
+  const handleEnterModularMode = () => {
+    if (draftSpec.modularSpec) {
+      setBuilderMode('modular');
+      if (!activeSelectedBayId) {
+        handleSelectBay(findFirstModularLeafId(draftSpec.modularSpec.rootBay));
+      }
+      return;
+    }
+    const existingIds = new Set(savedSpecs.map((s) => s.id));
+    const nextId = generateUniqueCustomTemplateId('modular_base_cabinet', existingIds);
+    const freshModular = createModularArchetypePreset('base_cabinet', nextId);
+    const compiled = compileModularCabinetToCustomSpec(freshModular);
+    onChangeDraftSpec(compiled);
+    handleSelectBay(findFirstModularLeafId(freshModular.rootBay));
+    setBuilderMode('modular');
+  };
 
   useEffect(() => {
     if (activeTab === 'meta') {
@@ -251,6 +330,7 @@ export function CustomTemplateBuilderPanel({
   }, [preview.diagnostics, preview.partPathToPrimitives, selectedPathKey, isSimpleMode, simpleRepeatMap]);
 
   const isSavedSpec = savedSpecs.some((s) => s.id === draftSpec.id);
+  const existingSavedIds = useMemo(() => new Set(savedSpecs.map((s) => s.id)), [savedSpecs]);
   const defaultMatId = draftSpec.materials[0]?.id ?? 'madera';
   const metaScope = useMemo(
     () => buildScopeSuggestions(draftSpec, { scopeValues: preview.scopeValues }),
@@ -270,7 +350,7 @@ export function CustomTemplateBuilderPanel({
       newPart = createDefaultPart(kind, defaultMatId, existingIds);
     }
     const { parts, newPath } = appendPartItemAtParent(draftSpec.parts, [], newPart);
-    onChangeDraftSpec({ ...draftSpec, parts });
+    handleFreePartsChangeDraftSpec({ ...draftSpec, parts });
     onSelectPartPath(newPath);
   };
 
@@ -278,7 +358,7 @@ export function CustomTemplateBuilderPanel({
     const existingIds = collectAllPartIds(draftSpec.parts);
     const block = createDefaultRepeatBlock(defaultMatId, existingIds, metaScope.scopeIds);
     const { parts, newPath } = appendPartItemAtParent(draftSpec.parts, [], block);
-    onChangeDraftSpec({ ...draftSpec, parts });
+    handleFreePartsChangeDraftSpec({ ...draftSpec, parts });
     onSelectPartPath(newPath);
   };
 
@@ -286,19 +366,19 @@ export function CustomTemplateBuilderPanel({
     const existingIds = collectAllPartIds(draftSpec.parts);
     const newPart = createDefaultPart(kind, defaultMatId, existingIds);
     const { parts, newPath } = appendPartItemAtParent(draftSpec.parts, parentPath, newPart);
-    onChangeDraftSpec({ ...draftSpec, parts });
+    handleFreePartsChangeDraftSpec({ ...draftSpec, parts });
     onSelectPartPath(newPath);
   };
 
   const handleUpdateSelectedItem = (nextItem: CustomPartItem) => {
     if (!effectiveSelectedPath) return;
     const nextParts = updatePartItemAtPath(draftSpec.parts, effectiveSelectedPath, () => nextItem);
-    onChangeDraftSpec({ ...draftSpec, parts: nextParts });
+    handleFreePartsChangeDraftSpec({ ...draftSpec, parts: nextParts });
   };
 
   const handleDeletePartAtPath = (path: PartPath) => {
     const nextParts = removePartItemAtPath(draftSpec.parts, path);
-    onChangeDraftSpec({ ...draftSpec, parts: nextParts });
+    handleFreePartsChangeDraftSpec({ ...draftSpec, parts: nextParts });
     if (selectedPathKey === encodePartPathKey(path)) {
       onSelectPartPath(nextParts.length > 0 ? [0] : null);
     }
@@ -374,21 +454,34 @@ export function CustomTemplateBuilderPanel({
           </div>
         </div>
 
-        {/* Simple Mode (default) vs Expert Mode Toggle */}
+        {/* Modular Wizard / Simple Mode / Expert Mode Toggle */}
         <div
           role="group"
           aria-label={translate(language, 'builder.mode.label')}
           data-testid="builder-mode-toggle"
-          data-mode={builderMode}
-          className="grid grid-cols-2 border border-[#2A2F38] bg-[#0E1013] p-0.5"
+          data-mode={isModularMode ? 'modular' : freePartsMode}
+          className="grid grid-cols-3 border border-[#2A2F38] bg-[#0E1013] p-0.5"
         >
           <button
             type="button"
-            aria-pressed={isSimpleMode}
+            aria-pressed={isModularMode}
+            data-testid="builder-mode-modular"
+            onClick={handleEnterModularMode}
+            className={`px-1.5 py-1 font-mono-cad text-[10px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#3B82F6] ${
+              isModularMode
+                ? 'bg-[#2563EB] text-white'
+                : 'text-[#9CA3AF] hover:text-[#E5E7EB]'
+            }`}
+          >
+            {translate(language, 'builder.mode.modular')}
+          </button>
+          <button
+            type="button"
+            aria-pressed={!isModularMode && isSimpleMode}
             data-testid="builder-mode-simple"
             onClick={() => setBuilderMode('simple')}
-            className={`px-2 py-1 font-mono-cad text-[10px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#3B82F6] ${
-              isSimpleMode
+            className={`px-1.5 py-1 font-mono-cad text-[10px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#3B82F6] ${
+              !isModularMode && isSimpleMode
                 ? 'bg-[#2563EB] text-white'
                 : 'text-[#9CA3AF] hover:text-[#E5E7EB]'
             }`}
@@ -397,11 +490,11 @@ export function CustomTemplateBuilderPanel({
           </button>
           <button
             type="button"
-            aria-pressed={!isSimpleMode}
+            aria-pressed={!isModularMode && !isSimpleMode}
             data-testid="builder-mode-expert"
             onClick={() => setBuilderMode('expert')}
-            className={`px-2 py-1 font-mono-cad text-[10px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#3B82F6] ${
-              !isSimpleMode
+            className={`px-1.5 py-1 font-mono-cad text-[10px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#3B82F6] ${
+              !isModularMode && !isSimpleMode
                 ? 'bg-[#2563EB] text-white'
                 : 'text-[#9CA3AF] hover:text-[#E5E7EB]'
             }`}
@@ -799,12 +892,29 @@ export function CustomTemplateBuilderPanel({
         </div>
       </details>
 
-      {/* Section Tabs */}
-      <div
-        role="tablist"
-        aria-label={translate(language, 'builder.title')}
-        className="grid grid-cols-4 border-b border-[#2A2F38] bg-[#0E1013]"
-      >
+      {isModularMode && draftSpec.modularSpec ? (
+        <div className="flex-1 overflow-y-auto p-3.5">
+          <ModularBayBuilderView
+            language={language}
+            unitMode={unitMode}
+            modular={draftSpec.modularSpec}
+            resolvedParams={preview.resolvedParams}
+            isSavedSpec={isSavedSpec}
+            existingSavedIds={existingSavedIds}
+            selectedBayId={activeSelectedBayId}
+            onSelectBayId={(bayId) => handleSelectBay(bayId)}
+            onChangeCompiledSpec={onChangeDraftSpec}
+            onUnlockToFreeParts={handleUnlockModularToFreeParts}
+          />
+        </div>
+      ) : (
+        <>
+          {/* Section Tabs */}
+          <div
+            role="tablist"
+            aria-label={translate(language, 'builder.title')}
+            className="grid grid-cols-4 border-b border-[#2A2F38] bg-[#0E1013]"
+          >
         {(
           [
             { id: 'parts', labelKey: 'builder.tab.parts' },
@@ -1002,7 +1112,7 @@ export function CustomTemplateBuilderPanel({
                   partPath={effectiveSelectedPath}
                   language={language}
                   unitMode={unitMode}
-                  builderMode={builderMode}
+                  builderMode={freePartsMode}
                   scopeValues={preview.scopeValues}
                   partDiagnostics={selectedPartDiagnostics}
                   onChangeItem={handleUpdateSelectedItem}
@@ -1023,9 +1133,9 @@ export function CustomTemplateBuilderPanel({
             spec={draftSpec}
             language={language}
             unitMode={unitMode}
-            builderMode={builderMode}
+            builderMode={freePartsMode}
             scopeValues={preview.scopeValues}
-            onChangeSpec={onChangeDraftSpec}
+            onChangeSpec={handleFreePartsChangeDraftSpec}
           />
         )}
 
@@ -1035,7 +1145,7 @@ export function CustomTemplateBuilderPanel({
             language={language}
             unitMode={unitMode}
             scopeValues={preview.scopeValues}
-            onChangeSpec={onChangeDraftSpec}
+            onChangeSpec={handleFreePartsChangeDraftSpec}
           />
         )}
 
@@ -1277,6 +1387,8 @@ export function CustomTemplateBuilderPanel({
           </div>
         )}
       </div>
+        </>
+      )}
     </aside>
   );
 }

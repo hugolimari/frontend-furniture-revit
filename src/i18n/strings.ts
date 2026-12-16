@@ -430,8 +430,84 @@ export type UiMessageKey =
   | 'builder.angles.degHint'
   | 'builder.angles.radHint'
   | 'builder.mode.label'
+  | 'builder.mode.modular'
   | 'builder.mode.simple'
   | 'builder.mode.expert'
+  | 'builder.modular.archetypesTitle'
+  | 'builder.modular.archetype.base_cabinet'
+  | 'builder.modular.archetype.wall_cabinet'
+  | 'builder.modular.archetype.bookcase'
+  | 'builder.modular.archetype.tall_cabinet'
+  | 'builder.modular.archetype.credenza'
+  | 'builder.modular.archetype.desk'
+  | 'builder.modular.unlockFreeParts'
+  | 'builder.modular.unlockHint'
+  | 'builder.modular.shellTitle'
+  | 'builder.modular.name'
+  | 'builder.modular.environment'
+  | 'builder.modular.width'
+  | 'builder.modular.depth'
+  | 'builder.modular.height'
+  | 'builder.modular.thickness'
+  | 'builder.modular.baseLabel'
+  | 'builder.modular.base.floor'
+  | 'builder.modular.base.plinth'
+  | 'builder.modular.base.legs'
+  | 'builder.modular.base.wall_hung'
+  | 'builder.modular.baseHeight'
+  | 'builder.modular.topLabel'
+  | 'builder.modular.top.inset'
+  | 'builder.modular.top.overlay'
+  | 'builder.modular.top.open'
+  | 'builder.modular.backLabel'
+  | 'builder.modular.back.inset'
+  | 'builder.modular.back.full'
+  | 'builder.modular.back.none'
+  | 'builder.modular.finishesTitle'
+  | 'builder.modular.finishRole.carcass'
+  | 'builder.modular.finishRole.front'
+  | 'builder.modular.finishRole.countertop'
+  | 'builder.modular.finishRole.hardware'
+  | 'builder.modular.diagramTitle'
+  | 'builder.modular.diagramAria'
+  | 'builder.modular.diagramHint'
+  | 'builder.modular.bayInspectorTitle'
+  | 'builder.modular.bayClearSize'
+  | 'builder.modular.splitTitle'
+  | 'builder.modular.split2Cols'
+  | 'builder.modular.split3Cols'
+  | 'builder.modular.splitVertical'
+  | 'builder.modular.mergeParent'
+  | 'builder.modular.selectParent'
+  | 'builder.modular.maxDepthHint'
+  | 'builder.modular.sizingTitle'
+  | 'builder.modular.sizingWidth'
+  | 'builder.modular.sizingHeight'
+  | 'builder.modular.sizingAuto'
+  | 'builder.modular.sizingFixed'
+  | 'builder.modular.interiorTitle'
+  | 'builder.modular.shelves'
+  | 'builder.modular.hangingRail'
+  | 'builder.modular.frontTitle'
+  | 'builder.modular.front.open'
+  | 'builder.modular.front.door1'
+  | 'builder.modular.front.door2'
+  | 'builder.modular.front.drawers'
+  | 'builder.modular.hingeLabel'
+  | 'builder.modular.hingeLeft'
+  | 'builder.modular.hingeRight'
+  | 'builder.modular.doorStyleLabel'
+  | 'builder.modular.doorStyleOverlay'
+  | 'builder.modular.doorStyleInset'
+  | 'builder.modular.drawerCountLabel'
+  | 'builder.modular.hasHandles'
+  | 'builder.modular.summary.openEmpty'
+  | 'builder.modular.summary.openShelves'
+  | 'builder.modular.summary.openRail'
+  | 'builder.modular.summary.door1'
+  | 'builder.modular.summary.door2'
+  | 'builder.modular.summary.drawers'
+  | 'builder.modular.splitContainerHint'
   | 'builder.tab.metaSimple'
   | 'builder.kind.box'
   | 'builder.kind.cylinder'
@@ -1126,8 +1202,84 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'builder.angles.degHint': 'Grados (°)',
     'builder.angles.radHint': 'Radianes (rad)',
     'builder.mode.label': 'Modo del constructor',
+    'builder.mode.modular': 'Asistente Modular',
     'builder.mode.simple': 'Modo Simple',
     'builder.mode.expert': 'Modo Experto',
+    'builder.modular.archetypesTitle': 'Inicio rápido (6 arquetipos)',
+    'builder.modular.archetype.base_cabinet': 'Gabinete bajo',
+    'builder.modular.archetype.wall_cabinet': 'Aéreo',
+    'builder.modular.archetype.bookcase': 'Librero',
+    'builder.modular.archetype.tall_cabinet': 'Clóset',
+    'builder.modular.archetype.credenza': 'Credenza',
+    'builder.modular.archetype.desk': 'Escritorio',
+    'builder.modular.unlockFreeParts': 'Desbloquear como piezas libres',
+    'builder.modular.unlockHint': 'Convierte este mueble a piezas libres (Simple / Experto) para añadir geometrías especiales.',
+    'builder.modular.shellTitle': 'Medidas y construcción',
+    'builder.modular.name': 'Nombre del mueble',
+    'builder.modular.environment': 'Ambiente',
+    'builder.modular.width': 'Ancho',
+    'builder.modular.depth': 'Profundidad',
+    'builder.modular.height': 'Alto',
+    'builder.modular.thickness': 'Espesor de tablero',
+    'builder.modular.baseLabel': 'Apoyo / Base',
+    'builder.modular.base.floor': 'Al piso',
+    'builder.modular.base.plinth': 'Zócalo',
+    'builder.modular.base.legs': 'Patas',
+    'builder.modular.base.wall_hung': 'Suspendido',
+    'builder.modular.baseHeight': 'Alto de base',
+    'builder.modular.topLabel': 'Cubierta superior',
+    'builder.modular.top.inset': 'Entre costados',
+    'builder.modular.top.overlay': 'Con vuelo',
+    'builder.modular.top.open': 'Abierta',
+    'builder.modular.backLabel': 'Panel trasero',
+    'builder.modular.back.inset': 'Con fondo',
+    'builder.modular.back.full': 'Fondo estructural',
+    'builder.modular.back.none': 'Abierto',
+    'builder.modular.finishesTitle': 'Acabados rápidos',
+    'builder.modular.finishRole.carcass': 'Casco',
+    'builder.modular.finishRole.front': 'Frentes',
+    'builder.modular.finishRole.countertop': 'Cubierta',
+    'builder.modular.finishRole.hardware': 'Herrajes',
+    'builder.modular.diagramTitle': 'Alzado frontal interactivo (clic en un vano)',
+    'builder.modular.diagramAria': 'Diagrama frontal interactivo de vanos del mueble',
+    'builder.modular.diagramHint': 'Haz clic en un vano aquí o en el visor 3D para dividirlo o equiparlo.',
+    'builder.modular.bayInspectorTitle': 'Vano seleccionado',
+    'builder.modular.bayClearSize': 'Medida útil',
+    'builder.modular.splitTitle': 'Dividir vano',
+    'builder.modular.split2Cols': '2 columnas',
+    'builder.modular.split3Cols': '3 columnas',
+    'builder.modular.splitVertical': 'Arriba / abajo',
+    'builder.modular.mergeParent': 'Fusionar / Subir al padre',
+    'builder.modular.selectParent': 'Ir al vano padre',
+    'builder.modular.maxDepthHint': 'Nivel máximo de subdivisión alcanzado.',
+    'builder.modular.sizingTitle': 'Medida de este tramo',
+    'builder.modular.sizingWidth': 'Ancho de esta columna',
+    'builder.modular.sizingHeight': 'Alto de este nivel',
+    'builder.modular.sizingAuto': 'Automático proporcional',
+    'builder.modular.sizingFixed': 'Medida fija',
+    'builder.modular.interiorTitle': 'Interior del vano',
+    'builder.modular.shelves': 'Repisas interiores',
+    'builder.modular.hangingRail': 'Barra colgador (clóset)',
+    'builder.modular.frontTitle': 'Frente del vano',
+    'builder.modular.front.open': 'Abierto',
+    'builder.modular.front.door1': '1 Puerta',
+    'builder.modular.front.door2': '2 Puertas',
+    'builder.modular.front.drawers': 'Cajones',
+    'builder.modular.hingeLabel': 'Bisagra',
+    'builder.modular.hingeLeft': 'Izquierda',
+    'builder.modular.hingeRight': 'Derecha',
+    'builder.modular.doorStyleLabel': 'Cierre',
+    'builder.modular.doorStyleOverlay': 'Solapada',
+    'builder.modular.doorStyleInset': 'Embutida',
+    'builder.modular.drawerCountLabel': 'Cantidad de cajones',
+    'builder.modular.hasHandles': 'Incluir tiradores',
+    'builder.modular.summary.openEmpty': 'Abierto',
+    'builder.modular.summary.openShelves': 'Abierto · {count} rep.',
+    'builder.modular.summary.openRail': 'Colgador',
+    'builder.modular.summary.door1': '1 Puerta',
+    'builder.modular.summary.door2': '2 Puertas',
+    'builder.modular.summary.drawers': '{count} Cajones',
+    'builder.modular.splitContainerHint': 'Grupo dividido ({count} sub-vanos). Selecciona un hueco hijo o fusiónalo.',
     'builder.tab.metaSimple': 'General',
     'builder.kind.box': 'Tablero rectangular',
     'builder.kind.cylinder': 'Barra / Pata cilíndrica',
@@ -1832,8 +1984,84 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'builder.angles.degHint': 'Degrees (°)',
     'builder.angles.radHint': 'Radians (rad)',
     'builder.mode.label': 'Builder mode',
+    'builder.mode.modular': 'Modular Wizard',
     'builder.mode.simple': 'Simple Mode',
     'builder.mode.expert': 'Expert Mode',
+    'builder.modular.archetypesTitle': 'Quick start (6 archetypes)',
+    'builder.modular.archetype.base_cabinet': 'Base cabinet',
+    'builder.modular.archetype.wall_cabinet': 'Wall unit',
+    'builder.modular.archetype.bookcase': 'Bookcase',
+    'builder.modular.archetype.tall_cabinet': 'Wardrobe',
+    'builder.modular.archetype.credenza': 'Credenza',
+    'builder.modular.archetype.desk': 'Desk',
+    'builder.modular.unlockFreeParts': 'Unlock as free parts',
+    'builder.modular.unlockHint': 'Convert this cabinet to free parts (Simple / Expert) to add custom shapes.',
+    'builder.modular.shellTitle': 'Dimensions & construction',
+    'builder.modular.name': 'Furniture name',
+    'builder.modular.environment': 'Room environment',
+    'builder.modular.width': 'Width',
+    'builder.modular.depth': 'Depth',
+    'builder.modular.height': 'Height',
+    'builder.modular.thickness': 'Board thickness',
+    'builder.modular.baseLabel': 'Base / Support',
+    'builder.modular.base.floor': 'Floor',
+    'builder.modular.base.plinth': 'Plinth',
+    'builder.modular.base.legs': 'Legs',
+    'builder.modular.base.wall_hung': 'Wall-hung',
+    'builder.modular.baseHeight': 'Base height',
+    'builder.modular.topLabel': 'Top / Countertop',
+    'builder.modular.top.inset': 'Inset',
+    'builder.modular.top.overlay': 'Overhang',
+    'builder.modular.top.open': 'Open',
+    'builder.modular.backLabel': 'Back panel',
+    'builder.modular.back.inset': 'Back panel',
+    'builder.modular.back.full': 'Full structural',
+    'builder.modular.back.none': 'Open',
+    'builder.modular.finishesTitle': 'Quick finishes',
+    'builder.modular.finishRole.carcass': 'Carcass',
+    'builder.modular.finishRole.front': 'Fronts',
+    'builder.modular.finishRole.countertop': 'Top',
+    'builder.modular.finishRole.hardware': 'Hardware',
+    'builder.modular.diagramTitle': 'Interactive front elevation (click a bay)',
+    'builder.modular.diagramAria': 'Interactive front elevation diagram of cabinet bays',
+    'builder.modular.diagramHint': 'Click any bay here or in the 3D viewport to split or outfit it.',
+    'builder.modular.bayInspectorTitle': 'Selected bay',
+    'builder.modular.bayClearSize': 'Clear opening',
+    'builder.modular.splitTitle': 'Split bay',
+    'builder.modular.split2Cols': '2 columns',
+    'builder.modular.split3Cols': '3 columns',
+    'builder.modular.splitVertical': 'Top / bottom',
+    'builder.modular.mergeParent': 'Merge / Up to parent',
+    'builder.modular.selectParent': 'Select parent bay',
+    'builder.modular.maxDepthHint': 'Maximum subdivision depth reached.',
+    'builder.modular.sizingTitle': 'Bay span sizing',
+    'builder.modular.sizingWidth': 'Column width',
+    'builder.modular.sizingHeight': 'Tier height',
+    'builder.modular.sizingAuto': 'Auto proportional',
+    'builder.modular.sizingFixed': 'Fixed size',
+    'builder.modular.interiorTitle': 'Bay interior',
+    'builder.modular.shelves': 'Interior shelves',
+    'builder.modular.hangingRail': 'Hanging rail (closet)',
+    'builder.modular.frontTitle': 'Bay front',
+    'builder.modular.front.open': 'Open',
+    'builder.modular.front.door1': '1 Door',
+    'builder.modular.front.door2': '2 Doors',
+    'builder.modular.front.drawers': 'Drawers',
+    'builder.modular.hingeLabel': 'Hinge',
+    'builder.modular.hingeLeft': 'Left',
+    'builder.modular.hingeRight': 'Right',
+    'builder.modular.doorStyleLabel': 'Mount',
+    'builder.modular.doorStyleOverlay': 'Overlay',
+    'builder.modular.doorStyleInset': 'Inset',
+    'builder.modular.drawerCountLabel': 'Drawer count',
+    'builder.modular.hasHandles': 'Include pulls',
+    'builder.modular.summary.openEmpty': 'Open',
+    'builder.modular.summary.openShelves': 'Open · {count} sh.',
+    'builder.modular.summary.openRail': 'Hanging rail',
+    'builder.modular.summary.door1': '1 Door',
+    'builder.modular.summary.door2': '2 Doors',
+    'builder.modular.summary.drawers': '{count} Drawers',
+    'builder.modular.splitContainerHint': 'Split group ({count} sub-bays). Select a child bay or merge it.',
     'builder.tab.metaSimple': 'General',
     'builder.kind.box': 'Rectangular board',
     'builder.kind.cylinder': 'Bar / Cylindrical leg',

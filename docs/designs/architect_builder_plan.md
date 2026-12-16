@@ -39,7 +39,7 @@ Siguiendo la metodología probada en `improvements_plan.md` y `next_level_plan.m
 | **Parte 2** | Fase 1: Fricción Cero & Bugs | Corrección integral del Constructor actual: `Ctrl+Z` propio, autoguardado de borrador, sliders "Probar medidas", soporte `mm` y grados `°`, fix de foco/renombrado, idioma único y paleta rápida de acabados | M/L | Ninguna | `[x] Completada` |
 | **Parte 3** | Fase 2: Piezas Sin Código | **Modo Arquitecto vs Modo Experto**: edición de piezas por **Tamaño + Anclaje**, espesores rápidos y **Repetición visual en 1 switch** (ocultando fórmulas/JSON por defecto) | L | Parte 2 | `[x] Completada` |
 | **Parte 4** | Fase 3: Constructor por Vanos | Núcleo puro de Carpintería Modular (`ModularCabinetSpecV1` → `CustomTemplateSpecV1`): gabinetes, estanterías, clósets y escritorios con división recursiva de vanos, repisas, puertas, cajones y simbología 2D automática | L | Ninguna (puro `src/core/`) | `[x] Completada` |
-| **Parte 5** | Fase 3: Constructor por Vanos | Interfaz Visual del **Constructor por Vanos**: 6 arquetipos en 1 clic, esquema frontal interactivo + clic directo en huecos 3D para dividir/amoblar sin escribir ni una fórmula | L | Parte 2 y Parte 4 | `[ ] Pendiente` |
+| **Parte 5** | Fase 3: Constructor por Vanos | Interfaz Visual del **Constructor por Vanos**: 6 arquetipos en 1 clic, esquema frontal interactivo + clic directo en huecos 3D para dividir/amoblar sin escribir ni una fórmula | L | Parte 2 y Parte 4 | `[x] Completada` |
 | **Parte 6** | Fase 3: Pulido & Flujo Integral | Tarjeta `+ Crear mueble a medida` en Catálogo/Ambiente, acciones rápidas sobre pieza en el HUD 3D, suite E2E Playwright y actualización de `README.md` | M | Parte 3 y Parte 5 | `[ ] Pendiente` |
 
 ---

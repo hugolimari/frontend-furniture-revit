@@ -10,6 +10,7 @@ import {
   MepConnectorKind,
   MepConnectorSpec,
   ModelIR,
+  ModularBay3DGuide,
   ParamValue,
   UnitMode,
 } from '../core';
@@ -51,6 +52,12 @@ interface FurnitureSceneProps {
   errorPrimitiveIds?: readonly string[];
   /** Callback invoked when the user clicks a 3D piece (or clears selection on empty canvas). */
   onSelectPrimitive?: (primitiveId: string | null) => void;
+  /** Optional 3D bay guide volumes for Modular Bay Builder 2D/3D selection sync. */
+  modularBayGuides?: readonly ModularBay3DGuide[];
+  /** Active selected modular bay ID highlighted in 3D. */
+  selectedModularBayId?: string | null;
+  /** Callback invoked when the user clicks an open/empty bay volume directly in 3D. */
+  onSelectModularBay?: (bayId: string) => void;
 }
 
 const NOOP_RAYCAST: THREE.Object3D['raycast'] = () => {};
@@ -442,6 +449,94 @@ function MepConnectorMarkers({ connectors }: { connectors: MepConnectorSpec[] })
   );
 }
 
+function ModularBayGuideVolume({
+  guide,
+  isSelected,
+  isHovered,
+  onSelect,
+  onHoverChange,
+}: {
+  guide: ModularBay3DGuide;
+  isSelected: boolean;
+  isHovered: boolean;
+  onSelect?: (bayId: string) => void;
+  onHoverChange: (bayId: string, hovered: boolean) => void;
+}) {
+  const dx = Math.max(0.01, guide.x2 - guide.x1 - 0.006);
+  const dy = Math.max(0.01, guide.y2 - guide.y1 - 0.006);
+  const dz = Math.max(0.01, guide.z2 - guide.z1 - 0.006);
+  const cx = (guide.x1 + guide.x2) * 0.5;
+  const cy = (guide.y1 + guide.y2) * 0.5;
+  const cz = (guide.z1 + guide.z2) * 0.5;
+
+  const edgesGeom = useMemo(() => {
+    const box = new THREE.BoxGeometry(dx, dy, dz);
+    const edges = new THREE.EdgesGeometry(box);
+    box.dispose();
+    return edges;
+  }, [dx, dy, dz]);
+
+  useEffect(() => {
+    return () => {
+      edgesGeom.dispose();
+    };
+  }, [edgesGeom]);
+
+  const showOutline = isSelected || isHovered;
+
+  return (
+    <group position={[cx, cy, cz]}>
+      {/* Clickable subtle hit volume for open/empty bays */}
+      {guide.isOpenFront && onSelect ? (
+        <mesh
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelect(guide.bayId);
+          }}
+          onPointerOver={(e) => {
+            e.stopPropagation();
+            onHoverChange(guide.bayId, true);
+          }}
+          onPointerOut={(e) => {
+            e.stopPropagation();
+            onHoverChange(guide.bayId, false);
+          }}
+        >
+          <boxGeometry args={[dx, dy, dz]} />
+          <meshBasicMaterial
+            color={isSelected ? '#3B82F6' : '#60A5FA'}
+            transparent
+            opacity={isSelected ? 0.14 : isHovered ? 0.1 : guide.isEmpty ? 0.035 : 0.01}
+            depthWrite={false}
+          />
+        </mesh>
+      ) : (
+        isSelected && (
+          <mesh raycast={NOOP_RAYCAST}>
+            <boxGeometry args={[dx, dy, dz]} />
+            <meshBasicMaterial
+              color="#3B82F6"
+              transparent
+              opacity={0.12}
+              depthWrite={false}
+            />
+          </mesh>
+        )
+      )}
+
+      {showOutline && (
+        <lineSegments geometry={edgesGeom} raycast={NOOP_RAYCAST}>
+          <lineBasicMaterial
+            color={isSelected ? '#60A5FA' : '#93C5FD'}
+            transparent
+            opacity={isSelected ? 0.92 : 0.55}
+          />
+        </lineSegments>
+      )}
+    </group>
+  );
+}
+
 function OriginTriad() {
   return (
     <group position={[0, 0, 0.003]}>
@@ -589,6 +684,9 @@ export function FurnitureScene({
   selectedPrimitiveIds,
   errorPrimitiveIds,
   onSelectPrimitive,
+  modularBayGuides,
+  selectedModularBayId,
+  onSelectModularBay,
 }: FurnitureSceneProps) {
   const gridGroupRef = useRef<THREE.Group | null>(null);
   const overlaysGroupRef = useRef<THREE.Group | null>(null);
@@ -602,16 +700,25 @@ export function FurnitureScene({
   const [showMep, setShowMep] = useState(true);
   const [selectedPrimitiveId, setSelectedPrimitiveId] = useState<string | null>(null);
   const [hoveredPrimitiveId, setHoveredPrimitiveId] = useState<string | null>(null);
+  const [hoveredBayId, setHoveredBayId] = useState<string | null>(null);
 
   useEffect(() => {
     setSelectedPrimitiveId(null);
     setHoveredPrimitiveId(null);
+    setHoveredBayId(null);
   }, [model.templateId]);
 
   const handleHoverChange = useCallback((primitiveId: string, hovered: boolean) => {
     setHoveredPrimitiveId((prev) => {
       if (hovered) return primitiveId;
       return prev === primitiveId ? null : prev;
+    });
+  }, []);
+
+  const handleBayHoverChange = useCallback((bayId: string, hovered: boolean) => {
+    setHoveredBayId((prev) => {
+      if (hovered) return bayId;
+      return prev === bayId ? null : prev;
     });
   }, []);
 
@@ -728,9 +835,10 @@ export function FurnitureScene({
         data-render-mode={renderMode}
         data-brep-error-count={errorIdSet.size}
         data-brep-error-ids={Array.from(errorIdSet).join(',')}
+        data-selected-bay-id={selectedModularBayId ?? ''}
         className={`relative h-full w-full ${
           renderMode === 'presentation' ? 'bg-[#181C22]' : 'bg-[#0E1013]'
-        } ${hoveredPrimitiveId ? 'cursor-pointer' : ''}`}
+        } ${hoveredPrimitiveId || hoveredBayId ? 'cursor-pointer' : ''}`}
       >
         <Canvas
           shadows
@@ -828,6 +936,20 @@ export function FurnitureScene({
               )}
               {showMep && activeConnectors.length > 0 && (
                 <MepConnectorMarkers connectors={activeConnectors} />
+              )}
+              {modularBayGuides && modularBayGuides.length > 0 && (
+                <group name="modular-bay-guides-group">
+                  {modularBayGuides.map((guide) => (
+                    <ModularBayGuideVolume
+                      key={guide.bayId}
+                      guide={guide}
+                      isSelected={selectedModularBayId === guide.bayId}
+                      isHovered={hoveredBayId === guide.bayId}
+                      onSelect={onSelectModularBay}
+                      onHoverChange={handleBayHoverChange}
+                    />
+                  ))}
+                </group>
               )}
             </group>
             <group ref={furnitureGroupRef}>

@@ -1,11 +1,14 @@
 import {
   clearTemplateThumbnailCache,
   compileCustomTemplate,
+  compileModularCabinetToCustomSpec,
+  createModularArchetypePreset,
   CUSTOM_TEMPLATE_SCHEMA_VERSION,
   CustomTemplateSpecV1,
   CustomTemplateValidationError,
   getTemplateById,
   listTemplates,
+  ModularCabinetArchetype,
   parseCustomTemplateJson,
   serializeCustomTemplateSpec,
   TemplateDefinition,
@@ -71,6 +74,19 @@ export function generateUniqueCustomTemplateId(
     }
   }
   return `custom_${Date.now().toString(36)}`;
+}
+
+/**
+ * Creates a clean, B-Rep-valid starter modular custom template compiled from one of the
+ * 6 architectural archetypes (default: `base_cabinet`) with `modularSpec` attached.
+ */
+export function createDefaultModularCustomSpec(
+  existingIds: ReadonlySet<string> = new Set(),
+  archetype: ModularCabinetArchetype = 'base_cabinet'
+): CustomTemplateSpecV1 {
+  const id = generateUniqueCustomTemplateId(`modular_${archetype}`, existingIds);
+  const modular = createModularArchetypePreset(archetype, id);
+  return compileModularCabinetToCustomSpec(modular);
 }
 
 /**

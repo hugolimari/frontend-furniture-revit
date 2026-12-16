@@ -7,3 +7,4 @@ export * from './examples';
 export * from './preview';
 export * from './rename';
 export * from './architectParts';
+export * from './modular';

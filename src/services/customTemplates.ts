@@ -249,6 +249,13 @@ export function duplicateCustomTemplateSpec(
     es: `${source.label.es} (Copia)`,
     en: `${source.label.en} (Copy)`,
   };
+  if (cloned.modularSpec) {
+    cloned.modularSpec = {
+      ...cloned.modularSpec,
+      id: newId,
+      label: { ...cloned.label },
+    };
+  }
   return validateCustomTemplateSpec(cloned);
 }
 
@@ -492,7 +499,11 @@ export function importCustomTemplateJsonText(
     renamedFrom = spec.id;
     const avoid = new Set<string>(existingCustomIds ?? []);
     const newId = generateUniqueCustomTemplateId(spec.id, avoid);
-    spec = validateCustomTemplateSpec({ ...spec, id: newId });
+    spec = validateCustomTemplateSpec({
+      ...spec,
+      id: newId,
+      ...(spec.modularSpec ? { modularSpec: { ...spec.modularSpec, id: newId } } : {}),
+    });
   }
 
   try {

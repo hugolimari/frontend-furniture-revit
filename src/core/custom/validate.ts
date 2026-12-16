@@ -48,6 +48,10 @@ import {
   MAX_REPEAT_NESTING_DEPTH,
   NumericExpr,
 } from './schema';
+import {
+  ModularCabinetSpecV1,
+  validateModularCabinetSpec,
+} from './modular/schema';
 
 const TEMPLATE_ID_REGEX = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 
@@ -1782,6 +1786,12 @@ export function validateCustomTemplateSpec(input: unknown): CustomTemplateSpecV1
   // Identity
   const identity = validateIdentity(input.identity, buildScope);
 
+  // Optional modular bay source (retrocompatible)
+  let modularSpec: ModularCabinetSpecV1 | undefined;
+  if (input.modularSpec !== undefined) {
+    modularSpec = validateModularCabinetSpec(input.modularSpec);
+  }
+
   return {
     schemaVersion: CUSTOM_TEMPLATE_SCHEMA_VERSION,
     id,
@@ -1801,6 +1811,7 @@ export function validateCustomTemplateSpec(input: unknown): CustomTemplateSpecV1
     ...(symbolicLines !== undefined && symbolicLines.length > 0 ? { symbolicLines } : {}),
     ...(connectors !== undefined && connectors.length > 0 ? { connectors } : {}),
     ...(identity !== undefined ? { identity } : {}),
+    ...(modularSpec !== undefined ? { modularSpec } : {}),
   };
 }
 

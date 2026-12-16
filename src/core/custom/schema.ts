@@ -12,6 +12,7 @@ import {
   TemplateEnvironment,
   Vec3,
 } from '../types';
+import type { ModularCabinetSpecV1 } from './modular/schema';
 
 export const CUSTOM_TEMPLATE_SCHEMA_VERSION = 1 as const;
 export const MAX_REPEAT_ITERATIONS = 500;
@@ -293,4 +294,6 @@ export interface CustomTemplateSpecV1 {
   symbolicLines?: CustomSymbolicLineItem[];
   connectors?: CustomMepConnectorSpec[];
   identity?: CustomTemplateIdentitySpec;
+  /** Optional declarative modular bay source so templates built with the Modular Builder reopen visually. */
+  modularSpec?: ModularCabinetSpecV1;
 }

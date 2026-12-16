@@ -270,32 +270,34 @@ function hingesForDoorHeightMm(heightMm: number): number {
 function isDoorPanel(prim: SolidPrimitive): boolean {
   if (inferPartRole(prim) !== 'panel') return false;
   const id = prim.id.toLowerCase();
+  const baseId = id.split('__')[0];
   const sub = (prim.subcategory ?? '').toLowerCase();
   return (
-    id.startsWith('puerta') ||
-    id.includes('_puerta_') ||
-    id.startsWith('frente_modulo') ||
+    baseId.startsWith('puerta') ||
+    baseId.includes('_puerta_') ||
+    baseId.startsWith('frente_modulo') ||
     sub === 'puertas'
   );
 }
 
 function isDrawerFrontPanel(prim: SolidPrimitive): boolean {
   if (inferPartRole(prim) !== 'panel') return false;
-  const id = prim.id.toLowerCase();
+  const baseId = prim.id.toLowerCase().split('__')[0];
+  // Explicit drawer front prefixes are always drawer fronts (even if a bay tag contains "cajonera_")
+  if (baseId.startsWith('cajon_frente') || baseId.startsWith('gaveta_frente')) {
+    return true;
+  }
   // Exclude trays, carcasses, tops, and dividers so open/closed drawers are never double-counted
   if (
-    id.includes('bandeja') ||
-    id.includes('tapa_cajonera') ||
-    id.includes('cajonera_') ||
-    id.includes('gaveta_carcasa') ||
-    id.includes('gaveta_div')
+    baseId.includes('bandeja') ||
+    baseId.includes('tapa_cajonera') ||
+    baseId.includes('cajonera_') ||
+    baseId.includes('gaveta_carcasa') ||
+    baseId.includes('gaveta_div')
   ) {
     return false;
   }
-  return (
-    id.startsWith('cajon_') ||
-    id.startsWith('gaveta_frente')
-  );
+  return baseId.startsWith('cajon_');
 }
 
 /**
@@ -323,14 +325,15 @@ export function computeHardwareSummary(
     const id = prim.id.toLowerCase();
 
     if (role === 'hardware') {
-      if (/(tirador|manija|jalador|handle|pull)/i.test(id)) {
+      const baseId = id.split('__')[0];
+      if (/(tirador|manija|jalador|handle|pull)/i.test(baseId)) {
         pulls += 1;
-        if (id.startsWith('buro_tirador')) {
+        if (baseId.startsWith('buro_tirador')) {
           nightstandPulls += 1;
         }
-      } else if (/(tubo_colgador|colgador|hanging_rod)/i.test(id)) {
+      } else if (/(tubo_colgador|colgador|hanging_rod)/i.test(baseId)) {
         hangingRods += 1;
-      } else if (/(pata_niveladora|pata_credenza|nivelador|pedestal_zapata)/i.test(id)) {
+      } else if (/(pata_niveladora|pata_credenza|nivelador|pedestal_zapata)/i.test(baseId)) {
         levelingFeet += 1;
       } else {
         otherHardware += 1;

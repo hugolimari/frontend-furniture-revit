@@ -104,6 +104,10 @@ interface CustomTemplateBuilderPanelProps {
   onImportJsonFile: (file: File) => void | Promise<void>;
   onExportJson: () => void;
   onClose: () => void;
+  /** When true, saving inserts the custom furniture directly into the active Room Composer scene. */
+  returnToRoom?: boolean;
+  /** Optional imperative focus/scroll request triggered from 3D HUD quick actions. */
+  focusRequest?: { target: 'config' | 'materials'; seq: number } | null;
 }
 
 const REVIT_CATEGORIES: RevitCategoryId[] = [
@@ -156,6 +160,8 @@ export function CustomTemplateBuilderPanel({
   onImportJsonFile,
   onExportJson,
   onClose,
+  returnToRoom = false,
+  focusRequest = null,
 }: CustomTemplateBuilderPanelProps) {
   const [builderMode, setBuilderMode] = useState<BuilderUiMode>(() => {
     if (initialBuilderMode) return initialBuilderMode;
@@ -172,6 +178,7 @@ export function CustomTemplateBuilderPanel({
   const lastAutoIdRef = useRef<string | null>(null);
   const prevSpecIdRef = useRef<string>(draftSpec.id);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
   const otherLang: Language = language === 'es' ? 'en' : 'es';
   const hasModularSpec = Boolean(draftSpec.modularSpec);
   const isModularMode = builderMode === 'modular' && hasModularSpec;
@@ -249,6 +256,37 @@ export function CustomTemplateBuilderPanel({
       setRawJsonError(null);
     }
   }, [activeTab, draftSpec]);
+
+  useEffect(() => {
+    if (!focusRequest || focusRequest.seq <= 0) return;
+    if (focusRequest.target === 'materials' && !isModularMode) {
+      setActiveTab('materials');
+    } else if (focusRequest.target === 'config' && !isModularMode) {
+      setActiveTab('parts');
+    }
+    const rafId = window.requestAnimationFrame(() => {
+      const root = panelRef.current;
+      if (!root) return;
+      const selector =
+        focusRequest.target === 'materials'
+          ? isModularMode
+            ? '[data-testid="modular-finishes-section"]'
+            : '[data-testid="builder-tab-materials"]'
+          : isModularMode
+            ? '[data-testid="modular-bay-inspector"]'
+            : '[data-testid="builder-parts-tab"]';
+      const el = root.querySelector(selector) as HTMLElement | null;
+      if (el) {
+        if (typeof el.scrollIntoView === 'function') {
+          el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        if (el.tabIndex >= -1 && focusRequest.target === 'config' && isModularMode) {
+          el.focus({ preventScroll: true });
+        }
+      }
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [focusRequest, isModularMode]);
 
   const envelope = useMemo(() => detectEnvelopeParams(draftSpec), [draftSpec]);
   const flattenedParts = useMemo(() => flattenPartTree(draftSpec.parts), [draftSpec.parts]);
@@ -396,6 +434,7 @@ export function CustomTemplateBuilderPanel({
 
   return (
     <aside
+      ref={panelRef}
       data-testid="custom-builder-panel"
       aria-label={translate(language, 'builder.title')}
       className="flex h-full w-[440px] max-w-[92vw] shrink-0 flex-col border-l border-[#2A2F38] bg-[#141619] text-[#E5E7EB] lg:w-[500px]"
@@ -503,6 +542,17 @@ export function CustomTemplateBuilderPanel({
           </button>
         </div>
       </div>
+
+      {/* Room Return Context Strip */}
+      {returnToRoom && (
+        <div
+          role="status"
+          data-testid="builder-room-return-strip"
+          className="border-b border-[#8B5CF6]/50 bg-[#1B1530] px-3.5 py-1.5 text-[11px] text-[#DDD6FE]"
+        >
+          {translate(language, 'builder.roomReturnHint')}
+        </div>
+      )}
 
       {/* Resumed Draft / Native Template Quick-Choice Notice */}
       {draftNotice && (
@@ -688,12 +738,16 @@ export function CustomTemplateBuilderPanel({
           <button
             type="button"
             data-testid="builder-save-btn"
+            data-return-to-room={returnToRoom ? 'true' : 'false'}
             disabled={!preview.isValid}
             onClick={onSaveDraft}
             className="flex items-center gap-1.5 border border-[#3B82F6] bg-[#2563EB] px-2.5 py-1 font-mono-cad text-[11px] font-semibold text-white hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Save className="h-3.5 w-3.5" />
-            {translate(language, 'builder.saveApply')}
+            {translate(
+              language,
+              returnToRoom ? 'builder.saveAndPlaceInRoom' : 'builder.saveApply'
+            )}
           </button>
         </div>
       </div>

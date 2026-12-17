@@ -316,6 +316,16 @@ export type UiMessageKey =
   | 'viewport.pieceMaterial'
   | 'viewport.pieceSizeMm'
   | 'viewport.pieceClose'
+  | 'viewport.bayHudTitle'
+  | 'viewport.bayClearSize'
+  | 'viewport.bayContents'
+  | 'viewport.hudAction.focusConfig'
+  | 'viewport.hudAction.changeFinish'
+  | 'viewport.hudAction.deletePart'
+  | 'viewport.hudAction.clearBay'
+  | 'viewport.hudAction.mergeBay'
+  | 'viewport.hudAction.finishPaletteHint'
+  | 'viewport.hudAction.openMaterials'
   | 'viewport.shortcutsHint'
   | 'viewport.brepErrorBadge'
   | 'topbar.customBuilder'
@@ -324,6 +334,14 @@ export type UiMessageKey =
   | 'catalog.filterCustom'
   | 'catalog.openBuilder'
   | 'catalog.editCustom'
+  | 'catalog.createCustomTitle'
+  | 'catalog.createCustomSubtitle'
+  | 'catalog.createCustomRoomSubtitle'
+  | 'catalog.createCustomBadge'
+  | 'catalog.editDesign'
+  | 'catalog.duplicateCustom'
+  | 'catalog.deleteCustom'
+  | 'catalog.duplicatedBanner'
   | 'builder.title'
   | 'builder.subtitle'
   | 'builder.close'
@@ -335,7 +353,10 @@ export type UiMessageKey =
   | 'builder.importJson'
   | 'builder.exportJson'
   | 'builder.saveApply'
+  | 'builder.saveAndPlaceInRoom'
   | 'builder.savedBanner'
+  | 'builder.savedPlacedInRoomBanner'
+  | 'builder.roomReturnHint'
   | 'builder.deletedBanner'
   | 'builder.importedBanner'
   | 'builder.importedRenamedBanner'
@@ -1088,14 +1109,34 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'viewport.pieceMaterial': 'Material',
     'viewport.pieceSizeMm': 'Dimensiones',
     'viewport.pieceClose': 'Deseleccionar pieza',
+    'viewport.bayHudTitle': 'Vano seleccionado',
+    'viewport.bayClearSize': 'Vano libre',
+    'viewport.bayContents': 'Contenido',
+    'viewport.hudAction.focusConfig': 'Ir a su configuración',
+    'viewport.hudAction.changeFinish': 'Cambiar acabado',
+    'viewport.hudAction.deletePart': 'Eliminar pieza',
+    'viewport.hudAction.clearBay': 'Vaciar contenido',
+    'viewport.hudAction.mergeBay': 'Fusionar vano',
+    'viewport.hudAction.finishPaletteHint': 'Acabado rápido (1 clic)',
+    'viewport.hudAction.openMaterials': 'Ver acabados',
     'viewport.shortcutsHint': '1–5 Vistas · F Encuadrar',
     'viewport.brepErrorBadge': '{count} pieza(s) con error B-Rep',
     'topbar.customBuilder': 'Crear mueble',
     'topbar.customBuilderTooltip': 'Crear o editar un mueble a medida',
     'catalog.customBadge': 'Propia',
     'catalog.filterCustom': 'Propias',
-    'catalog.openBuilder': 'Editor de Plantillas Propias',
-    'catalog.editCustom': 'Editar plantilla propia',
+    'catalog.openBuilder': 'Crear mueble a medida',
+    'catalog.editCustom': 'Editar diseño',
+    'catalog.createCustomTitle': '+ Crear mueble a medida',
+    'catalog.createCustomSubtitle':
+      'Diseña por vanos o piezas sin escribir fórmulas. Listo para Revit, IFC, PDF y corte 2D.',
+    'catalog.createCustomRoomSubtitle':
+      'Diseña un mueble a medida y colócalo automáticamente en esta sala.',
+    'catalog.createCustomBadge': 'Sin código',
+    'catalog.editDesign': 'Editar diseño',
+    'catalog.duplicateCustom': 'Duplicar',
+    'catalog.deleteCustom': 'Eliminar',
+    'catalog.duplicatedBanner': 'Mueble propio "{name}" duplicado en el catálogo.',
     'builder.title': 'Editor de Plantillas Propias',
     'builder.subtitle': 'Crea, duplica y edita familias paramétricas declarativas con vista 3D en vivo.',
     'builder.close': 'Cerrar editor',
@@ -1107,7 +1148,10 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'builder.importJson': 'Importar .json',
     'builder.exportJson': 'Exportar .json',
     'builder.saveApply': 'Guardar y usar',
+    'builder.saveAndPlaceInRoom': 'Guardar y colocar en sala',
     'builder.savedBanner': 'Plantilla propia "{name}" guardada y activada.',
+    'builder.savedPlacedInRoomBanner': 'Mueble "{name}" guardado y colocado en la sala.',
+    'builder.roomReturnHint': 'Diseñando mueble para la sala activa. Al guardar se colocará automáticamente en el Ambiente.',
     'builder.deletedBanner': 'Plantilla propia eliminada.',
     'builder.importedBanner': 'Plantilla propia "{name}" importada correctamente.',
     'builder.importedRenamedBanner': 'Plantilla importada como "{name}" (ID renombrado para evitar colisión).',
@@ -1870,14 +1914,34 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'viewport.pieceMaterial': 'Material',
     'viewport.pieceSizeMm': 'Dimensions',
     'viewport.pieceClose': 'Deselect part',
+    'viewport.bayHudTitle': 'Selected bay',
+    'viewport.bayClearSize': 'Clear opening',
+    'viewport.bayContents': 'Contents',
+    'viewport.hudAction.focusConfig': 'Go to settings',
+    'viewport.hudAction.changeFinish': 'Change finish',
+    'viewport.hudAction.deletePart': 'Delete part',
+    'viewport.hudAction.clearBay': 'Clear contents',
+    'viewport.hudAction.mergeBay': 'Merge bay',
+    'viewport.hudAction.finishPaletteHint': 'Quick finish (1-click)',
+    'viewport.hudAction.openMaterials': 'All finishes',
     'viewport.shortcutsHint': '1–5 Views · F Fit',
     'viewport.brepErrorBadge': '{count} part(s) with B-Rep error',
     'topbar.customBuilder': 'Build furniture',
     'topbar.customBuilderTooltip': 'Create or edit a custom furniture piece',
     'catalog.customBadge': 'Custom',
     'catalog.filterCustom': 'Custom',
-    'catalog.openBuilder': 'Custom Template Builder',
-    'catalog.editCustom': 'Edit custom template',
+    'catalog.openBuilder': 'Create custom furniture',
+    'catalog.editCustom': 'Edit design',
+    'catalog.createCustomTitle': '+ Create custom furniture',
+    'catalog.createCustomSubtitle':
+      'Design by bays or free parts with zero formulas. Ready for Revit, IFC, PDF & 2D cut list.',
+    'catalog.createCustomRoomSubtitle':
+      'Design a custom piece and automatically place it in this room.',
+    'catalog.createCustomBadge': 'No code',
+    'catalog.editDesign': 'Edit design',
+    'catalog.duplicateCustom': 'Duplicate',
+    'catalog.deleteCustom': 'Delete',
+    'catalog.duplicatedBanner': 'Custom furniture "{name}" duplicated in catalog.',
     'builder.title': 'Custom Template Builder',
     'builder.subtitle': 'Create, duplicate, and edit declarative parametric families with live 3D preview.',
     'builder.close': 'Close builder',
@@ -1889,7 +1953,10 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'builder.importJson': 'Import .json',
     'builder.exportJson': 'Export .json',
     'builder.saveApply': 'Save & use',
+    'builder.saveAndPlaceInRoom': 'Save & place in room',
     'builder.savedBanner': 'Custom template "{name}" saved and activated.',
+    'builder.savedPlacedInRoomBanner': 'Furniture "{name}" saved and placed in room.',
+    'builder.roomReturnHint': 'Designing furniture for the active room. Saving will automatically place it in Room mode.',
     'builder.deletedBanner': 'Custom template deleted.',
     'builder.importedBanner': 'Custom template "{name}" imported successfully.',
     'builder.importedRenamedBanner': 'Template imported as "{name}" (ID renamed to avoid collision).',

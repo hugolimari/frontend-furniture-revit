@@ -866,9 +866,10 @@ export function ModularBayBuilderView({
         {/* Selected Bay Inspector Card */}
         {selectedBay && (
           <div
+            tabIndex={-1}
             data-testid="modular-bay-inspector"
             data-selected-bay-id={selectedBay.id}
-            className="space-y-3 border border-[#2563EB]/50 bg-[#0E1013] p-2.5"
+            className="space-y-3 border border-[#2563EB]/50 bg-[#0E1013] p-2.5 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#3B82F6]"
           >
             <div className="flex items-center justify-between gap-2 border-b border-[#2A2F38] pb-2">
               <div className="min-w-0">

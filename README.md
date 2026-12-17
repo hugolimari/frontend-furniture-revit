@@ -35,10 +35,20 @@ Selector visual con búsqueda instantánea, filtros por ambiente (`Cocina`, `Ba�
 - **BIM Avanzado:** Metadatos (`manufacturer`, `modelCode`, `keynote`, `classificationCode`, `unitCost`, `url`), generador determinista de **Shared Parameters `.txt`** con GUIDs estables, variantes **Multi-Tipo** en un solo `.rfa`, y **Conectores MEP** (`cold_water`, `hot_water`, `sanitary`, `electrical`, `data`).
 - **Puente Directo Web ↔ Revit (`revit-bridge/` opcional):** Envío en 1 clic por HTTP loopback (`127.0.0.1`) autenticado por token de sesión y JSON `ModelIR` validado (cero ejecución remota de Python).
 
-### 4. Creador Visual de Plantillas Propias (`CustomTemplateSpecV1`)
-- Editor visual declarativo bilingüe para crear, duplicar, importar y exportar (`.json`) familias paramétricas propias sin escribir TypeScript ni Python.
-- Parser y evaluador aritmético **100 % seguro** (sin `eval()` ni `Function()`), soporte de bloques repetidores `repeat`, clamping topológico y vista previa resiliente con selección directa 3D y resaltado individual de errores B-Rep.
-- Compatibilidad total: toda plantilla propia funciona en el catálogo visual, Compositor de Ambientes, Nesting 2D y todos los exportadores.
+### 4. Constructor Visual de Muebles a Medida para Arquitectos (3 Niveles Progresivos)
+Diseña familias paramétricas propias desde la tarjeta **`+ Crear mueble a medida`** del Catálogo Visual (tanto en modo **Mueble** como directamente desde **Añadir mueble** en el **Compositor de Ambientes**, con botón **`Guardar y colocar en sala`**):
+
+- **Asistente Modular por Vanos (`ModularCabinetSpecV1` → `CustomTemplateSpecV1`, modo por defecto):**
+  - **6 arquetipos en 1 clic:** *Gabinete bajo de cocina*, *Alacena / Aéreo*, *Estantería / Librero*, *Clóset / Vestidor*, *Credenza / Mueble TV* y *Escritorio con cajonera*.
+  - **Diagrama frontal interactivo 2D + sincronización directa con el visor 3D:** Haz clic en cualquier hueco (en 2D o 3D) para dividirlo en 2/3 columnas o tramos verticales, fijar medidas en `mm` o `m`, añadir repisas, barra colgador, 1–2 puertas (con abatimiento 2D automático) o 1–6 cajones sin escribir ni una fórmula.
+  - **Envolvente y acabados rápidos:** Espesor en 1 clic (`15 / 18 / 25 mm`), apoyo (*Piso / Zócalo / Patas / Suspendido*), cubierta (*Entre costados / Con vuelo / Abierta*), fondo y paleta `ARCHITECTURAL_FINISHES` por rol (*Casco*, *Frentes*, *Cubierta*, *Herrajes*).
+- **Modo Simple — Piezas por Tamaño + Anclaje (`architectParts.ts`):**
+  - Desbloquea cualquier mueble o arma piezas libres con vocabulario arquitectónico (*Tablero rectangular*, *Barra/Pata cilíndrica*, *Cubierta cápsula*, *Panel curvo*), anclajes visuales por eje (*Izquierda / Centro / Derecha / Entre costados / Medida completa*), tapacantos rápidos y switch visual **"Repetir pieza"** sin escribir bucles.
+- **Modo Experto (`CustomTemplateSpecV1`):**
+  - Control total con parser aritmético **100 % seguro** (sin `eval()` ni `Function()`), las 8 primitivas B-Rep, vacíos booleanos (`isVoid` + `cutTargetIds`), bloques `repeat` anidados, `clampRules`, editor JSON directo y refactor seguro de variables (`renameCustomIdentifier`).
+- **Experiencia segura en el Constructor:**
+  - Historial **`Ctrl+Z` / `Ctrl+Y` dedicado al borrador**, autoguardado resiliente en `localStorage`, acordeón **"Probar mueble (Vista previa)"** en vivo, respeto total de unidades **`mm`/`m`** y ángulos en **grados (`°`)**, acciones contextuales rápidas en el **HUD 3D** (*Ir a su configuración*, *Cambiar acabado*, *Eliminar pieza / Vaciar contenido*) y acciones rápidas en el catálogo (*Editar diseño*, *Duplicar*, *Eliminar*).
+  - Compatibilidad 100 % nativa: toda plantilla propia funciona en el Catálogo Visual, Compositor de Ambientes, Nesting 2D (`Corte y Costos`) y todos los exportadores (Revit `.py`/Live Bridge, IFC4, GLB, USDZ, DXF, SVG, PDF, `#s=...`).
 
 ### 5. Compositor de Ambientes Multi-Mueble (Room Composer)
 - Modo **Ambiente / Sala** con envolvente paramétrica (muros habilitables, altura de techo, espesor, puertas con arco de abatimiento 2D/3D y ventanas con antepecho).
@@ -128,6 +138,7 @@ npm run dev
 
 ## Documentación y Roadmaps
 
+- Plan de Rediseño UX — Constructor de Muebles para Arquitectos (Partes 1–6 completadas): [docs/designs/architect_builder_plan.md](docs/designs/architect_builder_plan.md)
 - Plan maestro de evolución (*Next Level*, Partes 1–11 completadas): [docs/designs/next_level_plan.md](docs/designs/next_level_plan.md)
 - Especificación arquitectónica original: [docs/designs/parametric_furniture_revit2027.md](docs/designs/parametric_furniture_revit2027.md)
 - Plan modular de mejoras v1 (completado): [docs/designs/improvements_plan.md](docs/designs/improvements_plan.md)

@@ -1,5 +1,29 @@
-import { AlertTriangle, Box, Eye, Grid3x3, Layers, Maximize2, Plug, Ruler, Sparkles, User, X } from 'lucide-react';
-import { Bounds3D, Language, MaterialSpec, SolidPrimitive, UnitMode } from '../core';
+import { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  Box,
+  Eye,
+  Grid3x3,
+  Layers,
+  Maximize2,
+  Palette,
+  Plug,
+  Ruler,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  User,
+  X,
+} from 'lucide-react';
+import {
+  ARCHITECTURAL_FINISHES,
+  ArchitecturalFinishPreset,
+  Bounds3D,
+  Language,
+  MaterialSpec,
+  SolidPrimitive,
+  UnitMode,
+} from '../core';
 import { translate } from '../i18n/strings';
 import { ViewportRenderMode } from './proceduralTextures';
 import {
@@ -9,6 +33,22 @@ import {
   getPrimitiveDimensionsMm,
   LodSimulationMode,
 } from './viewportHelpers';
+
+export interface ViewportHudBuilderActions {
+  selectionKind: 'part' | 'bay';
+  baySummary?: {
+    bayId: string;
+    clearSizeLabel: string;
+    contentsLabel: string;
+  };
+  activeFinishRgb?: readonly [number, number, number];
+  deleteLabel: string;
+  canDelete: boolean;
+  onFocusConfig: () => void;
+  onApplyFinishPreset: (preset: ArchitecturalFinishPreset) => void;
+  onOpenMaterialsPanel?: () => void;
+  onDeleteSelected: () => void;
+}
 
 interface ViewportHudProps {
   activeBounds: Bounds3D;
@@ -36,6 +76,7 @@ interface ViewportHudProps {
   hiddenByLodCount: number;
   errorPrimitiveCount?: number;
   isSelectedError?: boolean;
+  builderActions?: ViewportHudBuilderActions | null;
 }
 
 const LOD_MODES: Array<{ id: LodSimulationMode; key: string }> = [
@@ -81,11 +122,22 @@ export function ViewportHud({
   hiddenByLodCount,
   errorPrimitiveCount = 0,
   isSelectedError = false,
+  builderActions = null,
 }: ViewportHudProps) {
+  const [isFinishPickerOpen, setIsFinishPickerOpen] = useState(false);
   const { dx, dy, dz } = computeBoundsDimensions(activeBounds);
   const selectedDims = selectedPrimitive
     ? getPrimitiveDimensionsMm(selectedPrimitive)
     : null;
+  const activeSelectionKey = `${selectedPrimitive?.id ?? ''}:${builderActions?.baySummary?.bayId ?? ''}`;
+
+  useEffect(() => {
+    setIsFinishPickerOpen(false);
+  }, [activeSelectionKey]);
+
+  const showSelectionHud = Boolean(
+    (selectedPrimitive && selectedDims) || builderActions?.baySummary
+  );
 
   return (
     <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-3">
@@ -201,14 +253,17 @@ export function ViewportHud({
             </div>
           )}
 
-          {selectedPrimitive && selectedDims && (
+          {showSelectionHud && (
             <div
               data-testid="selected-piece-hud"
-              className="pointer-events-auto min-w-[210px] max-w-[270px] border border-[#2563EB]/60 bg-[#141619]/95 px-3 py-2 text-xs shadow-lg backdrop-blur-sm"
+              data-selection-kind={builderActions?.selectionKind ?? 'part'}
+              className="pointer-events-auto min-w-[230px] max-w-[300px] border border-[#2563EB]/60 bg-[#141619]/95 px-3 py-2 text-xs shadow-lg backdrop-blur-sm"
             >
               <div className="flex items-center justify-between gap-2 border-b border-[#2A2F38] pb-1">
                 <span className="text-[10px] font-medium uppercase tracking-wider text-[#93C5FD]">
-                  {translate(language, 'viewport.pieceHudTitle')}
+                  {builderActions?.selectionKind === 'bay'
+                    ? translate(language, 'viewport.bayHudTitle')
+                    : translate(language, 'viewport.pieceHudTitle')}
                 </span>
                 <button
                   type="button"
@@ -220,40 +275,181 @@ export function ViewportHud({
                 </button>
               </div>
               <dl className="mt-1.5 space-y-1 text-[11px]">
-                <div className="flex items-baseline justify-between gap-2">
-                  <dt className="text-[#9CA3AF]">ID</dt>
-                  <dd className="font-mono-cad flex items-center gap-1.5 truncate text-[#E5E7EB]">
-                    {isSelectedError && (
-                      <span className="border border-[#EF4444]/80 bg-[#EF4444]/20 px-1 py-0 text-[9px] font-semibold text-[#FCA5A5]">
-                        B-REP
-                      </span>
+                {builderActions?.baySummary && (
+                  <>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="text-[#9CA3AF]">ID</dt>
+                      <dd className="font-mono-cad truncate text-[#E5E7EB]">
+                        {builderActions.baySummary.bayId}
+                      </dd>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="text-[#9CA3AF]">
+                        {translate(language, 'viewport.bayContents')}
+                      </dt>
+                      <dd className="font-mono-cad truncate text-[#E5E7EB]">
+                        {builderActions.baySummary.contentsLabel}
+                      </dd>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="text-[#9CA3AF]">
+                        {translate(language, 'viewport.bayClearSize')}
+                      </dt>
+                      <dd className="font-mono-cad text-[#93C5FD]">
+                        {builderActions.baySummary.clearSizeLabel}
+                      </dd>
+                    </div>
+                  </>
+                )}
+
+                {selectedPrimitive && selectedDims && (
+                  <>
+                    {!builderActions?.baySummary && (
+                      <div className="flex items-baseline justify-between gap-2">
+                        <dt className="text-[#9CA3AF]">ID</dt>
+                        <dd className="font-mono-cad flex items-center gap-1.5 truncate text-[#E5E7EB]">
+                          {isSelectedError && (
+                            <span className="border border-[#EF4444]/80 bg-[#EF4444]/20 px-1 py-0 text-[9px] font-semibold text-[#FCA5A5]">
+                              B-REP
+                            </span>
+                          )}
+                          {selectedPrimitive.isVoid && (
+                            <span className="border border-orange-500/60 bg-orange-500/20 px-1 py-0 text-[9px] font-semibold text-orange-300">
+                              VOID
+                            </span>
+                          )}
+                          <span className="truncate">{selectedPrimitive.id}</span>
+                        </dd>
+                      </div>
                     )}
-                    {selectedPrimitive.isVoid && (
-                      <span className="border border-orange-500/60 bg-orange-500/20 px-1 py-0 text-[9px] font-semibold text-orange-300">
-                        VOID
-                      </span>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="text-[#9CA3AF]">
+                        {translate(language, 'viewport.pieceMaterial')}
+                      </dt>
+                      <dd className="font-mono-cad truncate text-[#E5E7EB]">
+                        {selectedPrimitive.materialId}
+                        {selectedMaterial ? ` (${selectedMaterial.label[language]})` : ''}
+                      </dd>
+                    </div>
+                    {!builderActions?.baySummary && (
+                      <div className="flex items-baseline justify-between gap-2">
+                        <dt className="text-[#9CA3AF]">
+                          {translate(language, 'viewport.pieceSizeMm')}
+                        </dt>
+                        <dd className="font-mono-cad text-[#93C5FD]">
+                          {selectedDims.dxMm} × {selectedDims.dyMm} × {selectedDims.dzMm} mm
+                        </dd>
+                      </div>
                     )}
-                    <span className="truncate">{selectedPrimitive.id}</span>
-                  </dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <dt className="text-[#9CA3AF]">
-                    {translate(language, 'viewport.pieceMaterial')}
-                  </dt>
-                  <dd className="font-mono-cad truncate text-[#E5E7EB]">
-                    {selectedPrimitive.materialId}
-                    {selectedMaterial ? ` (${selectedMaterial.label[language]})` : ''}
-                  </dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <dt className="text-[#9CA3AF]">
-                    {translate(language, 'viewport.pieceSizeMm')}
-                  </dt>
-                  <dd className="font-mono-cad text-[#93C5FD]">
-                    {selectedDims.dxMm} × {selectedDims.dyMm} × {selectedDims.dzMm} mm
-                  </dd>
-                </div>
+                  </>
+                )}
               </dl>
+
+              {builderActions && (
+                <div
+                  data-testid="hud-builder-quick-actions"
+                  className="mt-2 space-y-1.5 border-t border-[#2A2F38] pt-2"
+                >
+                  <div className="flex flex-wrap gap-1">
+                    <button
+                      type="button"
+                      data-testid="hud-action-focus-config"
+                      onClick={builderActions.onFocusConfig}
+                      className="flex min-h-6 flex-1 items-center justify-center gap-1 border border-[#2563EB]/70 bg-[#2563EB]/20 px-2 py-1 font-mono-cad text-[10px] font-medium text-[#BFDBFE] transition-colors hover:bg-[#2563EB] hover:text-white focus-visible:outline-2 focus-visible:outline-[#3B82F6]"
+                    >
+                      <SlidersHorizontal aria-hidden="true" className="h-3 w-3 shrink-0" />
+                      <span className="truncate">
+                        {translate(language, 'viewport.hudAction.focusConfig')}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="hud-action-change-finish"
+                      aria-expanded={isFinishPickerOpen}
+                      onClick={() => setIsFinishPickerOpen((prev) => !prev)}
+                      className={`flex min-h-6 items-center gap-1 border px-2 py-1 font-mono-cad text-[10px] transition-colors focus-visible:outline-2 focus-visible:outline-[#3B82F6] ${
+                        isFinishPickerOpen
+                          ? 'border-[#3B82F6] bg-[#172554] text-white'
+                          : 'border-[#2A2F38] bg-[#0E1013] text-[#D1D5DB] hover:border-[#2563EB] hover:text-white'
+                      }`}
+                    >
+                      <Palette aria-hidden="true" className="h-3 w-3 shrink-0" />
+                      <span>{translate(language, 'viewport.hudAction.changeFinish')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="hud-action-delete"
+                      disabled={!builderActions.canDelete}
+                      onClick={builderActions.onDeleteSelected}
+                      className="flex min-h-6 items-center gap-1 border border-[#2A2F38] bg-[#0E1013] px-2 py-1 font-mono-cad text-[10px] text-[#FCA5A5] transition-colors hover:border-[#EF4444] hover:bg-[#EF4444]/20 hover:text-white focus-visible:outline-2 focus-visible:outline-[#EF4444] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Trash2 aria-hidden="true" className="h-3 w-3 shrink-0" />
+                      <span>{builderActions.deleteLabel}</span>
+                    </button>
+                  </div>
+
+                  {isFinishPickerOpen && (
+                    <div
+                      data-testid="hud-finish-picker"
+                      className="space-y-1.5 border border-[#2A2F38] bg-[#0E1013] p-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono-cad text-[9px] uppercase tracking-wider text-[#9CA3AF]">
+                          {translate(language, 'viewport.hudAction.finishPaletteHint')}
+                        </span>
+                        {builderActions.onOpenMaterialsPanel && (
+                          <button
+                            type="button"
+                            data-testid="hud-action-open-materials"
+                            onClick={() => {
+                              setIsFinishPickerOpen(false);
+                              builderActions.onOpenMaterialsPanel?.();
+                            }}
+                            className="font-mono-cad text-[9px] text-[#93C5FD] underline-offset-2 hover:underline"
+                          >
+                            {translate(language, 'viewport.hudAction.openMaterials')}
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {ARCHITECTURAL_FINISHES.map((preset) => {
+                          const active =
+                            builderActions.activeFinishRgb !== undefined &&
+                            builderActions.activeFinishRgb[0] === preset.rgb[0] &&
+                            builderActions.activeFinishRgb[1] === preset.rgb[1] &&
+                            builderActions.activeFinishRgb[2] === preset.rgb[2];
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              aria-pressed={active}
+                              data-testid={`hud-finish-chip-${preset.id}`}
+                              onClick={() => {
+                                builderActions.onApplyFinishPreset(preset);
+                                setIsFinishPickerOpen(false);
+                              }}
+                              className={`flex items-center gap-1 border px-1.5 py-0.5 text-[10px] transition-colors ${
+                                active
+                                  ? 'border-[#3B82F6] bg-[#172554]/80 text-white'
+                                  : 'border-[#2A2F38] bg-[#141619] text-[#D1D5DB] hover:border-[#2563EB]'
+                              }`}
+                            >
+                              <span
+                                aria-hidden="true"
+                                className="h-2.5 w-2.5 shrink-0 border border-white/25"
+                                style={{
+                                  backgroundColor: `rgb(${preset.rgb[0]}, ${preset.rgb[1]}, ${preset.rgb[2]})`,
+                                }}
+                              />
+                              <span>{preset.label[language]}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>

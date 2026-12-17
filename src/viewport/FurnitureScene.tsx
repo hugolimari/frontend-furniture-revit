@@ -25,7 +25,7 @@ import {
   isPrimitiveVisibleInLod,
   LodSimulationMode,
 } from './viewportHelpers';
-import { ViewportHud } from './ViewportHud';
+import { ViewportHud, ViewportHudBuilderActions } from './ViewportHud';
 import { WebGLErrorBoundary } from './WebGLErrorBoundary';
 
 export interface ViewportCaptureResult {
@@ -58,6 +58,8 @@ interface FurnitureSceneProps {
   selectedModularBayId?: string | null;
   /** Callback invoked when the user clicks an open/empty bay volume directly in 3D. */
   onSelectModularBay?: (bayId: string) => void;
+  /** Optional contextual quick actions shown on the selected piece/bay HUD while Custom Builder is open. */
+  hudBuilderActions?: ViewportHudBuilderActions | null;
 }
 
 const NOOP_RAYCAST: THREE.Object3D['raycast'] = () => {};
@@ -687,6 +689,7 @@ export function FurnitureScene({
   modularBayGuides,
   selectedModularBayId,
   onSelectModularBay,
+  hudBuilderActions = null,
 }: FurnitureSceneProps) {
   const gridGroupRef = useRef<THREE.Group | null>(null);
   const overlaysGroupRef = useRef<THREE.Group | null>(null);
@@ -1029,6 +1032,7 @@ export function FurnitureScene({
           hiddenByLodCount={primitiveVisibility.hiddenByLodCount}
           errorPrimitiveCount={errorIdSet.size}
           isSelectedError={selectedPrimitive ? errorIdSet.has(selectedPrimitive.id) : false}
+          builderActions={hudBuilderActions}
         />
       </div>
     </WebGLErrorBoundary>

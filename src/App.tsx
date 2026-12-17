@@ -9,6 +9,8 @@ import {
   clampSmoothness,
   collectPrimitiveIdsForModularBay,
   compileCustomTemplate,
+  compileModularCabinetToCustomSpec,
+  computeModularBayLayoutRects,
   createRoomInstanceFromTemplate,
   CustomTemplateSpecV1,
   encodePartPathKey,
@@ -20,6 +22,7 @@ import {
   IdentityOverride,
   MaterialFinishOverride,
   MaterialSpec,
+  mergeModularBayToParent,
   OriginMode,
   ParamValue,
   resolveBayIdForPrimitiveId,
@@ -28,8 +31,10 @@ import {
   RoomSceneSpecV1,
   roundRoomMeters,
   StudioPreset,
+  TemplateDefinition,
   TypeVariantMaterialOverride,
   TypeVariantSpec,
+  updateModularBayNode,
   validateCustomTemplateSpec,
   Vec3,
   WorkspacePresetV1,
@@ -91,6 +96,7 @@ import { resolveUndoRedoShortcut, useUndoableState } from './services/undoHistor
 import { buildShareableUrl, hydrateWorkspaceFromShareHash } from './services/urlShare';
 import {
   getPartItemAtPath,
+  removePartItemAtPath,
   type BuilderUiMode,
   type PartPath,
 } from './ui/customBuilder';
@@ -99,6 +105,7 @@ import { InspectorPanel } from './ui/InspectorPanel';
 import type { RoomExportModalTab } from './ui/room';
 import { TopBar } from './ui/TopBar';
 import { FurnitureScene, ViewportCaptureResult } from './viewport/FurnitureScene';
+import type { ViewportHudBuilderActions } from './viewport/ViewportHud';
 import { CameraViewMode } from './viewport/ViewportControls';
 import { resolveViewportShortcut } from './viewport/viewportHelpers';
 
@@ -236,6 +243,11 @@ export default function App() {
   const [selectedBuilderPartPath, setSelectedBuilderPartPath] = useState<PartPath | null>([0]);
   const [builderActiveMode, setBuilderActiveMode] = useState<BuilderUiMode>('modular');
   const [selectedModularBayId, setSelectedModularBayId] = useState<string | null>(null);
+  const [builderReturnToRoom, setBuilderReturnToRoom] = useState(false);
+  const [builderFocusRequest, setBuilderFocusRequest] = useState<{
+    target: 'config' | 'materials';
+    seq: number;
+  } | null>(null);
   const [isCatalogOpen, setIsCatalogOpen] = useState(false);
   const [hasOpenedCatalog, setHasOpenedCatalog] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
@@ -663,37 +675,82 @@ export default function App() {
     setFitTrigger((v) => v + 1);
   }, []);
 
+  const insertTemplateIntoRoom = useCallback(
+    (
+      tpl: TemplateDefinition,
+      extraCompiledTemplates?: readonly TemplateDefinition[]
+    ) => {
+      const currentRoom = latestRoomSceneRef.current;
+      const existingIds = new Set(currentRoom.instances.map((i) => i.id));
+      const idx = currentRoom.instances.length;
+      const w = currentRoom.envelope.width;
+      const d = currentRoom.envelope.depth;
+      const clampX = (x: number) => roundRoomMeters(Math.max(0.55, Math.min(w - 0.55, x)));
+      const clampY = (y: number) => roundRoomMeters(Math.max(0.55, Math.min(d - 0.55, y)));
+
+      const fallbackX = clampX(w * 0.5 + ((idx % 3) - 1) * 0.35);
+      const fallbackY = clampY(d * 0.5 + ((idx % 2) * 0.35 - 0.15));
+
+      const lookupList = extraCompiledTemplates ?? compiledCustomTemplates;
+      const resolver = (id: string) =>
+        id === tpl.id ? tpl : resolveTemplateById(id, lookupList);
+
+      const candidates: Array<{ x: number; y: number; rot: number }> = [
+        { x: fallbackX, y: fallbackY, rot: 0 },
+      ];
+      const fracX = [0.22, 0.5, 0.78];
+      const fracY = [0.22, 0.5, 0.78];
+      for (const rot of [0, 90, 180, 270]) {
+        for (const fy of fracY) {
+          for (const fx of fracX) {
+            candidates.push({ x: clampX(w * fx), y: clampY(d * fy), rot });
+          }
+        }
+      }
+
+      let bestInst = createRoomInstanceFromTemplate(tpl, existingIds, {
+        position: [fallbackX, fallbackY, 0],
+        rotationDeg: 0,
+        language: workspace.language,
+      });
+      let bestScore = Number.POSITIVE_INFINITY;
+
+      for (const cand of candidates) {
+        const probe = createRoomInstanceFromTemplate(tpl, existingIds, {
+          position: [cand.x, cand.y, 0],
+          rotationDeg: cand.rot,
+          language: workspace.language,
+        });
+        const evalRes = evaluateRoomScene(
+          { ...currentRoom, instances: [...currentRoom.instances, probe] },
+          resolver
+        );
+        const score = evalRes.collisions.length * 100 + evalRes.circulationIssues.length;
+        if (score < bestScore) {
+          bestScore = score;
+          bestInst = probe;
+        }
+        if (score === 0) break;
+      }
+
+      setRoomScene((prev) => ({
+        ...prev,
+        instances: [...prev.instances, bestInst],
+      }));
+      setSelectedRoomInstanceId(bestInst.id);
+      setIsRoomAddCatalogOpen(false);
+      return bestInst;
+    },
+    [compiledCustomTemplates, setRoomScene, workspace.language]
+  );
+
   const handleAddFurnitureToRoom = useCallback(
     (templateId: string) => {
       const tpl = resolveTemplateById(templateId, compiledCustomTemplates);
       if (!tpl) return;
-      const existingIds = new Set(roomScene.instances.map((i) => i.id));
-      const idx = roomScene.instances.length;
-      const cx = roundRoomMeters(
-        Math.max(
-          0.6,
-          Math.min(roomScene.envelope.width - 0.6, roomScene.envelope.width * 0.5 + (idx % 3 - 1) * 0.35)
-        )
-      );
-      const cy = roundRoomMeters(
-        Math.max(
-          0.6,
-          Math.min(roomScene.envelope.depth - 0.6, roomScene.envelope.depth * 0.5 + ((idx % 2) * 0.35 - 0.15))
-        )
-      );
-      const nextInst = createRoomInstanceFromTemplate(tpl, existingIds, {
-        position: [cx, cy, 0],
-        rotationDeg: 0,
-        language: workspace.language,
-      });
-      setRoomScene((prev) => ({
-        ...prev,
-        instances: [...prev.instances, nextInst],
-      }));
-      setSelectedRoomInstanceId(nextInst.id);
-      setIsRoomAddCatalogOpen(false);
+      insertTemplateIntoRoom(tpl);
     },
-    [compiledCustomTemplates, roomScene.instances, roomScene.envelope, workspace.language]
+    [compiledCustomTemplates, insertTemplateIntoRoom]
   );
 
   // Live test parameter overrides synchronized with the current builder draft
@@ -810,7 +867,7 @@ export default function App() {
   );
 
   const handleOpenCustomBuilder = useCallback(
-    (targetTemplateId?: string) => {
+    (targetTemplateId?: string, options?: { returnToRoom?: boolean }) => {
       const existingIds = new Set(customSpecs.map((s) => s.id));
       const candidateId = targetTemplateId ?? activeTemplate.id;
       const currentDraft = latestDraftCustomSpecRef.current;
@@ -847,6 +904,7 @@ export default function App() {
         setBuilderDraftNotice(customSpecs.length > 0 ? 'native_choice' : null);
       }
 
+      setBuilderReturnToRoom(Boolean(options?.returnToRoom));
       setWorkspaceMode('furniture');
       setIsCustomBuilderOpen(true);
       setFitTrigger((v) => v + 1);
@@ -854,12 +912,58 @@ export default function App() {
     [customSpecs, activeTemplate.id, builderDraftHistory, syncSelectedBuilderPart]
   );
 
+  const handleCreateCustomFromCatalog = useCallback(
+    (returnToRoom: boolean) => {
+      const existingIds = new Set(customSpecs.map((s) => s.id));
+      const starter = createDefaultModularCustomSpec(existingIds);
+      builderDraftHistory.resetHistory(starter);
+      saveCustomBuilderDraft(starter);
+      setBuilderTestParams({});
+      setBuilderDraftNotice(null);
+      setSelectedBuilderPartPath(starter.parts.length > 0 ? [0] : null);
+      setSelectedModularBayId(
+        starter.modularSpec ? findFirstModularLeafId(starter.modularSpec.rootBay) : null
+      );
+      setBuilderActiveMode('modular');
+      setBuilderReturnToRoom(returnToRoom);
+      setWorkspaceMode('furniture');
+      setIsCustomBuilderOpen(true);
+      setFitTrigger((v) => v + 1);
+    },
+    [customSpecs, builderDraftHistory]
+  );
+
+  const handleDuplicateCustomSpecFromCatalog = useCallback(
+    (id: string) => {
+      const source = customSpecs.find((s) => s.id === id);
+      if (!source) return;
+      const existingIds = new Set(customSpecs.map((s) => s.id));
+      const dup = duplicateCustomTemplateSpec(source, existingIds);
+      const nextSpecs = mergeCustomSpecList(customSpecs, dup);
+      setActiveCustomTemplates(nextSpecs);
+      saveCustomTemplateSpecs(nextSpecs);
+      setCustomSpecs(nextSpecs);
+      setPresetBanner({
+        kind: 'ok',
+        message: translate(workspace.language, 'catalog.duplicatedBanner', {
+          name: dup.label[workspace.language],
+        }),
+      });
+    },
+    [customSpecs, workspace.language]
+  );
+
   const handleCloseCustomBuilder = useCallback(() => {
     if (latestDraftCustomSpecRef.current) {
       saveCustomBuilderDraft(latestDraftCustomSpecRef.current);
     }
     setIsCustomBuilderOpen(false);
-  }, []);
+    if (builderReturnToRoom) {
+      setBuilderReturnToRoom(false);
+      setWorkspaceMode('room');
+      setFitTrigger((v) => v + 1);
+    }
+  }, [builderReturnToRoom]);
 
   const handleToggleCustomBuilder = useCallback(() => {
     if (isCustomBuilderOpen) {
@@ -972,13 +1076,29 @@ export default function App() {
       setDraftCustomSpec(savedDraft, { recordHistory: false });
       saveCustomBuilderDraft(savedDraft);
       setBuilderDraftNotice(null);
-      activateCustomTemplateInWorkspace(versioned);
-      setPresetBanner({
-        kind: 'ok',
-        message: translate(workspace.language, 'builder.savedBanner', {
-          name: versioned.label[workspace.language],
-        }),
-      });
+
+      if (builderReturnToRoom) {
+        const nextCompiledList = compileCustomTemplateRegistry(nextSpecs).map((e) => e.template);
+        insertTemplateIntoRoom(compiled, nextCompiledList);
+        setIsCustomBuilderOpen(false);
+        setBuilderReturnToRoom(false);
+        setWorkspaceMode('room');
+        setFitTrigger((v) => v + 1);
+        setPresetBanner({
+          kind: 'ok',
+          message: translate(workspace.language, 'builder.savedPlacedInRoomBanner', {
+            name: versioned.label[workspace.language],
+          }),
+        });
+      } else {
+        activateCustomTemplateInWorkspace(versioned);
+        setPresetBanner({
+          kind: 'ok',
+          message: translate(workspace.language, 'builder.savedBanner', {
+            name: versioned.label[workspace.language],
+          }),
+        });
+      }
     } catch (err) {
       setPresetBanner({
         kind: 'error',
@@ -1499,6 +1619,202 @@ export default function App() {
     }
   };
 
+  const triggerBuilderFocus = useCallback((target: 'config' | 'materials') => {
+    setBuilderFocusRequest((prev) => ({ target, seq: (prev?.seq ?? 0) + 1 }));
+  }, []);
+
+  const hudBuilderActions = useMemo<ViewportHudBuilderActions | null>(() => {
+    if (!isCustomBuilderOpen || !draftCustomSpec || !builderPreview) return null;
+
+    if (isModularBuilderActive && draftCustomSpec.modularSpec && effectiveSelectedModularBayId) {
+      const modular = draftCustomSpec.modularSpec;
+      const selectedBay = findModularBayById(modular.rootBay, effectiveSelectedModularBayId);
+      if (!selectedBay) return null;
+
+      const liveW =
+        typeof builderPreview.resolvedParams.ancho === 'number'
+          ? builderPreview.resolvedParams.ancho
+          : modular.width.default;
+      const liveH =
+        typeof builderPreview.resolvedParams.alto === 'number'
+          ? builderPreview.resolvedParams.alto
+          : modular.height.default;
+      const liveT =
+        typeof builderPreview.resolvedParams.espesor_tablero === 'number'
+          ? builderPreview.resolvedParams.espesor_tablero
+          : modular.boardThickness;
+      const liveBaseH =
+        typeof builderPreview.resolvedParams.alto_base === 'number'
+          ? builderPreview.resolvedParams.alto_base
+          : modular.shell.baseHeight;
+      const rects = computeModularBayLayoutRects(modular, {
+        width: liveW,
+        height: liveH,
+        boardThickness: liveT,
+        baseHeight: liveBaseH,
+      });
+      const bayRect = rects.find((r) => r.bayId === selectedBay.id);
+      const clearSizeLabel = bayRect
+        ? workspace.unitMode === 'mm'
+          ? `${Math.round(bayRect.width * 1000)} × ${Math.round(bayRect.height * 1000)} mm`
+          : `${bayRect.width.toFixed(2)} × ${bayRect.height.toFixed(2)} m`
+        : '';
+
+      const contentsLabel =
+        selectedBay.kind === 'split'
+          ? `${selectedBay.children.length} vanos`
+          : selectedBay.front.type === 'doors'
+            ? translate(
+                workspace.language,
+                selectedBay.front.count === 2
+                  ? 'builder.modular.summary.door2'
+                  : 'builder.modular.summary.door1'
+              )
+            : selectedBay.front.type === 'drawers'
+              ? translate(workspace.language, 'builder.modular.summary.drawers', {
+                  count: selectedBay.front.count,
+                })
+              : selectedBay.hangingRail
+                ? translate(workspace.language, 'builder.modular.summary.openRail')
+                : selectedBay.shelvesCount > 0
+                  ? translate(workspace.language, 'builder.modular.summary.openShelves', {
+                      count: selectedBay.shelvesCount,
+                    })
+                  : translate(workspace.language, 'builder.modular.summary.openEmpty');
+
+      const finishRole: 'front' | 'carcass' =
+        selectedBay.kind === 'leaf' && selectedBay.front.type !== 'open' ? 'front' : 'carcass';
+      const targetMat =
+        finishRole === 'front'
+          ? modular.materials.frontMaterial
+          : modular.materials.carcassMaterial;
+
+      const hasLeafContents =
+        selectedBay.kind === 'leaf' &&
+        (selectedBay.front.type !== 'open' ||
+          selectedBay.shelvesCount > 0 ||
+          selectedBay.hangingRail);
+      const canMerge = mergeModularBayToParent(modular.rootBay, selectedBay.id) !== null;
+
+      return {
+        selectionKind: 'bay',
+        baySummary: {
+          bayId: selectedBay.id,
+          clearSizeLabel,
+          contentsLabel,
+        },
+        activeFinishRgb: targetMat.rgb,
+        deleteLabel: hasLeafContents
+          ? translate(workspace.language, 'viewport.hudAction.clearBay')
+          : translate(workspace.language, 'viewport.hudAction.mergeBay'),
+        canDelete: hasLeafContents || canMerge,
+        onFocusConfig: () => triggerBuilderFocus('config'),
+        onOpenMaterialsPanel: () => triggerBuilderFocus('materials'),
+        onApplyFinishPreset: (preset) => {
+          const nextMats = { ...modular.materials };
+          if (finishRole === 'front') {
+            nextMats.frontMaterial = {
+              ...nextMats.frontMaterial,
+              revitName: `${preset.label.es} - Frentes`,
+              rgb: [preset.rgb[0], preset.rgb[1], preset.rgb[2]],
+              shininess: preset.shininess,
+              smoothness: preset.smoothness,
+            };
+          } else {
+            nextMats.carcassMaterial = {
+              ...nextMats.carcassMaterial,
+              revitName: `${preset.label.es} - Casco`,
+              rgb: [preset.rgb[0], preset.rgb[1], preset.rgb[2]],
+              shininess: preset.shininess,
+              smoothness: preset.smoothness,
+            };
+          }
+          const compiled = compileModularCabinetToCustomSpec({
+            ...modular,
+            materials: nextMats,
+          });
+          setDraftCustomSpec(compiled);
+        },
+        onDeleteSelected: () => {
+          if (hasLeafContents) {
+            const nextRoot = updateModularBayNode(modular.rootBay, selectedBay.id, (node) =>
+              node.kind === 'leaf'
+                ? {
+                    ...node,
+                    shelvesCount: 0,
+                    hangingRail: false,
+                    front: { type: 'open' },
+                  }
+                : node
+            );
+            setDraftCustomSpec(
+              compileModularCabinetToCustomSpec({ ...modular, rootBay: nextRoot })
+            );
+            return;
+          }
+          const merged = mergeModularBayToParent(modular.rootBay, selectedBay.id);
+          if (!merged) return;
+          setDraftCustomSpec(
+            compileModularCabinetToCustomSpec({ ...modular, rootBay: merged.rootBay })
+          );
+          setSelectedModularBayId(merged.mergedBayId);
+        },
+      };
+    }
+
+    if (!selectedBuilderPartPath) return null;
+    const selectedItem = getPartItemAtPath(draftCustomSpec.parts, selectedBuilderPartPath);
+    if (!selectedItem) return null;
+
+    const targetMatId =
+      selectedItem.kind === 'repeat'
+        ? selectedItem.parts.find((c) => c.kind !== 'repeat')?.materialId ??
+          draftCustomSpec.materials[0]?.id
+        : selectedItem.materialId;
+    const currentMat = draftCustomSpec.materials.find((m) => m.id === targetMatId);
+
+    return {
+      selectionKind: 'part',
+      activeFinishRgb: currentMat?.rgb,
+      deleteLabel: translate(workspace.language, 'viewport.hudAction.deletePart'),
+      canDelete: true,
+      onFocusConfig: () => triggerBuilderFocus('config'),
+      onOpenMaterialsPanel: () => triggerBuilderFocus('materials'),
+      onApplyFinishPreset: (preset) => {
+        if (!targetMatId) return;
+        const { modularSpec: _detached, ...freeSpec } = draftCustomSpec;
+        const nextMaterials = freeSpec.materials.map((m) =>
+          m.id === targetMatId
+            ? {
+                ...m,
+                rgb: [preset.rgb[0], preset.rgb[1], preset.rgb[2]] as [number, number, number],
+                shininess: preset.shininess,
+                smoothness: preset.smoothness,
+              }
+            : m
+        );
+        setDraftCustomSpec({ ...freeSpec, materials: nextMaterials });
+      },
+      onDeleteSelected: () => {
+        const { modularSpec: _detached, ...freeSpec } = draftCustomSpec;
+        const nextParts = removePartItemAtPath(freeSpec.parts, selectedBuilderPartPath);
+        setDraftCustomSpec({ ...freeSpec, parts: nextParts });
+        setSelectedBuilderPartPath(nextParts.length > 0 ? [0] : null);
+      },
+    };
+  }, [
+    isCustomBuilderOpen,
+    draftCustomSpec,
+    builderPreview,
+    isModularBuilderActive,
+    effectiveSelectedModularBayId,
+    selectedBuilderPartPath,
+    workspace.language,
+    workspace.unitMode,
+    triggerBuilderFocus,
+    setDraftCustomSpec,
+  ]);
+
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0E1013] text-[#E5E7EB]">
       <TopBar
@@ -1709,6 +2025,7 @@ export default function App() {
                 onSelectModularBay={
                   isModularBuilderActive ? (bayId) => setSelectedModularBayId(bayId) : undefined
                 }
+                hudBuilderActions={hudBuilderActions}
               />
             </ErrorBoundary>
           )}
@@ -1784,6 +2101,8 @@ export default function App() {
               onImportJsonFile={handleImportCustomTemplateFile}
               onExportJson={handleExportCustomTemplateJson}
               onClose={handleCloseCustomBuilder}
+              returnToRoom={builderReturnToRoom}
+              focusRequest={builderFocusRequest}
             />
           </Suspense>
         ) : (
@@ -1848,7 +2167,13 @@ export default function App() {
             language={workspace.language}
             unitMode={workspace.unitMode}
             customTemplateIds={customTemplateIdSet}
-            onOpenCustomBuilder={isRoomAddCatalogOpen ? undefined : handleOpenCustomBuilder}
+            onOpenCustomBuilder={(templateId) =>
+              handleOpenCustomBuilder(templateId, { returnToRoom: isRoomAddCatalogOpen })
+            }
+            onCreateCustomFurniture={() => handleCreateCustomFromCatalog(isRoomAddCatalogOpen)}
+            onDuplicateCustomTemplate={handleDuplicateCustomSpecFromCatalog}
+            onDeleteCustomTemplate={handleDeleteCustomSpec}
+            isRoomPicker={isRoomAddCatalogOpen}
             titleOverride={
               isRoomAddCatalogOpen
                 ? translate(workspace.language, 'room.catalogPickerTitle')

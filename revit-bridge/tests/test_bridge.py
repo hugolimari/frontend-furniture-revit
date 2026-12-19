@@ -37,6 +37,8 @@ from mueblegen_bridge.protocol import (  # noqa: E402
 )
 from mueblegen_bridge.revit_dispatcher import DirectBridgeExecutor  # noqa: E402
 from mueblegen_bridge.revit_kernel import (  # noqa: E402
+    auto_detect_default_rft,
+    discover_rft_template_path,
     resolve_rfa_save_path,
     resolve_rft_template_path,
     sanitize_filename_stem,
@@ -453,6 +455,193 @@ class BridgeHttpServerTest(unittest.TestCase):
                 self.assertEqual(data["summary"]["savedRfaPath"], "C:\\Families\\Estanteria.rfa")
 
         self.assertEqual(len(self.executed), 2)
+
+    def test_accepts_advanced_primitives_rotation_and_void_cuts(self):
+        req = copy.deepcopy(make_valid_request())
+        req["model"]["primitives"].extend(
+            [
+                {
+                    "kind": "revolve",
+                    "id": "turned_leg",
+                    "profile": [[0.01, 0.0], [0.03, 0.0], [0.02, 0.5], [0.01, 0.5]],
+                    "axisOrigin": [0.2, 0.2, 0.0],
+                    "axisDirection": [0.0, 0.0, 1.0],
+                    "angle": 6.283185,
+                    "materialId": "estructura",
+                    "lod": {"coarse": True, "medium": True, "fine": True, "plan": True},
+                    "rotation": [0.0, 0.05, 0.0],
+                    "pivot": [0.2, 0.2, 0.25],
+                },
+                {
+                    "kind": "sweep",
+                    "id": "faucet_pipe",
+                    "profile": {"type": "circle", "cx": 0.0, "cy": 0.0, "radius": 0.012},
+                    "path": [
+                        {"kind": "line", "start": [0.4, 0.2, 0.0], "end": [0.4, 0.2, 0.2]},
+                        {"kind": "arc", "start": [0.4, 0.2, 0.2], "mid": [0.4, 0.16, 0.24], "end": [0.4, 0.12, 0.2]},
+                    ],
+                    "materialId": "estructura",
+                    "lod": {"coarse": False, "medium": True, "fine": True, "plan": False},
+                },
+                {
+                    "kind": "blend",
+                    "id": "tapered_foot",
+                    "bottomProfile": {"type": "circle", "cx": 0.1, "cy": 0.1, "radius": 0.02},
+                    "topProfile": {"type": "circle", "cx": 0.1, "cy": 0.1, "radius": 0.03},
+                    "zIni": 0.0,
+                    "zFin": 0.15,
+                    "materialId": "estructura",
+                    "lod": {"coarse": True, "medium": True, "fine": True, "plan": True},
+                },
+                {
+                    "kind": "box",
+                    "id": "cutout_void",
+                    "x1": 0.3,
+                    "y1": 0.1,
+                    "x2": 0.5,
+                    "y2": 0.3,
+                    "zIni": 0.0,
+                    "zFin": 0.025,
+                    "isVoid": True,
+                    "cutTargetIds": ["base_panel"],
+                    "materialId": "estructura",
+                    "lod": {"coarse": True, "medium": True, "fine": True, "plan": True},
+                },
+            ]
+        )
+        validated = validate_bridge_request(req)
+        self.assertEqual(len(validated["model"]["primitives"]), 5)
+
+        # Reject self-cut void
+        bad_void = copy.deepcopy(req)
+        bad_void["model"]["primitives"][-1]["cutTargetIds"] = ["cutout_void"]
+        with self.assertRaises(ProtocolValidationError) as ctx:
+            validate_bridge_request(bad_void)
+        self.assertEqual(ctx.exception.code, "INVALID_VOID_CUT")
+
+
+class TestBridgePairingAndAutoRft(unittest.TestCase):
+    def setUp(self):
+        self.token = generate_session_token()
+        self.allow_pair = True
+        self.pair_calls = []
+
+        def status_fn():
+            return {
+                "revitVersion": "2027",
+                "activeDocumentType": "project",
+                "activeDocumentTitle": "Proyecto1.rvt",
+                "detectedRftPath": "C:\\Templates\\Mobiliario metrico.rft",
+            }
+
+        def pair_fn(origin, client_name, code):
+            self.pair_calls.append((origin, client_name, code))
+            return {"approved": self.allow_pair}
+
+        self.executor = DirectBridgeExecutor(status_fn, lambda req: {"ok": True}, pair_fn)
+        self.controller = BridgeServerController(
+            port=0,
+            session_token=self.token,
+            allowed_origins=["http://localhost:5173", "https://app.kubicbim.example"],
+            executor=self.executor,
+            bridge_cfg={},
+        )
+        self.controller.start()
+        self.port = self.controller.bound_port
+
+    def tearDown(self):
+        self.controller.stop()
+
+    def test_health_reports_pairing_supported_and_detected_rft(self):
+        status, _h, raw = _http_call(
+            self.port,
+            "/api/v1/health",
+            method="GET",
+            headers={"Origin": "http://localhost:5173", TOKEN_HEADER: self.token},
+        )
+        self.assertEqual(status, 200)
+        data = json.loads(raw)
+        self.assertTrue(data["pairingSupported"])
+        self.assertEqual(data["detectedRftPath"], "C:\\Templates\\Mobiliario metrico.rft")
+
+    def test_pair_returns_session_token_when_approved_in_revit(self):
+        payload = json.dumps(
+            {"protocolVersion": 1, "clientName": "KubicBIM Web", "pairingCode": "482910"}
+        ).encode("utf-8")
+        status, _h, raw = _http_call(
+            self.port,
+            "/api/v1/pair",
+            method="POST",
+            headers={
+                "Origin": "https://app.kubicbim.example",
+                "Content-Type": "application/json",
+            },
+            body_bytes=payload,
+        )
+        self.assertEqual(status, 200)
+        data = json.loads(raw)
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["token"], self.token)
+        self.assertEqual(data["pairingCode"], "482910")
+        self.assertEqual(data["revitVersion"], "2027")
+        self.assertEqual(data["activeDocumentType"], "project")
+        self.assertEqual(self.pair_calls[0], ("https://app.kubicbim.example", "KubicBIM Web", "482910"))
+
+    def test_pair_returns_403_when_declined_or_forbidden_origin(self):
+        self.allow_pair = False
+        status, _h, raw = _http_call(
+            self.port,
+            "/api/v1/pair",
+            method="POST",
+            headers={"Origin": "http://localhost:5173", "Content-Type": "application/json"},
+            body_bytes=b"{}",
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(json.loads(raw)["code"], "PAIRING_DENIED")
+
+        self.allow_pair = True
+        status2, _h2, raw2 = _http_call(
+            self.port,
+            "/api/v1/pair",
+            method="POST",
+            headers={"Origin": "https://evil.example.com", "Content-Type": "application/json"},
+            body_bytes=b"{}",
+        )
+        self.assertEqual(status2, 403)
+        self.assertEqual(json.loads(raw2)["code"], "ORIGIN_FORBIDDEN")
+
+    def test_auto_discovers_localized_rft_templates_by_category(self):
+        tmp_dir = tempfile.mkdtemp(prefix="kubicbim_rft_")
+        try:
+            furn_path = os.path.join(tmp_dir, "Mobiliario metrico.rft")
+            case_path = os.path.join(tmp_dir, "Metric Casework.rft")
+            gen_path = os.path.join(tmp_dir, "Metric Generic Model.rft")
+            for p in (furn_path, case_path, gen_path):
+                with open(p, "wb") as fh:
+                    fh.write(b"mock_rft")
+
+            self.assertEqual(
+                discover_rft_template_path("OST_Furniture", revit_family_template_path=tmp_dir),
+                furn_path,
+            )
+            self.assertEqual(
+                discover_rft_template_path("OST_Casework", revit_family_template_path=tmp_dir),
+                case_path,
+            )
+            # Falls back to generic model when plumbing template is absent
+            self.assertEqual(
+                discover_rft_template_path("OST_PlumbingFixtures", revit_family_template_path=tmp_dir),
+                gen_path,
+            )
+            self.assertEqual(auto_detect_default_rft(revit_family_template_path=tmp_dir), furn_path)
+            self.assertEqual(
+                resolve_rft_template_path("OST_Casework", {}, {}, revit_family_template_path=tmp_dir),
+                case_path,
+            )
+        finally:
+            for name in os.listdir(tmp_dir):
+                os.remove(os.path.join(tmp_dir, name))
+            os.rmdir(tmp_dir)
 
 
 if __name__ == "__main__":

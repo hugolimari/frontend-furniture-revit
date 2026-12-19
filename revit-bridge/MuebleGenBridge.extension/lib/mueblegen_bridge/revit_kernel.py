@@ -40,9 +40,11 @@ def _import_revit_api():
         BuiltInParameter,
         Category,
         Color,
+        CombinableElementArray,
         ConnectorElement,
         CurveArrArray,
         CurveArray,
+        ElementTransformUtils,
         FamilyElementVisibility,
         FamilyElementVisibilityType,
         FamilySource,
@@ -51,15 +53,19 @@ def _import_revit_api():
         GraphicsStyleType,
         GroupTypeId,
         IFamilyLoadOptions,
+        InstanceVoidCutUtils,
         Line,
         Material,
         Options,
         PlanarFace,
         Plane,
+        ProfilePlaneLocation,
+        ReferenceArray,
         ReferencePlane,
         SaveAsOptions,
         SketchPlane,
         Solid,
+        SolidSolidCutUtils,
         SpecTypeId,
         Transaction,
         UnitTypeId,
@@ -83,9 +89,11 @@ def _import_revit_api():
         "BuiltInParameter": BuiltInParameter,
         "Category": Category,
         "Color": Color,
+        "CombinableElementArray": CombinableElementArray,
         "ConnectorElement": ConnectorElement,
         "CurveArrArray": CurveArrArray,
         "CurveArray": CurveArray,
+        "ElementTransformUtils": ElementTransformUtils,
         "FamilyElementVisibility": FamilyElementVisibility,
         "FamilyElementVisibilityType": FamilyElementVisibilityType,
         "FamilySource": FamilySource,
@@ -94,15 +102,19 @@ def _import_revit_api():
         "GraphicsStyleType": GraphicsStyleType,
         "GroupTypeId": GroupTypeId,
         "IFamilyLoadOptions": IFamilyLoadOptions,
+        "InstanceVoidCutUtils": InstanceVoidCutUtils,
         "Line": Line,
         "Material": Material,
         "Options": Options,
         "PlanarFace": PlanarFace,
         "Plane": Plane,
+        "ProfilePlaneLocation": ProfilePlaneLocation,
+        "ReferenceArray": ReferenceArray,
         "ReferencePlane": ReferencePlane,
         "SaveAsOptions": SaveAsOptions,
         "SketchPlane": SketchPlane,
         "Solid": Solid,
+        "SolidSolidCutUtils": SolidSolidCutUtils,
         "SpecTypeId": SpecTypeId,
         "Transaction": Transaction,
         "UnitTypeId": UnitTypeId,
@@ -127,11 +139,176 @@ def sanitize_filename_stem(raw_name, fallback="MuebleGen_Family"):
     return cleaned[:96]
 
 
-def resolve_rft_template_path(category, options, bridge_cfg):
+RFT_CATEGORY_FILENAMES = {
+    "OST_Furniture": (
+        u"Mobiliario métrico.rft",
+        u"Mobiliario metrico.rft",
+        u"Metric Furniture.rft",
+        u"Furniture.rft",
+    ),
+    "OST_Casework": (
+        u"Muebles de obra métricos.rft",
+        u"Muebles de obra metricos.rft",
+        u"Mobiliario de obra métrico.rft",
+        u"Metric Casework.rft",
+        u"Casework.rft",
+    ),
+    "OST_PlumbingFixtures": (
+        u"Aparato sanitario métrico.rft",
+        u"Aparato sanitario metrico.rft",
+        u"Aparatos sanitarios métricos.rft",
+        u"Metric Plumbing Fixture.rft",
+        u"Plumbing Fixture.rft",
+    ),
+    "OST_GenericModel": (
+        u"Modelo genérico métrico.rft",
+        u"Modelo generico metrico.rft",
+        u"Metric Generic Model.rft",
+        u"Generic Model.rft",
+    ),
+}
+
+RFT_FALLBACK_FILENAMES = (
+    u"Modelo genérico métrico.rft",
+    u"Modelo generico metrico.rft",
+    u"Metric Generic Model.rft",
+    u"Mobiliario métrico.rft",
+    u"Metric Furniture.rft",
+    u"Generic Model.rft",
+)
+
+
+def _strip_accents_lower(text):
+    val = (text or u"").lower()
+    replacements = (
+        (u"á", u"a"),
+        (u"é", u"e"),
+        (u"í", u"i"),
+        (u"ó", u"o"),
+        (u"ú", u"u"),
+        (u"ü", u"u"),
+        (u"ñ", u"n"),
+    )
+    for src, dst in replacements:
+        val = val.replace(src, dst)
+    return val
+
+
+def _candidate_rft_directories(revit_family_template_path=None, revit_version=None, extra_search_dirs=None):
+    dirs = []
+
+    def _push(d):
+        if d and os.path.isdir(d) and d not in dirs:
+            dirs.append(d)
+
+    if revit_family_template_path:
+        _push(revit_family_template_path)
+    for d in (extra_search_dirs or []):
+        _push(d)
+
+    program_data = os.environ.get("ProgramData") or r"C:\ProgramData"
+    versions = []
+    if revit_version:
+        versions.append(str(revit_version).strip())
+    for v in ("2027", "2026", "2025", "2024"):
+        if v not in versions:
+            versions.append(v)
+
+    locale_subdirs = (
+        "Spanish",
+        "English",
+        "English-Metric",
+        "English_I",
+        "English-Imperial",
+        "Metric",
+        "Generic",
+        "",
+    )
+    for v in versions:
+        base = os.path.join(program_data, "Autodesk", "RVT %s" % v, "Family Templates")
+        if not os.path.isdir(base):
+            continue
+        for sub in locale_subdirs:
+            _push(os.path.join(base, sub) if sub else base)
+        try:
+            for entry in sorted(os.listdir(base)):
+                full = os.path.join(base, entry)
+                if os.path.isdir(full):
+                    _push(full)
+        except Exception:
+            pass
+    return dirs
+
+
+def discover_rft_template_path(category, revit_family_template_path=None, revit_version=None, extra_search_dirs=None):
+    """Automatically locates an installed Revit `.rft` family template without user configuration."""
+    search_dirs = _candidate_rft_directories(
+        revit_family_template_path=revit_family_template_path,
+        revit_version=revit_version,
+        extra_search_dirs=extra_search_dirs,
+    )
+    if not search_dirs:
+        return None
+
+    preferred_names = list(RFT_CATEGORY_FILENAMES.get(category or "OST_Furniture", ()))
+    for fb in RFT_FALLBACK_FILENAMES:
+        if fb not in preferred_names:
+            preferred_names.append(fb)
+    preferred_norm = [_strip_accents_lower(name) for name in preferred_names]
+
+    # Pass 1: exact (accent-insensitive) match across candidate directories in priority order
+    for target_norm in preferred_norm:
+        for directory in search_dirs:
+            try:
+                entries = os.listdir(directory)
+            except Exception:
+                continue
+            for entry in entries:
+                if not entry.lower().endswith(".rft"):
+                    continue
+                if _strip_accents_lower(entry) == target_norm:
+                    full = os.path.join(directory, entry)
+                    if os.path.isfile(full):
+                        return full
+
+    # Pass 2: fuzzy metric match (any metric generic/furniture template in first valid dir)
+    for directory in search_dirs:
+        try:
+            entries = sorted(os.listdir(directory))
+        except Exception:
+            continue
+        for entry in entries:
+            low = _strip_accents_lower(entry)
+            if low.endswith(".rft") and ("metric" in low or "generico" in low or "mobiliario" in low):
+                full = os.path.join(directory, entry)
+                if os.path.isfile(full):
+                    return full
+    return None
+
+
+def auto_detect_default_rft(revit_family_template_path=None, revit_version=None, extra_search_dirs=None):
+    """Convenience helper returning the best default `.rft` template detected on disk (or None)."""
+    return discover_rft_template_path(
+        "OST_Furniture",
+        revit_family_template_path=revit_family_template_path,
+        revit_version=revit_version,
+        extra_search_dirs=extra_search_dirs,
+    )
+
+
+def resolve_rft_template_path(
+    category,
+    options,
+    bridge_cfg,
+    revit_family_template_path=None,
+    revit_version=None,
+    extra_search_dirs=None,
+):
     """Resolves the local `.rft` template path in priority order:
     1. Explicit `options.rftPath`
     2. Category-specific `.rft` in `bridge_cfg.categoryRftPaths`
     3. Default `.rft` in `bridge_cfg.defaultRftPath`
+    4. Automatic discovery in Revit's installed Family Templates directory
     """
     candidates = []
     if options and options.get("rftPath"):
@@ -147,12 +324,21 @@ def resolve_rft_template_path(category, options, bridge_cfg):
         if p and p.lower().endswith(".rft") and os.path.isfile(p):
             return p
 
+    auto_found = discover_rft_template_path(
+        category,
+        revit_family_template_path=revit_family_template_path,
+        revit_version=revit_version,
+        extra_search_dirs=extra_search_dirs,
+    )
+    if auto_found:
+        return auto_found
+
     if candidates:
         raise RuntimeError(
             u"No se encontró la plantilla .rft configurada en disco: %s" % candidates[0]
         )
     raise RuntimeError(
-        u"Configura una ruta local de plantilla métrica (.rft) en el puente o en las opciones antes de usar 'Crear desde .rft y cargar en .rvt'."
+        u"No se encontró automáticamente ninguna plantilla métrica (.rft) instalada en Revit. Selecciona una manualmente en la configuración avanzada."
     )
 
 
@@ -195,23 +381,29 @@ def generate_family_in_document(doc, payload, replace_existing_forms=False):
     BuiltInParameter = api["BuiltInParameter"]
     Category = api["Category"]
     Color = api["Color"]
+    CombinableElementArray = api["CombinableElementArray"]
     ConnectorElement = api["ConnectorElement"]
     CurveArrArray = api["CurveArrArray"]
     CurveArray = api["CurveArray"]
+    ElementTransformUtils = api["ElementTransformUtils"]
     FamilyElementVisibility = api["FamilyElementVisibility"]
     FamilyElementVisibilityType = api["FamilyElementVisibilityType"]
     FilteredElementCollector = api["FilteredElementCollector"]
     GenericForm = api["GenericForm"]
     GraphicsStyleType = api["GraphicsStyleType"]
     GroupTypeId = api["GroupTypeId"]
+    InstanceVoidCutUtils = api["InstanceVoidCutUtils"]
     Line = api["Line"]
     Material = api["Material"]
     Options = api["Options"]
     PlanarFace = api["PlanarFace"]
     Plane = api["Plane"]
+    ProfilePlaneLocation = api["ProfilePlaneLocation"]
+    ReferenceArray = api["ReferenceArray"]
     ReferencePlane = api["ReferencePlane"]
     SketchPlane = api["SketchPlane"]
     Solid = api["Solid"]
+    SolidSolidCutUtils = api["SolidSolidCutUtils"]
     SpecTypeId = api["SpecTypeId"]
     Transaction = api["Transaction"]
     UnitTypeId = api["UnitTypeId"]
@@ -341,20 +533,247 @@ def generate_family_in_document(doc, payload, replace_existing_forms=False):
             ca.Append(Line.CreateBound(arc_inf.GetEndPoint(1), arc_sup.GetEndPoint(0)))
         return ca
 
-    def loop_from_descriptor(desc, z_ft):
+    def loop_from_descriptor_offset(desc, z_ft, offset_x_m=0.0, offset_y_m=0.0):
         ltype = desc["type"]
         if ltype == "points":
-            return loop_points(desc["points"], z_ft)
+            pts = desc["points"]
+            if offset_x_m != 0.0 or offset_y_m != 0.0:
+                pts = [[pt[0] + offset_x_m, pt[1] + offset_y_m] for pt in pts]
+            return loop_points(pts, z_ft)
         if ltype == "circle":
-            return loop_circle(desc["cx"], desc["cy"], desc["radius"], z_ft)
+            return loop_circle(desc["cx"] + offset_x_m, desc["cy"] + offset_y_m, desc["radius"], z_ft)
         return loop_stadium(
-            desc["cx"],
-            desc["cy"],
+            desc["cx"] + offset_x_m,
+            desc["cy"] + offset_y_m,
             desc["rMinor"],
             desc["halfStraight"],
             desc["orientation"],
             z_ft,
         )
+
+    def loop_from_descriptor(desc, z_ft):
+        return loop_from_descriptor_offset(desc, z_ft, 0.0, 0.0)
+
+    def compute_orthonormal_basis(axis_dir):
+        w = XYZ(float(axis_dir[0]), float(axis_dir[1]), float(axis_dir[2])).Normalize()
+        if math.hypot(w.X, w.Y) < 1e-6:
+            u = XYZ.BasisX
+            v = XYZ.BasisY if w.Z >= 0.0 else XYZ(0.0, -1.0, 0.0)
+        else:
+            u = XYZ.BasisZ.CrossProduct(w).Normalize()
+            v = w.CrossProduct(u).Normalize()
+        return u, v, w
+
+    def xyz_from_m(vec3):
+        return XYZ(m_ft(float(vec3[0])), m_ft(float(vec3[1])), m_ft(float(vec3[2])))
+
+    def build_revolution(prim, is_solid):
+        origin_ft = xyz_from_m(prim["axisOrigin"])
+        axis_dir = prim.get("axisDirection") or [0.0, 0.0, 1.0]
+        u_vec, _v_vec, w_vec = compute_orthonormal_basis(axis_dir)
+        plane = Plane.CreateByOriginAndBasis(origin_ft, u_vec, w_vec)
+        sp = SketchPlane.Create(doc, plane)
+        pts_3d = []
+        min_h = None
+        max_h = None
+        for pt in prim["profile"]:
+            r_ft = m_ft(float(pt[0]))
+            h_ft = m_ft(float(pt[1]))
+            if min_h is None or h_ft < min_h:
+                min_h = h_ft
+            if max_h is None or h_ft > max_h:
+                max_h = h_ft
+            pts_3d.append(origin_ft.Add(u_vec.Multiply(r_ft)).Add(w_vec.Multiply(h_ft)))
+        ca = CurveArray()
+        n = len(pts_3d)
+        for i in range(n):
+            ca.Append(Line.CreateBound(pts_3d[i], pts_3d[(i + 1) % n]))
+        caa = CurveArrArray()
+        caa.Append(ca)
+        pad_ft = m_ft(0.02)
+        axis_line = Line.CreateBound(origin_ft.Add(w_vec.Multiply(min_h - pad_ft)), origin_ft.Add(w_vec.Multiply(max_h + pad_ft)))
+        start_ang = float(prim.get("startAngle", 0.0))
+        end_ang = start_ang + float(prim["angle"])
+        return doc.FamilyCreate.NewRevolution(is_solid, caa, sp, axis_line, start_ang, end_ang)
+
+    def resolve_coplanar_path_plane(path_segments):
+        sample_pts = []
+        for seg in path_segments:
+            sample_pts.append(xyz_from_m(seg["start"]))
+            if seg["kind"] == "arc":
+                sample_pts.append(xyz_from_m(seg["mid"]))
+            sample_pts.append(xyz_from_m(seg["end"]))
+        if len(sample_pts) < 2:
+            return None
+        p0 = sample_pts[0]
+        v1 = None
+        for pt in sample_pts[1:]:
+            d = pt.Subtract(p0)
+            if d.GetLength() > 1e-6:
+                v1 = d.Normalize()
+                break
+        if v1 is None:
+            return None
+        normal = None
+        for pt in sample_pts[1:]:
+            cr = v1.CrossProduct(pt.Subtract(p0))
+            if cr.GetLength() > 1e-6:
+                normal = cr.Normalize()
+                break
+        if normal is None:
+            u_vec, _v_vec, _w_vec = compute_orthonormal_basis([v1.X, v1.Y, v1.Z])
+            return Plane.CreateByNormalAndOrigin(u_vec, p0)
+        for pt in sample_pts:
+            if abs(pt.Subtract(p0).DotProduct(normal)) > 1e-4:
+                return None
+        return Plane.CreateByNormalAndOrigin(normal, p0)
+
+    def build_sweep(prim, is_solid):
+        prof_caa = CurveArrArray()
+        prof_caa.Append(loop_from_descriptor(prim["profile"], 0.0))
+        sweep_profile = doc.Application.Create.NewCurveLoopsProfile(prof_caa)
+        loc_name = prim.get("profilePlaneLocation", "start")
+        if loc_name == "mid":
+            prof_loc = ProfilePlaneLocation.MidPoint
+        elif loc_name == "end":
+            prof_loc = ProfilePlaneLocation.End
+        else:
+            prof_loc = ProfilePlaneLocation.Start
+        path_segments = prim["path"]
+        curves = []
+        for seg in path_segments:
+            p_start = xyz_from_m(seg["start"])
+            p_end = xyz_from_m(seg["end"])
+            if seg["kind"] == "arc":
+                curves.append(Arc.Create(p_start, p_end, xyz_from_m(seg["mid"])))
+            else:
+                curves.append(Line.CreateBound(p_start, p_end))
+        coplanar_plane = resolve_coplanar_path_plane(path_segments)
+        if coplanar_plane is not None:
+            path_sp = SketchPlane.Create(doc, coplanar_plane)
+            path_ca = CurveArray()
+            for c in curves:
+                path_ca.Append(c)
+            return doc.FamilyCreate.NewSweep(is_solid, path_ca, path_sp, sweep_profile, 0, prof_loc)
+        ref_array = ReferenceArray()
+        for c in curves:
+            if isinstance(c, Arc):
+                seg_plane = Plane.CreateByNormalAndOrigin(c.Normal, c.Center)
+            else:
+                p0 = c.GetEndPoint(0)
+                p1 = c.GetEndPoint(1)
+                dir_v = p1.Subtract(p0).Normalize()
+                u_vec, _v_vec, _w_vec = compute_orthonormal_basis([dir_v.X, dir_v.Y, dir_v.Z])
+                seg_plane = Plane.CreateByNormalAndOrigin(u_vec, p0)
+            mc = doc.FamilyCreate.NewModelCurve(c, SketchPlane.Create(doc, seg_plane))
+            ref_array.Append(mc.GeometryCurve.Reference)
+        return doc.FamilyCreate.NewSweep(is_solid, ref_array, sweep_profile, 0, prof_loc)
+
+    def build_blend(sp_cache, prim, is_solid):
+        ini_m = float(prim["zIni"])
+        fin_m = float(prim["zFin"])
+        sp, ini_ft = get_or_create_sketch_plane(sp_cache, ini_m, "Z")
+        depth_ft = m_ft(fin_m) - ini_ft
+        top_off = prim.get("topOffset") or [0.0, 0.0]
+        base_ca = loop_from_descriptor_offset(prim["bottomProfile"], ini_ft, 0.0, 0.0)
+        top_ca = loop_from_descriptor_offset(prim["topProfile"], ini_ft, float(top_off[0]), float(top_off[1]))
+        blend = doc.FamilyCreate.NewBlend(is_solid, top_ca, base_ca, sp)
+        blend.BottomOffset = 0.0
+        blend.TopOffset = depth_ft
+        return blend
+
+    def compute_primitive_center_m(prim):
+        kind = prim["kind"]
+        if kind == "box":
+            return (
+                (float(prim["x1"]) + float(prim["x2"])) * 0.5,
+                (float(prim["y1"]) + float(prim["y2"])) * 0.5,
+                (float(prim["zIni"]) + float(prim["zFin"])) * 0.5,
+            )
+        if kind == "cylinder":
+            axis = prim.get("axis", "Z")
+            if axis == "X":
+                return (
+                    (float(prim.get("xIni", prim["cx"] - 0.1)) + float(prim.get("xFin", prim["cx"] + 0.1))) * 0.5,
+                    float(prim["cy"]),
+                    float(prim.get("cz", (prim["zIni"] + prim["zFin"]) * 0.5)),
+                )
+            if axis == "Y":
+                return (
+                    float(prim["cx"]),
+                    (float(prim.get("yIni", prim["cy"] - 0.1)) + float(prim.get("yFin", prim["cy"] + 0.1))) * 0.5,
+                    float(prim.get("cz", (prim["zIni"] + prim["zFin"]) * 0.5)),
+                )
+            return (float(prim["cx"]), float(prim["cy"]), (float(prim["zIni"]) + float(prim["zFin"])) * 0.5)
+        if kind == "polygon":
+            xs = [float(pt[0]) for pt in prim["outer"]]
+            ys = [float(pt[1]) for pt in prim["outer"]]
+            return ((min(xs) + max(xs)) * 0.5, (min(ys) + max(ys)) * 0.5, (float(prim["zIni"]) + float(prim["zFin"])) * 0.5)
+        if kind == "stadium":
+            return (float(prim["cx"]), float(prim["cy"]), (float(prim["zIni"]) + float(prim["zFin"])) * 0.5)
+        if kind == "arc_band":
+            ang_mid = (float(prim["angIni"]) + float(prim["angFin"])) * 0.5
+            r_mid = (float(prim["rInt"]) + float(prim["rExt"])) * 0.5
+            return (
+                float(prim["cx"]) + r_mid * math.cos(ang_mid),
+                float(prim["cy"]) + r_mid * math.sin(ang_mid),
+                (float(prim["zIni"]) + float(prim["zFin"])) * 0.5,
+            )
+        if kind == "sweep":
+            xs, ys, zs = [], [], []
+            for seg in prim["path"]:
+                for pt in (seg["start"], seg["end"]):
+                    xs.append(float(pt[0]))
+                    ys.append(float(pt[1]))
+                    zs.append(float(pt[2]))
+            return ((min(xs) + max(xs)) * 0.5, (min(ys) + max(ys)) * 0.5, (min(zs) + max(zs)) * 0.5)
+        if kind == "revolve":
+            orig = prim["axisOrigin"]
+            return (float(orig[0]), float(orig[1]), float(orig[2]))
+        return (0.0, 0.0, (float(prim.get("zIni", 0.0)) + float(prim.get("zFin", 0.0))) * 0.5)
+
+    def apply_local_rotation(elem, prim):
+        rot = prim.get("rotation")
+        if not rot or len(rot) != 3:
+            return
+        rx, ry, rz = float(rot[0]), float(rot[1]), float(rot[2])
+        if abs(rx) < 1e-7 and abs(ry) < 1e-7 and abs(rz) < 1e-7:
+            return
+        piv_m = prim.get("pivot")
+        if not piv_m or len(piv_m) != 3:
+            piv_m = compute_primitive_center_m(prim)
+        piv_ft = xyz_from_m(piv_m)
+        if abs(rx) >= 1e-7:
+            ElementTransformUtils.RotateElement(doc, elem.Id, Line.CreateBound(piv_ft, piv_ft.Add(XYZ.BasisX)), rx)
+        if abs(ry) >= 1e-7:
+            ElementTransformUtils.RotateElement(doc, elem.Id, Line.CreateBound(piv_ft, piv_ft.Add(XYZ.BasisY)), ry)
+        if abs(rz) >= 1e-7:
+            ElementTransformUtils.RotateElement(doc, elem.Id, Line.CreateBound(piv_ft, piv_ft.Add(XYZ.BasisZ)), rz)
+
+    def apply_void_cut(solid_elem, void_elem):
+        if solid_elem is None or void_elem is None:
+            return False
+        try:
+            if InstanceVoidCutUtils.CanBeCutWithVoid(solid_elem) and InstanceVoidCutUtils.IsVoidInstanceCuttingElement(void_elem):
+                if not InstanceVoidCutUtils.InstanceVoidCutExists(solid_elem, void_elem):
+                    InstanceVoidCutUtils.AddInstanceVoidCut(doc, solid_elem, void_elem)
+                return True
+        except Exception:
+            pass
+        try:
+            if SolidSolidCutUtils.IsAllowedForSolidCut(solid_elem):
+                SolidSolidCutUtils.AddCutBetweenSolids(doc, solid_elem, void_elem)
+                return True
+        except Exception:
+            pass
+        try:
+            comb = CombinableElementArray()
+            comb.Append(solid_elem)
+            comb.Append(void_elem)
+            doc.CombineElements(comb)
+            return True
+        except Exception:
+            return False
 
     def build_arc_band_profile(p, z_ft):
         c = XYZ(m_ft(p["cx"]), m_ft(p["cy"]), z_ft)
@@ -812,19 +1231,42 @@ def generate_family_in_document(doc, payload, replace_existing_forms=False):
 
         sp_cache = {}
         subcat_cache = {}
+        created_forms = {}
+        void_prims = []
+        solid_count = 0
+
         for prim in payload["primitives"]:
             current_prim_id = prim["id"]
-            axis = prim.get("axis", "Z") if prim["kind"] == "cylinder" else "Z"
-            if axis == "X":
-                ini_m, fin_m = float(prim.get("xIni", prim["cx"] - 0.1)), float(prim.get("xFin", prim["cx"] + 0.1))
-            elif axis == "Y":
-                ini_m, fin_m = float(prim.get("yIni", prim["cy"] - 0.1)), float(prim.get("yFin", prim["cy"] + 0.1))
+            is_void = bool(prim.get("isVoid", False))
+            is_solid = not is_void
+            kind = prim["kind"]
+
+            if kind == "revolve":
+                ext = build_revolution(prim, is_solid)
+            elif kind == "sweep":
+                ext = build_sweep(prim, is_solid)
+            elif kind == "blend":
+                ext = build_blend(sp_cache, prim, is_solid)
             else:
-                ini_m, fin_m = float(prim["zIni"]), float(prim["zFin"])
+                axis = prim.get("axis", "Z") if kind == "cylinder" else "Z"
+                if axis == "X":
+                    ini_m, fin_m = float(prim.get("xIni", prim["cx"] - 0.1)), float(prim.get("xFin", prim["cx"] + 0.1))
+                elif axis == "Y":
+                    ini_m, fin_m = float(prim.get("yIni", prim["cy"] - 0.1)), float(prim.get("yFin", prim["cy"] + 0.1))
+                else:
+                    ini_m, fin_m = float(prim["zIni"]), float(prim["zFin"])
 
-            sp, ini_ft = get_or_create_sketch_plane(sp_cache, ini_m, axis)
-            ext = doc.FamilyCreate.NewExtrusion(True, build_profile(prim, ini_ft), sp, m_ft(fin_m) - ini_ft)
+                sp, ini_ft = get_or_create_sketch_plane(sp_cache, ini_m, axis)
+                ext = doc.FamilyCreate.NewExtrusion(is_solid, build_profile(prim, ini_ft), sp, m_ft(fin_m) - ini_ft)
 
+            apply_local_rotation(ext, prim)
+            created_forms[prim["id"]] = ext
+
+            if is_void:
+                void_prims.append(prim)
+                continue
+
+            solid_count += 1
             p_mat = ext.get_Parameter(BuiltInParameter.MATERIAL_ID_PARAM)
             if p_mat is not None:
                 mat_fp = fam_mat_params.get(prim["materialId"])
@@ -844,6 +1286,17 @@ def generate_family_in_document(doc, payload, replace_existing_forms=False):
                 p_is_vis = ext.get_Parameter(BuiltInParameter.IS_VISIBLE_PARAM)
                 if p_is_vis is not None:
                     fm.AssociateElementParameterToFamilyParameter(p_is_vis, fam_vis_params[vis_id])
+
+        if void_prims:
+            doc.Regenerate()
+            for vprim in void_prims:
+                current_prim_id = vprim["id"]
+                void_elem = created_forms.get(vprim["id"])
+                targets = vprim.get("cutTargetIds") or []
+                for tid in targets:
+                    solid_elem = created_forms.get(tid)
+                    if solid_elem is not None:
+                        apply_void_cut(solid_elem, void_elem)
 
         sym_lines = payload.get("symbolicLines") or []
         for sym in sym_lines:
@@ -911,7 +1364,7 @@ def generate_family_in_document(doc, payload, replace_existing_forms=False):
 
         t.Commit()
         return {
-            "solids": len(payload["primitives"]),
+            "solids": solid_count,
             "materialParams": len(fam_mat_params),
             "referencePlanes": ref_planes_count,
             "symbolicLines": len(sym_lines),
@@ -968,10 +1421,20 @@ def execute_bridge_action_in_revit(uiapp, validated_request, bridge_cfg):
                 u"El documento activo es una familia (.rfa). Abre un proyecto (.rvt) para cargar la familia, o usa 'Generar en .rfa activo'."
             )
 
-        rft_path = resolve_rft_template_path(model.get("category"), options, bridge_cfg)
+        app = uiapp.Application
+        try:
+            fam_tpl_dir = app.FamilyTemplatePath or ""
+        except Exception:
+            fam_tpl_dir = ""
+        rft_path = resolve_rft_template_path(
+            model.get("category"),
+            options,
+            bridge_cfg,
+            revit_family_template_path=fam_tpl_dir,
+            revit_version=revit_ver,
+        )
         rfa_path, family_name = resolve_rfa_save_path(model, options, bridge_cfg)
 
-        app = uiapp.Application
         fam_doc = app.NewFamilyDocument(rft_path)
         if fam_doc is None:
             raise RuntimeError(u"Revit no pudo crear la familia desde la plantilla: %s" % rft_path)

@@ -30,6 +30,11 @@ jobs:
       - name: Unit & UI tests (Vitest)
         run: npm test
 
+      - name: Revit Bridge Python tests & ZIP packaging
+        run: |
+          python3 -m unittest discover -s revit-bridge/tests -v
+          npm run package:bridge
+
       - name: Production build
         run: npm run build
 

@@ -9,7 +9,10 @@ import {
   lavamanosTemplate,
   measureUtf8ByteLength,
   parseBridgeHealthResponse,
+  parseBridgePairHash,
+  parseBridgePairResponse,
   parseBridgeSendResponse,
+  resolveAutoBridgeAction,
   REVIT_BRIDGE_DEFAULT_PORT,
   REVIT_BRIDGE_PROTOCOL_VERSION,
   REVIT_BRIDGE_SERVICE_ID,
@@ -163,5 +166,33 @@ describe('Revit Bridge pure core protocol (Part 4)', () => {
     expect(sendRes?.ok).toBe(true);
     expect(sendRes?.summary?.loadedIntoProject).toBe(true);
     expect(parseBridgeSendResponse({ ok: true, protocolVersion: 99, message: 'bad' })).toBeNull();
+  });
+
+  it('parses pairing responses, #bridge-pair hash fragments, and auto-resolves target actions', () => {
+    const pairOk = parseBridgePairResponse({
+      ok: true,
+      protocolVersion: 1,
+      token: 'paired_session_token_9876543210',
+      pairingCode: '482910',
+      revitVersion: '2027',
+      activeDocumentType: 'project',
+      activeDocumentTitle: 'Torre.rvt',
+      detectedRftPath: 'C:\\Templates\\Mobiliario metrico.rft',
+      message: 'Paired',
+    });
+    expect(pairOk?.ok).toBe(true);
+    expect(pairOk?.token).toBe('paired_session_token_9876543210');
+    expect(pairOk?.activeDocumentType).toBe('project');
+
+    expect(parseBridgePairHash('#bridge-pair=tok_1234567890&port=48622')).toEqual({
+      token: 'tok_1234567890',
+      port: 48622,
+    });
+    expect(parseBridgePairHash('#bridge-pair=tok_1234567890&port=80')).toBeNull();
+    expect(parseBridgePairHash('#s=someSharePayload')).toBeNull();
+
+    expect(resolveAutoBridgeAction('family', 'create_and_load_rvt')).toBe('generate_active_rfa');
+    expect(resolveAutoBridgeAction('project', 'generate_active_rfa')).toBe('create_and_load_rvt');
+    expect(resolveAutoBridgeAction('none', 'generate_active_rfa')).toBe('generate_active_rfa');
   });
 });

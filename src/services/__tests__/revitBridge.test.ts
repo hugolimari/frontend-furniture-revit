@@ -9,8 +9,11 @@ import {
   BRIDGE_CONFIG_STORAGE_KEY,
   BRIDGE_TOKEN_SESSION_KEY,
   checkBridgeHealth,
+  consumeBridgePairFromLocation,
   createDefaultBridgeConfig,
+  discoverLocalBridge,
   loadBridgeConfig,
+  requestBridgePairing,
   saveBridgeConfig,
   sendModelToRevit,
 } from '../revitBridge';
@@ -250,5 +253,68 @@ describe('revitBridge local HTTP client service', () => {
     expect(sentBody.options.rftPath).toBe('C:\\Templates\\Metric Furniture.rft');
     expect(sentBody.python).toBeUndefined();
     expect(sentBody.script).toBeUndefined();
+  });
+
+  it('supports 1-click pairing, auto port discovery, and strips #bridge-pair from browser URL', async () => {
+    const pairFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          protocolVersion: 1,
+          token: 'auto_paired_token_abcdef123456',
+          pairingCode: '123456',
+          bridgeVersion: '1.1.0',
+          revitVersion: '2027',
+          activeDocumentType: 'project',
+          activeDocumentTitle: 'Demo.rvt',
+          detectedRftPath: 'C:\\Templates\\Mobiliario metrico.rft',
+          message: 'Paired with Revit successfully.',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const pairRes = await requestBridgePairing(48621, {
+      pairingCode: '123456',
+      fetchImpl: pairFetch as unknown as typeof fetch,
+    });
+    expect(pairRes.ok).toBe(true);
+    expect(pairRes.token).toBe('auto_paired_token_abcdef123456');
+    expect(pairRes.health?.activeDocumentType).toBe('project');
+
+    // Auto-discovery falls back to 48622 when 48621 is offline
+    const scanFetch = vi.fn().mockImplementation(async (url: string) => {
+      if (String(url).includes(':48622/')) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            service: REVIT_BRIDGE_SERVICE_ID,
+            protocolVersion: 1,
+            bridgeVersion: '1.1.0',
+            supportedActions: ['generate_active_rfa', 'create_and_load_rvt'],
+            authRequired: true,
+            authenticated: false,
+            pairingSupported: true,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      throw new TypeError('Connection refused');
+    });
+    const disc = await discoverLocalBridge(
+      { port: 48621, token: '' },
+      { fetchImpl: scanFetch as unknown as typeof fetch }
+    );
+    expect(disc.port).toBe(48622);
+    expect(disc.status).toBe('unauthorized');
+
+    // Consume #bridge-pair and immediately scrub history
+    const replaceState = vi.fn();
+    const consumed = consumeBridgePairFromLocation(
+      { hash: '#bridge-pair=tok_from_revit_999&port=48623', pathname: '/studio', search: '' },
+      { replaceState }
+    );
+    expect(consumed).toEqual({ token: 'tok_from_revit_999', port: 48623 });
+    expect(replaceState).toHaveBeenCalledWith(null, '', '/studio');
   });
 });

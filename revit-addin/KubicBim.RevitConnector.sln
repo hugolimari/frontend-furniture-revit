@@ -1,0 +1,36 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.10.35027.167
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KubicBim.Protocol", "src\KubicBim.Protocol\KubicBim.Protocol.csproj", "{B94A1E61-1B24-4A74-9C41-2F6F49B8C001}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KubicBim.RevitKernel", "src\KubicBim.RevitKernel\KubicBim.RevitKernel.csproj", "{B94A1E61-1B24-4A74-9C41-2F6F49B8C002}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KubicBim.RevitAddin", "src\KubicBim.RevitAddin\KubicBim.RevitAddin.csproj", "{B94A1E61-1B24-4A74-9C41-2F6F49B8C003}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KubicBim.Protocol.Tests", "tests\KubicBim.Protocol.Tests\KubicBim.Protocol.Tests.csproj", "{B94A1E61-1B24-4A74-9C41-2F6F49B8C004}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{B94A1E61-1B24-4A74-9C41-2F6F49B8C001}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B94A1E61-1B24-4A74-9C41-2F6F49B8C001}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B94A1E61-1B24-4A74-9C41-2F6F49B8C001}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B94A1E61-1B24-4A74-9C41-2F6F49B8C001}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B94A1E61-1B24-4A74-9C41-2F6F49B8C002}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B94A1E61-1B24-4A74-9C41-2F6F49B8C002}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B94A1E61-1B24-4A74-9C41-2F6F49B8C002}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B94A1E61-1B24-4A74-9C41-2F6F49B8C002}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B94A1E61-1B24-4A74-9C41-2F6F49B8C003}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B94A1E61-1B24-4A74-9C41-2F6F49B8C003}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B94A1E61-1B24-4A74-9C41-2F6F49B8C003}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B94A1E61-1B24-4A74-9C41-2F6F49B8C003}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B94A1E61-1B24-4A74-9C41-2F6F49B8C004}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B94A1E61-1B24-4A74-9C41-2F6F49B8C004}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B94A1E61-1B24-4A74-9C41-2F6F49B8C004}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B94A1E61-1B24-4A74-9C41-2F6F49B8C004}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

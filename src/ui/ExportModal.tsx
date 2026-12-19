@@ -35,6 +35,7 @@ import {
   Language,
   ModelIR,
   ParamValue,
+  resolveAutoBridgeAction,
   REVIT_BRIDGE_MAX_PORT,
   REVIT_BRIDGE_MIN_PORT,
   sanitizeBridgePort,
@@ -58,6 +59,7 @@ import {
   BridgeConnectionStatus,
   BridgeSendResult,
   createDefaultBridgeConfig,
+  getBridgeZipDownloadUrl,
   RevitBridgeConfig,
 } from '../services/revitBridge';
 import type { ViewportCaptureResult } from '../viewport/FurnitureScene';
@@ -78,10 +80,13 @@ interface ExportModalProps {
   bridgeStatus?: BridgeConnectionStatus;
   bridgeHealth?: BridgeHealthResponseV1 | null;
   bridgeSending?: boolean;
+  bridgePairing?: boolean;
+  bridgePairingCode?: string | null;
   bridgeLastResult?: BridgeSendResult | null;
   initialBridgeSettingsOpen?: boolean;
   onChangeBridgeConfig?: (patch: Partial<RevitBridgeConfig>) => void;
   onCheckBridge?: () => void | Promise<void>;
+  onPairBridge?: () => void | Promise<void>;
   onSendToRevit?: () => void | Promise<void>;
 }
 
@@ -101,10 +106,13 @@ export function ExportModal({
   bridgeStatus = 'offline',
   bridgeHealth = null,
   bridgeSending = false,
+  bridgePairing = false,
+  bridgePairingCode = null,
   bridgeLastResult = null,
   initialBridgeSettingsOpen = false,
   onChangeBridgeConfig,
   onCheckBridge,
+  onPairBridge,
   onSendToRevit,
 }: ExportModalProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
@@ -337,13 +345,31 @@ export function ExportModal({
     if (res.errorCode === 'ORIGIN_FORBIDDEN') {
       return translate(language, 'bridge.error.originForbidden');
     }
+    if (res.errorCode === 'PAIRING_DENIED') {
+      return translate(language, 'bridge.error.pairDenied');
+    }
+    if (res.errorCode === 'PAIRING_BUSY') {
+      return translate(language, 'bridge.error.pairBusy');
+    }
     return res.errorMessage || translate(language, 'bridge.error.generic');
   };
+
+  const canPairViaBridge =
+    bridgeStatus === 'unauthorized' &&
+    Boolean(onPairBridge) &&
+    bridgeHealth?.pairingSupported !== false;
+
+  const autoResolvedBridgeAction = resolveAutoBridgeAction(
+    bridgeHealth?.activeDocumentType,
+    effectiveBridgeConfig.defaultAction
+  );
 
   const canSendViaBridge =
     !compileResult.error &&
     !bridgeSending &&
+    !bridgePairing &&
     Boolean(onSendToRevit) &&
+    bridgeHealth?.activeDocumentType !== 'none' &&
     (bridgeStatus === 'connected' || isValidBridgeToken(effectiveBridgeConfig.token));
 
   const commitPortDraft = (rawValue?: string) => {
@@ -479,50 +505,86 @@ export function ExportModal({
                       </button>
                     )}
 
-                    <button
-                      type="button"
-                      data-testid="bridge-send-btn"
-                      disabled={!canSendViaBridge}
-                      onClick={() => void onSendToRevit?.()}
-                      className={`flex items-center gap-1.5 border px-3 py-1.5 font-mono-cad text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-                        bridgeStatus === 'connected'
-                          ? 'border-[#16A34A] bg-[#16A34A] text-white hover:bg-[#15803D]'
-                          : 'border-[#2563EB] bg-[#2563EB] text-white hover:bg-[#1D4ED8]'
-                      }`}
-                    >
-                      <Send className="h-3.5 w-3.5" />
-                      {bridgeSending
-                        ? translate(language, 'bridge.sending')
-                        : translate(language, 'bridge.sendBtn')}
-                    </button>
+                    {canPairViaBridge ? (
+                      <button
+                        type="button"
+                        data-testid="bridge-pair-btn"
+                        disabled={bridgePairing}
+                        onClick={() => void onPairBridge?.()}
+                        className="flex items-center gap-1.5 border border-[#F59E0B] bg-[#D97706] px-3 py-1.5 font-mono-cad text-xs font-medium text-white hover:bg-[#B45309] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <PlugZap className="h-3.5 w-3.5" />
+                        {bridgePairing
+                          ? translate(language, 'bridge.pairing')
+                          : translate(language, 'bridge.pairBtn')}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        data-testid="bridge-send-btn"
+                        disabled={!canSendViaBridge}
+                        onClick={() => void onSendToRevit?.()}
+                        className={`flex items-center gap-1.5 border px-3 py-1.5 font-mono-cad text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                          bridgeStatus === 'connected'
+                            ? 'border-[#16A34A] bg-[#16A34A] text-white hover:bg-[#15803D]'
+                            : 'border-[#2563EB] bg-[#2563EB] text-white hover:bg-[#1D4ED8]'
+                        }`}
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        {bridgeSending
+                          ? translate(language, 'bridge.sending')
+                          : translate(language, 'bridge.sendBtn')}
+                      </button>
+                    )}
                   </div>
                 </div>
 
                 <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <label
-                      htmlFor="bridge-action-select"
-                      className="font-mono-cad text-[11px] text-[#9CA3AF]"
-                    >
-                      {translate(language, 'bridge.actionLabel')}:
-                    </label>
-                    <select
-                      id="bridge-action-select"
-                      value={effectiveBridgeConfig.defaultAction}
-                      onChange={(e) =>
-                        onChangeBridgeConfig?.({
-                          defaultAction: e.target.value as BridgeAction,
-                        })
-                      }
-                      className="border border-[#2A2F38] bg-[#141619] px-2 py-1 font-mono-cad text-[11px] text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
-                    >
-                      <option value="generate_active_rfa">
-                        {translate(language, 'bridge.action.generate_active_rfa')}
-                      </option>
-                      <option value="create_and_load_rvt">
-                        {translate(language, 'bridge.action.create_and_load_rvt')}
-                      </option>
-                    </select>
+                    {bridgeStatus === 'connected' && bridgeHealth?.activeDocumentType ? (
+                      <span
+                        data-testid="bridge-auto-target"
+                        className="inline-flex items-center gap-1.5 font-mono-cad text-[11px] text-[#93C5FD]"
+                      >
+                        {bridgeHealth.activeDocumentType === 'family'
+                          ? translate(language, 'bridge.autoTargetFamily')
+                          : bridgeHealth.activeDocumentType === 'project'
+                            ? translate(language, 'bridge.autoTargetProject')
+                            : translate(language, 'bridge.autoTargetNone')}
+                        {bridgeHealth.activeDocumentType === 'project' &&
+                        (bridgeHealth.detectedRftPath || bridgeHealth.configuredRftPath) ? (
+                          <span className="border border-[#22C55E]/40 bg-[#22C55E]/10 px-1.5 py-0.5 text-[10px] text-[#86EFAC]">
+                            {translate(language, 'bridge.rftAutoDetected')}
+                          </span>
+                        ) : null}
+                      </span>
+                    ) : (
+                      <>
+                        <label
+                          htmlFor="bridge-action-select"
+                          className="font-mono-cad text-[11px] text-[#9CA3AF]"
+                        >
+                          {translate(language, 'bridge.actionLabel')}:
+                        </label>
+                        <select
+                          id="bridge-action-select"
+                          value={autoResolvedBridgeAction}
+                          onChange={(e) =>
+                            onChangeBridgeConfig?.({
+                              defaultAction: e.target.value as BridgeAction,
+                            })
+                          }
+                          className="border border-[#2A2F38] bg-[#141619] px-2 py-1 font-mono-cad text-[11px] text-[#E5E7EB] focus:border-[#2563EB] focus:outline-none"
+                        >
+                          <option value="generate_active_rfa">
+                            {translate(language, 'bridge.action.generate_active_rfa')}
+                          </option>
+                          <option value="create_and_load_rvt">
+                            {translate(language, 'bridge.action.create_and_load_rvt')}
+                          </option>
+                        </select>
+                      </>
+                    )}
                   </div>
 
                   <span className="inline-flex items-center gap-1 font-mono-cad text-[10px] text-[#9CA3AF]">
@@ -532,14 +594,36 @@ export function ExportModal({
                 </div>
 
                 {bridgeStatus === 'offline' && !showBridgeSettings && !bridgeLastResult && (
-                  <p className="mt-2 text-[11px] text-[#9CA3AF]">
-                    {translate(language, 'bridge.offlineHint')}
-                  </p>
+                  <div
+                    data-testid="bridge-quickstart"
+                    className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border border-[#2A2F38] bg-[#141619] p-2.5"
+                  >
+                    <div className="space-y-0.5 text-[11px] text-[#9CA3AF]">
+                      <p className="font-mono-cad font-medium text-[#E5E7EB]">
+                        {translate(language, 'bridge.setupTitle')}
+                      </p>
+                      <p>{translate(language, 'bridge.setupStep1')}</p>
+                      <p>{translate(language, 'bridge.setupStep2')}</p>
+                    </div>
+                    <a
+                      href={getBridgeZipDownloadUrl()}
+                      download="KubicBIM-Revit-Bridge.zip"
+                      data-testid="bridge-download-connector"
+                      className="inline-flex shrink-0 items-center gap-1.5 border border-[#2563EB]/60 bg-[#2563EB]/15 px-2.5 py-1.5 font-mono-cad text-[11px] font-medium text-[#93C5FD] hover:bg-[#2563EB]/25"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      {translate(language, 'bridge.downloadConnectorBtn')}
+                    </a>
+                  </div>
                 )}
 
                 {bridgeStatus === 'unauthorized' && (
                   <p className="mt-2 text-[11px] text-[#FCD34D]">
-                    {translate(language, 'bridge.unauthorizedHint')}
+                    {bridgePairing && bridgePairingCode
+                      ? translate(language, 'bridge.pairCodeHint', {
+                          code: `${bridgePairingCode.slice(0, 3)}-${bridgePairingCode.slice(3)}`,
+                        })
+                      : translate(language, 'bridge.unauthorizedHint')}
                   </p>
                 )}
 

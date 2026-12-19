@@ -25,33 +25,30 @@ Subproyecto desacoplado de integración local **Web ↔ Autodesk Revit 2024–20
 
 ---
 
-## Instalación en pyRevit (Paso a Paso)
+## Instalación en pyRevit (1 clic)
 
+### Opción rápida (recomendada para usuarios finales)
+1. Descarga **`KubicBIM-Revit-Bridge.zip`** (desde el botón **Descargar conector Revit (.zip)** en KubicBIM Web, o genéralo con `npm run package:bridge`).
+2. Descomprime y haz doble clic en **`Instalar_KubicBIM_Bridge.bat`**.
+3. Abre Revit (o pulsa **pyRevit → Reload**). Aparecerá la pestaña **MuebleGen → MuebleGen Live Bridge**.
+
+### Opción desarrollador (directo desde el repo)
 1. Abre **Revit 2024–2027** y ve a la pestaña **pyRevit → Settings**.
 2. En la sección **Custom Extension Directories**, añade la carpeta que contiene `MuebleGenBridge.extension`, es decir:
    ```text
    <ruta-del-repo>/revit-bridge
    ```
 3. Haz clic en **Save Settings and Reload** (o pulsa **pyRevit → Reload**).
-4. Aparecerá una nueva pestaña **MuebleGen** en la cinta de Revit con el botón **MuebleGen Live Bridge**.
+
+> ¿Quieres un conector **sin pyRevit** con instalador `.exe` nativo en C#? Revisa [`../revit-addin/README.md`](../revit-addin/README.md).
 
 ---
 
-## Uso Diario
+## Uso Diario (sin copiar tokens ni rutas `.rft`)
 
-### 1. Iniciar el puente en Revit
-1. Haz clic en **MuebleGen → MuebleGen Live Bridge**.
-2. El puente inicia en `http://127.0.0.1:48621` y **copia automáticamente el token de sesión** al portapapeles.
-3. *(Opcional)* Si deseas crear familias desde `.rft` y cargarlas en un proyecto `.rvt`, vuelve a hacer clic en **MuebleGen Live Bridge → Seleccionar plantilla .rft por defecto**.
-
-### 2. Conectar desde MuebleGen Web
-1. Abre MuebleGen Web y haz clic en el indicador **Bridge** en la barra superior (o abre **Exportar .py**).
-2. En la sección **Puente Directo Revit (1 clic)**, pega el token de sesión, verifica el puerto (`48621`) y pulsa **Conectar**.
-3. El indicador cambiará a **Conectado** mostrando la versión de Revit y el documento activo (`.rfa` o `.rvt`).
-
-### 3. Acciones soportadas en 1 clic
-- **`generate_active_rfa` (Generar en `.rfa` activo):** Genera sólidos, parámetros de material (`Mat_*`), Reference Planes fuertes (`MG_Ref_*`), líneas simbólicas 2D, conectores MEP, Shared Parameters y variantes Multi-Tipo en la familia `.rfa`/`.rft` abierta en Revit.
-- **`create_and_load_rvt` (Crear desde `.rft` y cargar en `.rvt`):** Crea una familia nueva en segundo plano a partir de tu `.rft` métrica configurada, genera toda la geometría y metadatos, guarda el archivo `.rfa` en tu carpeta de familias y lo carga/actualiza en el proyecto `.rvt` activo mediante `LoadFamily` + `IFamilyLoadOptions`.
+1. En Revit pulsa **MuebleGen → MuebleGen Live Bridge** (arranca en `127.0.0.1:48621` con salto automático `48621–48625` y **auto-detecta la plantilla `.rft`** en español o inglés).
+2. Pulsa **Abrir KubicBIM Web ya conectado** — o bien, desde KubicBIM Web pulsa **Conectar → Vincular con Revit** y acepta el aviso de verificación de 6 dígitos en Revit (`POST /api/v1/pair`).
+3. Pulsa **Enviar a Revit**: el destino se detecta automáticamente según el documento abierto (`.rfa` o `.rvt`).
 
 ---
 
@@ -88,15 +85,22 @@ Al guardar ajustes desde el puente se crea `%APPDATA%\MuebleGen\revit_bridge_con
 
 | Método | Ruta | Auth | Descripción |
 | :--- | :--- | :---: | :--- |
-| `OPTIONS` | `/api/v1/*` | No | Preflight CORS restringido a `allowedOrigins`. |
-| `GET` | `/api/v1/health` | Opcional | Estado del puente (`authenticated: true` + versión/documento activo solo si el token es válido). |
-| `POST` | `/api/v1/send` | **Sí** (`X-MuebleGen-Token`) | Valida `BridgeSendRequestV1` contra esquema y ejecuta la acción en Revit. |
+| `OPTIONS` | `/api/v1/*` | No | Preflight CORS restringido a `allowedOrigins` + `Access-Control-Allow-Private-Network`. |
+| `GET` | `/api/v1/health` | Opcional | Estado del puente (`authenticated`, `pairingSupported`, versión/documento activo y `.rft` auto-detectada). |
+| `POST` | `/api/v1/pair` | **Confirmación en Revit** | Muestra un diálogo nativo con código de 6 dígitos en Revit y entrega el token de sesión al origen autorizado (cero copiar/pegar). |
+| `POST` | `/api/v1/send` | **Sí** (`X-MuebleGen-Token`) | Valida `BridgeSendRequestV1` contra esquema (8 primitivas, rotaciones, vacíos) y ejecuta la acción en Revit. |
 
 ---
 
-## Pruebas Automatizadas del Receptor
+## Simulador Local y Pruebas (Sin Revit)
 
-Las pruebas del validador, seguridad (cero RCE, token, CORS) y servidor HTTP corren sin necesidad de tener Revit abierto:
+Para probar el flujo completo desde el navegador en un equipo sin Revit:
+
+```bash
+python revit-bridge/mock_bridge.py --doc-type project
+```
+
+Para correr la batería automatizada de pruebas (protocolo, cero-RCE, pairing, auto-`.rft`, CORS y servidor HTTP):
 
 ```bash
 python -m unittest discover -s revit-bridge/tests -v

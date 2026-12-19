@@ -1,0 +1,16 @@
+<Project>
+  <PropertyGroup>
+    <Company>KubicBIM</Company>
+    <Product>KubicBIM Revit Live Connector</Product>
+    <Version>1.1.0</Version>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <FileVersion>1.1.0.0</FileVersion>
+    <LangVersion>10.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <RevitVersion Condition="'$(RevitVersion)' == ''">2026</RevitVersion>
+    <RevitTargetFramework Condition="'$(RevitVersion)' == '2024'">net48</RevitTargetFramework>
+    <RevitTargetFramework Condition="'$(RevitVersion)' != '2024'">net8.0-windows</RevitTargetFramework>
+  </PropertyGroup>
+</Project>

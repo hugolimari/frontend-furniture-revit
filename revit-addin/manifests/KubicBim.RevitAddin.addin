@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>KubicBIM Live Connector</Name>
+    <Assembly>KubicBimConnector\KubicBim.RevitAddin.dll</Assembly>
+    <AddInId>9F6E24C7-8C12-4A4E-B69D-4F5A88D3E101</AddInId>
+    <FullClassName>KubicBim.RevitAddin.KubicBimApplication</FullClassName>
+    <VendorId>KBIM</VendorId>
+    <VendorDescription>KubicBIM - Parametric Furniture Studio for Autodesk Revit</VendorDescription>
+  </AddIn>
+</RevitAddIns>

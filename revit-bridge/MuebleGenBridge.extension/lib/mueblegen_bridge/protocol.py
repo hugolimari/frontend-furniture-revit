@@ -32,9 +32,11 @@ VALID_CATEGORIES = (
 )
 VALID_ORIGIN_MODES = ("corner", "back-center", "center")
 VALID_FRONT_LABELS = ("+Y", "-Y", "+X", "-X")
-VALID_PRIMITIVE_KINDS = ("box", "cylinder", "polygon", "stadium", "arc_band")
+VALID_PRIMITIVE_KINDS = ("box", "cylinder", "polygon", "stadium", "arc_band", "revolve", "sweep", "blend")
 VALID_MEP_KINDS = ("cold_water", "hot_water", "sanitary", "electrical", "data")
 VALID_PART_ROLES = ("panel", "trim", "hardware", "fixture")
+PAIRING_CODE_RE = re.compile(r"^[0-9]{6}$")
+PAIR_ALLOWED_KEYS = frozenset(("protocolVersion", "clientName", "pairingCode"))
 
 TOP_LEVEL_ALLOWED_KEYS = frozenset(
     ("protocolVersion", "requestId", "action", "model", "options")
@@ -231,6 +233,15 @@ def _validate_loop_2d(loop, field):
         raise ProtocolValidationError("INVALID_LOOP", "Unsupported hole loop type in '%s'." % field, field)
 
 
+def _validate_vec3(vec, field):
+    if (
+        not isinstance(vec, list)
+        or len(vec) != 3
+        or not all(_is_finite_number(v) for v in vec)
+    ):
+        raise ProtocolValidationError("INVALID_VECTOR", "Field '%s' must be [x, y, z] finite numbers." % field, field)
+
+
 def _validate_primitive(prim, idx, mat_ids, vis_ids):
     field = "model.primitives[%d]" % idx
     if not isinstance(prim, dict):
@@ -267,15 +278,41 @@ def _validate_primitive(prim, idx, mat_ids, vis_ids):
     if "subcategory" in prim and prim["subcategory"] is not None:
         _check_non_empty_str(prim["subcategory"], field + ".subcategory", max_len=80, disallow_revit_chars=True)
 
-    if not _is_finite_number(prim.get("zIni")) or not _is_finite_number(prim.get("zFin")):
-        raise ProtocolValidationError("INVALID_Z", "zIni/zFin must be finite numbers.", field)
+    if "rotation" in prim and prim["rotation"] is not None:
+        _validate_vec3(prim["rotation"], field + ".rotation")
 
-    axis = prim.get("axis", "Z") if kind == "cylinder" else "Z"
-    if kind == "cylinder" and axis not in ("Z", "X", "Y"):
-        raise ProtocolValidationError("INVALID_AXIS", "Cylinder axis must be Z, X, or Y.", field)
+    if "pivot" in prim and prim["pivot"] is not None:
+        _validate_vec3(prim["pivot"], field + ".pivot")
 
-    if axis == "Z" and (prim["zFin"] - prim["zIni"]) < MIN_CURVE_METERS:
-        raise ProtocolValidationError("SHORT_HEIGHT", "Primitive height below 3mm tolerance.", field)
+    if "isVoid" in prim and prim["isVoid"] is not None and not _is_bool(prim["isVoid"]):
+        raise ProtocolValidationError("INVALID_VOID", "isVoid must be boolean.", field + ".isVoid")
+
+    if "cutTargetIds" in prim and prim["cutTargetIds"] is not None:
+        if not prim.get("isVoid"):
+            raise ProtocolValidationError(
+                "INVALID_VOID_CUT",
+                "cutTargetIds is only allowed when isVoid is true.",
+                field + ".cutTargetIds",
+            )
+        if not isinstance(prim["cutTargetIds"], list) or len(prim["cutTargetIds"]) > 128:
+            raise ProtocolValidationError("INVALID_VOID_CUT", "cutTargetIds must be a list.", field + ".cutTargetIds")
+        for tid in prim["cutTargetIds"]:
+            _check_non_empty_str(tid, field + ".cutTargetIds", max_len=120)
+
+    if "edgeBanding" in prim and prim["edgeBanding"] is not None:
+        if not isinstance(prim["edgeBanding"], dict):
+            raise ProtocolValidationError("INVALID_EDGE_BANDING", "edgeBanding must be an object.", field + ".edgeBanding")
+
+    if kind in ("box", "cylinder", "polygon", "stadium", "arc_band", "blend"):
+        if not _is_finite_number(prim.get("zIni")) or not _is_finite_number(prim.get("zFin")):
+            raise ProtocolValidationError("INVALID_Z", "zIni/zFin must be finite numbers.", field)
+
+        axis = prim.get("axis", "Z") if kind == "cylinder" else "Z"
+        if kind == "cylinder" and axis not in ("Z", "X", "Y"):
+            raise ProtocolValidationError("INVALID_AXIS", "Cylinder axis must be Z, X, or Y.", field)
+
+        if axis == "Z" and (prim["zFin"] - prim["zIni"]) < MIN_CURVE_METERS:
+            raise ProtocolValidationError("SHORT_HEIGHT", "Primitive height below 3mm tolerance.", field)
 
     if kind == "box":
         for k in ("x1", "y1", "x2", "y2"):
@@ -284,6 +321,7 @@ def _validate_primitive(prim, idx, mat_ids, vis_ids):
         if (prim["x2"] - prim["x1"]) < MIN_CURVE_METERS or (prim["y2"] - prim["y1"]) < MIN_CURVE_METERS:
             raise ProtocolValidationError("SHORT_BOX_DIM", "Box dimensions below 3mm tolerance.", field)
     elif kind == "cylinder":
+        axis = prim.get("axis", "Z")
         for k in ("cx", "cy", "radius"):
             if not _is_finite_number(prim.get(k)):
                 raise ProtocolValidationError("INVALID_CYLINDER", "Cylinder field '%s' must be finite." % k, field)
@@ -334,6 +372,50 @@ def _validate_primitive(prim, idx, mat_ids, vis_ids):
             raise ProtocolValidationError("INVALID_ARC_SWEEP", "arc_band sweep out of bounds.", field)
         if prim["rInt"] < MIN_CURVE_METERS or (prim["rExt"] - prim["rInt"]) < MIN_CURVE_METERS:
             raise ProtocolValidationError("INVALID_ARC_RADII", "arc_band radii below 3mm.", field)
+    elif kind == "revolve":
+        _validate_points_2d(prim.get("profile"), field + ".profile")
+        for pt in prim["profile"]:
+            if pt[0] < -1e-6:
+                raise ProtocolValidationError("INVALID_REVOLVE", "Revolve profile radius must be >= 0.", field + ".profile")
+        _validate_vec3(prim.get("axisOrigin"), field + ".axisOrigin")
+        if "axisDirection" in prim and prim["axisDirection"] is not None:
+            _validate_vec3(prim["axisDirection"], field + ".axisDirection")
+            ad = prim["axisDirection"]
+            if math.sqrt(ad[0] * ad[0] + ad[1] * ad[1] + ad[2] * ad[2]) < 1e-6:
+                raise ProtocolValidationError("INVALID_REVOLVE", "Revolve axisDirection cannot be zero.", field)
+        ang = prim.get("angle")
+        if not _is_finite_number(ang) or ang < 0.05 or ang > (2.0 * math.pi + 1e-4):
+            raise ProtocolValidationError("INVALID_REVOLVE", "Revolve angle out of [0.05, 2*pi].", field + ".angle")
+        if "startAngle" in prim and prim["startAngle"] is not None and not _is_finite_number(prim["startAngle"]):
+            raise ProtocolValidationError("INVALID_REVOLVE", "Revolve startAngle must be finite.", field + ".startAngle")
+    elif kind == "sweep":
+        _validate_loop_2d(prim.get("profile"), field + ".profile")
+        path = prim.get("path")
+        if not isinstance(path, list) or len(path) == 0 or len(path) > 256:
+            raise ProtocolValidationError("INVALID_SWEEP", "Sweep path must be a non-empty list.", field + ".path")
+        for s_idx, seg in enumerate(path):
+            sfield = "%s.path[%d]" % (field, s_idx)
+            if not isinstance(seg, dict) or seg.get("kind") not in ("line", "arc"):
+                raise ProtocolValidationError("INVALID_SWEEP", "Sweep segment must be line or arc.", sfield)
+            _validate_vec3(seg.get("start"), sfield + ".start")
+            _validate_vec3(seg.get("end"), sfield + ".end")
+            if seg["kind"] == "arc":
+                _validate_vec3(seg.get("mid"), sfield + ".mid")
+        loc = prim.get("profilePlaneLocation")
+        if loc is not None and loc not in ("start", "mid", "end"):
+            raise ProtocolValidationError("INVALID_SWEEP", "Invalid profilePlaneLocation.", field)
+    elif kind == "blend":
+        _validate_loop_2d(prim.get("bottomProfile"), field + ".bottomProfile")
+        _validate_loop_2d(prim.get("topProfile"), field + ".topProfile")
+        top_off = prim.get("topOffset")
+        if top_off is not None:
+            if (
+                not isinstance(top_off, list)
+                or len(top_off) != 2
+                or not _is_finite_number(top_off[0])
+                or not _is_finite_number(top_off[1])
+            ):
+                raise ProtocolValidationError("INVALID_BLEND", "Blend topOffset must be [dx, dy].", field + ".topOffset")
 
 
 def _validate_symbolic_line(sym, idx, vis_ids):
@@ -623,8 +705,21 @@ def validate_bridge_request(raw):
             "model.primitives must be a non-empty list (max %d)." % MAX_PRIMITIVES,
             "model.primitives",
         )
+    solid_ids = set()
     for idx, prim in enumerate(primitives):
         _validate_primitive(prim, idx, mat_ids, vis_ids)
+        if not prim.get("isVoid"):
+            solid_ids.add(prim["id"])
+
+    for idx, prim in enumerate(primitives):
+        if prim.get("isVoid") and prim.get("cutTargetIds"):
+            for tid in prim["cutTargetIds"]:
+                if tid == prim["id"] or tid not in solid_ids:
+                    raise ProtocolValidationError(
+                        "INVALID_VOID_CUT",
+                        "Void '%s' references invalid or non-solid cutTargetId '%s'." % (prim["id"], tid),
+                        "model.primitives[%d].cutTargetIds" % idx,
+                    )
 
     # Optional Symbolic Lines
     sym_lines = model.get("symbolicLines")
@@ -716,6 +811,36 @@ def validate_bridge_request(raw):
         "action": action,
         "model": model,
         "options": cleaned_options,
+    }
+
+
+def validate_pair_request(raw):
+    """Validates an optional JSON body sent to POST /api/v1/pair."""
+    if raw is None:
+        return {"protocolVersion": PROTOCOL_VERSION, "clientName": "KubicBIM Web", "pairingCode": None}
+    if not isinstance(raw, dict):
+        raise ProtocolValidationError("INVALID_PAYLOAD", "Pair request body must be a JSON object.")
+    _ensure_allowed_keys(raw, PAIR_ALLOWED_KEYS, "pair")
+    if "protocolVersion" in raw:
+        if raw.get("protocolVersion") != PROTOCOL_VERSION or _is_bool(raw.get("protocolVersion")):
+            raise ProtocolValidationError(
+                "UNSUPPORTED_PROTOCOL",
+                "Unsupported protocolVersion; expected %d." % PROTOCOL_VERSION,
+                "protocolVersion",
+            )
+    client_name = "KubicBIM Web"
+    if raw.get("clientName") is not None:
+        client_name = _check_non_empty_str(raw.get("clientName"), "clientName", max_len=64)
+    pairing_code = None
+    if raw.get("pairingCode") is not None:
+        code_clean = _check_non_empty_str(raw.get("pairingCode"), "pairingCode", max_len=16).replace("-", "").replace(" ", "")
+        if not PAIRING_CODE_RE.match(code_clean):
+            raise ProtocolValidationError("INVALID_PAIRING_CODE", "pairingCode must be 6 digits.", "pairingCode")
+        pairing_code = code_clean
+    return {
+        "protocolVersion": PROTOCOL_VERSION,
+        "clientName": client_name,
+        "pairingCode": pairing_code,
     }
 
 

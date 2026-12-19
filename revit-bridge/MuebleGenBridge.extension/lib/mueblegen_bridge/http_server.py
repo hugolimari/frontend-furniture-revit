@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Local loopback-only HTTP server (127.0.0.1:<port>) for MuebleGen Live Bridge.
+"""Local loopback-only HTTP server (127.0.0.1:<port>) for KubicBIM / MuebleGen Live Bridge.
 
 Security guarantees:
 - Binds exclusively to 127.0.0.1 (loopback).
 - Restricted CORS: only allows configured origins (never '*').
 - Constant-time session token verification on POST /api/v1/send and authenticated health details.
+- 1-click user-approved pairing via POST /api/v1/pair (strictly origin-checked + in-Revit modal confirmation).
 - Strict payload size limit (2 MB) and JSON Content-Type validation.
 - Zero-RCE: validates all payloads through protocol.validate_bridge_request() before dispatch.
 """
@@ -20,7 +21,12 @@ except ImportError:
     from socketserver import ThreadingMixIn
 
 from mueblegen_bridge import BRIDGE_VERSION
-from mueblegen_bridge.config import DEFAULT_HOST, normalize_port
+from mueblegen_bridge.config import (
+    DEFAULT_HOST,
+    SCAN_PORTS,
+    generate_pairing_code,
+    normalize_port,
+)
 from mueblegen_bridge.protocol import (
     MAX_PAYLOAD_BYTES,
     PROTOCOL_HEADER,
@@ -32,7 +38,10 @@ from mueblegen_bridge.protocol import (
     constant_time_token_equals,
     is_origin_allowed,
     validate_bridge_request,
+    validate_pair_request,
 )
+
+MAX_PAIR_PAYLOAD_BYTES = 4096
 
 
 class _ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
@@ -52,9 +61,11 @@ def _extract_token(headers):
 
 def create_bridge_http_server(port, session_token, allowed_origins, executor, bridge_cfg=None):
     """Creates a configured loopback HTTPServer ready to start on a background thread."""
-    safe_port = normalize_port(port)
+    safe_port = 0 if port == 0 else normalize_port(port)
     cfg = bridge_cfg or {}
     timeout_sec = float(cfg.get("requestTimeoutSeconds", 45))
+    pairing_supported = hasattr(executor, "request_pairing")
+    pairing_lock = threading.Lock()
 
     class BridgeRequestHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -143,6 +154,7 @@ def create_bridge_http_server(port, session_token, allowed_origins, executor, br
                 "supportedActions": list(VALID_ACTIONS),
                 "authRequired": True,
                 "authenticated": authenticated,
+                "pairingSupported": pairing_supported,
             }
 
             if authenticated:
@@ -155,15 +167,155 @@ def create_bridge_http_server(port, session_token, allowed_origins, executor, br
                     health["activeDocumentTitle"] = status["activeDocumentTitle"]
                 if cfg.get("defaultRftPath"):
                     health["configuredRftPath"] = cfg["defaultRftPath"]
+                if status.get("detectedRftPath"):
+                    health["detectedRftPath"] = status["detectedRftPath"]
                 if cfg.get("defaultSaveDirectory"):
                     health["configuredSaveDir"] = cfg["defaultSaveDirectory"]
 
             self._send_json(200, health)
 
+        def _handle_pair(self):
+            if not pairing_supported:
+                self._send_json(
+                    501,
+                    {
+                        "ok": False,
+                        "protocolVersion": PROTOCOL_VERSION,
+                        "code": "PAIRING_UNSUPPORTED",
+                        "message": "Interactive pairing is not enabled on this bridge.",
+                    },
+                )
+                return
+
+            raw_len = self.headers.get("Content-Length")
+            parsed_body = None
+            if raw_len:
+                try:
+                    content_len = int(raw_len)
+                except Exception:
+                    self._send_json(
+                        400,
+                        {
+                            "ok": False,
+                            "protocolVersion": PROTOCOL_VERSION,
+                            "code": "INVALID_JSON",
+                            "message": "Invalid Content-Length header.",
+                        },
+                    )
+                    return
+                if content_len > MAX_PAIR_PAYLOAD_BYTES:
+                    self._send_json(
+                        413,
+                        {
+                            "ok": False,
+                            "protocolVersion": PROTOCOL_VERSION,
+                            "code": "PAYLOAD_TOO_LARGE",
+                            "message": "Pair payload exceeds maximum size.",
+                        },
+                    )
+                    return
+                if content_len > 0:
+                    try:
+                        raw_body = self.rfile.read(content_len).decode("utf-8")
+                        parsed_body = json.loads(raw_body)
+                    except Exception:
+                        self._send_json(
+                            400,
+                            {
+                                "ok": False,
+                                "protocolVersion": PROTOCOL_VERSION,
+                                "code": "INVALID_JSON",
+                                "message": "Pair request body is not valid UTF-8 JSON.",
+                            },
+                        )
+                        return
+
+            try:
+                validated_pair = validate_pair_request(parsed_body)
+            except ProtocolValidationError as vex:
+                self._send_json(
+                    400,
+                    {
+                        "ok": False,
+                        "protocolVersion": PROTOCOL_VERSION,
+                        "code": vex.code,
+                        "message": "%s (%s)" % (vex.message, vex.field),
+                    },
+                )
+                return
+
+            if not pairing_lock.acquire(False):
+                self._send_json(
+                    429,
+                    {
+                        "ok": False,
+                        "protocolVersion": PROTOCOL_VERSION,
+                        "code": "PAIRING_BUSY",
+                        "message": "A pairing confirmation dialog is already open in Revit.",
+                    },
+                )
+                return
+
+            try:
+                code = validated_pair["pairingCode"] or generate_pairing_code()
+                origin = self._get_origin() or "local"
+                result = executor.request_pairing(
+                    origin,
+                    validated_pair["clientName"],
+                    code,
+                    timeout=35.0,
+                ) or {}
+                if not result.get("approved"):
+                    self._send_json(
+                        403,
+                        {
+                            "ok": False,
+                            "protocolVersion": PROTOCOL_VERSION,
+                            "code": "PAIRING_DENIED",
+                            "message": "Pairing request was declined in Revit.",
+                        },
+                    )
+                    return
+
+                status = executor.get_revit_status(timeout=5.0) or {}
+                response = {
+                    "ok": True,
+                    "protocolVersion": PROTOCOL_VERSION,
+                    "token": session_token,
+                    "pairingCode": code,
+                    "bridgeVersion": BRIDGE_VERSION,
+                    "message": "Paired with Revit successfully.",
+                }
+                if status.get("revitVersion"):
+                    response["revitVersion"] = status["revitVersion"]
+                if status.get("activeDocumentType"):
+                    response["activeDocumentType"] = status["activeDocumentType"]
+                if status.get("activeDocumentTitle"):
+                    response["activeDocumentTitle"] = status["activeDocumentTitle"]
+                if status.get("detectedRftPath"):
+                    response["detectedRftPath"] = status["detectedRftPath"]
+                self._send_json(200, response)
+            except Exception as ex:
+                self._send_json(
+                    500,
+                    {
+                        "ok": False,
+                        "protocolVersion": PROTOCOL_VERSION,
+                        "code": "PAIRING_ERROR",
+                        "message": str(ex),
+                    },
+                )
+            finally:
+                pairing_lock.release()
+
         def do_POST(self):
             if not self._check_origin():
                 return
             path = self.path.split("?", 1)[0]
+            if path == "/api/v1/pair":
+                self._handle_pair()
+                return
+
             if path != "/api/v1/send":
                 self._send_json(
                     404,
@@ -293,12 +445,13 @@ def create_bridge_http_server(port, session_token, allowed_origins, executor, br
 class BridgeServerController(object):
     """Manages lifecycle of a single loopback HTTP bridge instance on a daemon thread."""
 
-    def __init__(self, port, session_token, allowed_origins, executor, bridge_cfg=None):
-        self.port = normalize_port(port)
+    def __init__(self, port, session_token, allowed_origins, executor, bridge_cfg=None, auto_port_fallback=False):
+        self.port = 0 if port == 0 else normalize_port(port)
         self.session_token = session_token
         self.allowed_origins = list(allowed_origins or [])
         self.executor = executor
         self.bridge_cfg = bridge_cfg or {}
+        self.auto_port_fallback = bool(auto_port_fallback)
         self._server = None
         self._thread = None
 
@@ -315,13 +468,30 @@ class BridgeServerController(object):
     def start(self):
         if self.is_running:
             return
-        self._server = create_bridge_http_server(
-            self.port,
-            self.session_token,
-            self.allowed_origins,
-            self.executor,
-            self.bridge_cfg,
-        )
+        candidate_ports = [self.port]
+        if self.auto_port_fallback and self.port != 0:
+            for p in SCAN_PORTS:
+                if p not in candidate_ports:
+                    candidate_ports.append(p)
+
+        last_err = None
+        for p in candidate_ports:
+            try:
+                self._server = create_bridge_http_server(
+                    p,
+                    self.session_token,
+                    self.allowed_origins,
+                    self.executor,
+                    self.bridge_cfg,
+                )
+                last_err = None
+                break
+            except Exception as ex:
+                last_err = ex
+
+        if last_err is not None or self._server is None:
+            raise last_err if last_err is not None else RuntimeError("Failed to bind local bridge port.")
+
         self._thread = threading.Thread(
             target=self._server.serve_forever,
             name="MuebleGenLiveBridgeHTTP",

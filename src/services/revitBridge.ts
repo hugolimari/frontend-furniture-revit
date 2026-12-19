@@ -1,6 +1,7 @@
 import {
   BridgeAction,
   BridgeHealthResponseV1,
+  BridgePairHashPayload,
   BridgeSendOptions,
   BridgeSendResponseV1,
   buildBridgeBaseUrl,
@@ -11,16 +12,22 @@ import {
   isValidBridgeToken,
   ModelIR,
   parseBridgeHealthResponse,
+  parseBridgePairHash,
+  parseBridgePairResponse,
   parseBridgeSendResponse,
   REVIT_BRIDGE_DEFAULT_PORT,
   REVIT_BRIDGE_PROTOCOL_HEADER,
   REVIT_BRIDGE_PROTOCOL_VERSION,
+  REVIT_BRIDGE_SCAN_PORTS,
+  REVIT_BRIDGE_SERVICE_ID,
   REVIT_BRIDGE_TOKEN_HEADER,
   sanitizeBridgePort,
+  VALID_BRIDGE_ACTIONS,
 } from '../core';
 
 export const BRIDGE_CONFIG_STORAGE_KEY = 'mueblegen:revit-bridge:v1';
 export const BRIDGE_TOKEN_SESSION_KEY = 'mueblegen:revit-bridge:token:v1';
+export const BRIDGE_ZIP_DOWNLOAD_FILENAME = 'KubicBIM-Revit-Bridge.zip';
 
 export type BridgeConnectionStatus =
   | 'offline'
@@ -54,6 +61,59 @@ export interface BridgeSendResult {
   response?: BridgeSendResponseV1;
   errorCode?: string;
   errorMessage?: string;
+}
+
+export interface BridgePairResult {
+  ok: boolean;
+  token?: string;
+  pairingCode?: string;
+  health?: BridgeHealthResponseV1;
+  errorCode?: string;
+  errorMessage?: string;
+}
+
+export interface BridgeDiscoveryResult extends BridgeHealthCheckResult {
+  port: number;
+}
+
+export function getBridgeZipDownloadUrl(): string {
+  const base =
+    typeof import.meta !== 'undefined' &&
+    typeof (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL === 'string'
+      ? (import.meta as unknown as { env: { BASE_URL: string } }).env.BASE_URL
+      : '/';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  return `${normalizedBase}downloads/${BRIDGE_ZIP_DOWNLOAD_FILENAME}`;
+}
+
+export function generateClientPairingCode(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    return String(buf[0] % 1000000).padStart(6, '0');
+  }
+  return String(Math.floor(Math.random() * 1000000)).padStart(6, '0');
+}
+
+/**
+ * Extracts and immediately strips `#bridge-pair=<token>&port=<port>` from the browser URL
+ * so the ephemeral session token is never retained in browser history or bookmarks.
+ */
+export function consumeBridgePairFromLocation(
+  loc: Pick<Location, 'hash' | 'pathname' | 'search'> | undefined =
+    typeof window !== 'undefined' ? window.location : undefined,
+  hist: Pick<History, 'replaceState'> | undefined =
+    typeof window !== 'undefined' ? window.history : undefined
+): BridgePairHashPayload | null {
+  if (!loc || !loc.hash) return null;
+  const parsed = parseBridgePairHash(loc.hash);
+  if (!parsed) return null;
+  try {
+    hist?.replaceState(null, '', `${loc.pathname}${loc.search}`);
+  } catch {
+    // Ignore history errors in sandboxed iframes
+  }
+  return parsed;
 }
 
 export function createDefaultBridgeConfig(): RevitBridgeConfig {
@@ -292,6 +352,141 @@ export async function checkBridgeHealth(
 
   return {
     status: 'connected',
+    health,
+  };
+}
+
+/**
+ * Checks the user's preferred port first; if unreachable, probes the standard loopback
+ * range (`48621–48625`) in parallel so multi-session Revit instances are discovered automatically.
+ */
+export async function discoverLocalBridge(
+  config: Pick<RevitBridgeConfig, 'port' | 'token'>,
+  options?: { fetchImpl?: typeof fetch; timeoutMs?: number }
+): Promise<BridgeDiscoveryResult> {
+  const first = await checkBridgeHealth(config, options);
+  if (first.status !== 'offline') {
+    return { ...first, port: config.port };
+  }
+
+  const extraPorts = REVIT_BRIDGE_SCAN_PORTS.filter((p) => p !== config.port);
+  if (extraPorts.length === 0) {
+    return { ...first, port: config.port };
+  }
+
+  const probes = await Promise.all(
+    extraPorts.map(async (port) => ({
+      port,
+      res: await checkBridgeHealth(
+        { port, token: config.token },
+        { ...options, timeoutMs: options?.timeoutMs ?? 1200 }
+      ),
+    }))
+  );
+
+  const connected = probes.find((p) => p.res.status === 'connected');
+  if (connected) return { ...connected.res, port: connected.port };
+
+  const reachable = probes.find((p) => p.res.status !== 'offline');
+  if (reachable) return { ...reachable.res, port: reachable.port };
+
+  return { ...first, port: config.port };
+}
+
+/**
+ * Requests 1-click user-approved pairing from the local Revit bridge (`POST /api/v1/pair`).
+ * Revit displays a native modal dialog with the matching 6-digit code and web origin.
+ */
+export async function requestBridgePairing(
+  port: number,
+  options?: {
+    clientName?: string;
+    pairingCode?: string;
+    fetchImpl?: typeof fetch;
+    timeoutMs?: number;
+  }
+): Promise<BridgePairResult> {
+  if (!isValidBridgePort(port)) {
+    return {
+      ok: false,
+      errorCode: 'INVALID_BRIDGE_PORT',
+      errorMessage: `Invalid port ${String(port)}`,
+    };
+  }
+
+  const fetchImpl = options?.fetchImpl ?? globalThis.fetch;
+  if (typeof fetchImpl !== 'function') {
+    return { ok: false, errorCode: 'FETCH_UNAVAILABLE', errorMessage: 'Fetch API unavailable.' };
+  }
+
+  const pairingCode = options?.pairingCode ?? generateClientPairingCode();
+  const baseUrl = buildBridgeBaseUrl(port);
+
+  let response: Response;
+  try {
+    response = await fetchWithTimeout(
+      `${baseUrl}/api/v1/pair`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          [REVIT_BRIDGE_PROTOCOL_HEADER]: String(REVIT_BRIDGE_PROTOCOL_VERSION),
+        },
+        body: JSON.stringify({
+          protocolVersion: REVIT_BRIDGE_PROTOCOL_VERSION,
+          clientName: options?.clientName ?? 'KubicBIM Web',
+          pairingCode,
+        }),
+        cache: 'no-store',
+      },
+      options?.timeoutMs ?? 35000,
+      fetchImpl
+    );
+  } catch {
+    return {
+      ok: false,
+      pairingCode,
+      errorCode: 'BRIDGE_UNREACHABLE',
+      errorMessage: 'Could not reach local Revit bridge on 127.0.0.1.',
+    };
+  }
+
+  let rawBody: unknown = null;
+  try {
+    rawBody = await response.json();
+  } catch {
+    rawBody = null;
+  }
+
+  const parsed = parseBridgePairResponse(rawBody);
+  if (!response.ok || !parsed || !parsed.ok || !parsed.token) {
+    return {
+      ok: false,
+      pairingCode,
+      errorCode: parsed?.code ?? (response.status === 403 ? 'PAIRING_DENIED' : `HTTP_${response.status}`),
+      errorMessage: parsed?.message ?? `Pairing failed with HTTP ${response.status}.`,
+    };
+  }
+
+  const health: BridgeHealthResponseV1 = {
+    ok: true,
+    service: REVIT_BRIDGE_SERVICE_ID,
+    protocolVersion: REVIT_BRIDGE_PROTOCOL_VERSION,
+    bridgeVersion: parsed.bridgeVersion ?? '1.1.0',
+    ...(parsed.revitVersion ? { revitVersion: parsed.revitVersion } : {}),
+    ...(parsed.activeDocumentType ? { activeDocumentType: parsed.activeDocumentType } : {}),
+    ...(parsed.activeDocumentTitle ? { activeDocumentTitle: parsed.activeDocumentTitle } : {}),
+    ...(parsed.detectedRftPath ? { detectedRftPath: parsed.detectedRftPath } : {}),
+    supportedActions: [...VALID_BRIDGE_ACTIONS],
+    authRequired: true,
+    authenticated: true,
+    pairingSupported: true,
+  };
+
+  return {
+    ok: true,
+    token: parsed.token,
+    pairingCode: parsed.pairingCode ?? pairingCode,
     health,
   };
 }

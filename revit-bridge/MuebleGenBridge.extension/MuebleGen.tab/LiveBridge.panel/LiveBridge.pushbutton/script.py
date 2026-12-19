@@ -1,17 +1,19 @@
 # -*- coding: utf-8 -*-
 #! python2
-"""pyRevit pushbutton entrypoint for MuebleGen Live Bridge (Revit 2024-2027).
+"""pyRevit pushbutton entrypoint for KubicBIM / MuebleGen Live Bridge (Revit 2024-2027).
 
-Runs a loopback-only HTTP server on 127.0.0.1:<port> with an ephemeral session token
-and restricted CORS. Accepts ONLY schema-validated ModelIR JSON payloads and executes
-the static embedded Revit kernel on Revit's UI thread via ExternalEvent.
+Runs a loopback-only HTTP server on 127.0.0.1:<port> with an ephemeral session token,
+restricted CORS, 1-click in-Revit pairing (/api/v1/pair), and automatic .rft discovery.
+Accepts ONLY schema-validated ModelIR JSON payloads and executes the static embedded
+Revit kernel on Revit's UI thread via ExternalEvent.
 """
 
 import os
 import sys
+import webbrowser
 
 if sys.version_info[0] != 2:
-    raise Exception("MuebleGen Live Bridge requiere IronPython 2.7 (#! python2) dentro de pyRevit.")
+    raise Exception("KubicBIM Live Bridge requiere IronPython 2.7 (#! python2) dentro de pyRevit.")
 
 from Autodesk.Revit.UI import (
     TaskDialog,
@@ -23,6 +25,7 @@ from Autodesk.Revit.UI import (
 from mueblegen_bridge import BRIDGE_VERSION
 from mueblegen_bridge.config import (
     DEFAULT_HOST,
+    DEFAULT_WEB_APP_URL,
     default_config_path,
     generate_session_token,
     load_bridge_config,
@@ -30,6 +33,7 @@ from mueblegen_bridge.config import (
 )
 from mueblegen_bridge.http_server import BridgeServerController
 from mueblegen_bridge.revit_dispatcher import create_revit_external_event_executor
+from mueblegen_bridge.revit_kernel import auto_detect_default_rft
 
 ENV_KEY = "MUEBLEGEN_LIVE_BRIDGE_CONTROLLER"
 
@@ -69,6 +73,16 @@ def _copy_to_clipboard(text):
         return False
 
 
+def _open_web_app_paired(cfg, port, token):
+    base = (cfg.get("webAppUrl") or DEFAULT_WEB_APP_URL).rstrip("/")
+    pair_url = "%s/#bridge-pair=%s&port=%d" % (base, token, int(port))
+    try:
+        webbrowser.open(pair_url)
+        return True
+    except Exception:
+        return False
+
+
 def _configure_rft_dialog(cfg):
     try:
         import clr
@@ -76,7 +90,7 @@ def _configure_rft_dialog(cfg):
         from System.Windows.Forms import DialogResult, OpenFileDialog
 
         dlg = OpenFileDialog()
-        dlg.Title = "Selecciona la plantilla métrica por defecto (.rft) para MuebleGen Live Bridge"
+        dlg.Title = "Selecciona la plantilla métrica por defecto (.rft) para KubicBIM Live Bridge"
         dlg.Filter = "Revit Family Templates (*.rft)|*.rft"
         if cfg.get("defaultRftPath") and os.path.isdir(os.path.dirname(cfg["defaultRftPath"])):
             dlg.InitialDirectory = os.path.dirname(cfg["defaultRftPath"])
@@ -98,65 +112,88 @@ def main():
 
     if revit_ver is not None and revit_ver < 2024:
         TaskDialog.Show(
-            "MuebleGen Live Bridge",
-            u"MuebleGen Live Bridge requiere Autodesk Revit 2024-2027 (detectado: Revit %d)." % revit_ver,
+            "KubicBIM Live Bridge",
+            u"KubicBIM Live Bridge requiere Autodesk Revit 2024-2027 (detectado: Revit %d)." % revit_ver,
         )
         return
 
+    try:
+        fam_tpl_dir = uiapp.Application.FamilyTemplatePath or ""
+    except Exception:
+        fam_tpl_dir = ""
+
     cfg = load_bridge_config()
+    detected_rft = auto_detect_default_rft(
+        revit_family_template_path=fam_tpl_dir,
+        revit_version=revit_ver,
+    )
+    rft_label = cfg.get("defaultRftPath") or (
+        (u"Auto-detectada: %s" % detected_rft) if detected_rft else u"(se detectará al cargar)"
+    )
+
     ctrl = _get_stored_controller()
 
     if ctrl is not None and ctrl.is_running:
-        td = TaskDialog("MuebleGen Live Bridge v%s" % BRIDGE_VERSION)
+        td = TaskDialog("KubicBIM Live Bridge v%s" % BRIDGE_VERSION)
         td.MainInstruction = u"Puente local ACTIVO en http://%s:%d" % (DEFAULT_HOST, ctrl.bound_port)
         td.MainContent = (
-            u"Token de sesión actual:\n%s\n\n"
-            u"Orígenes CORS autorizados:\n%s\n\n"
-            u"Plantilla .rft por defecto:\n%s\n\n"
+            u"Listo para vincular en 1 clic desde KubicBIM Web (no necesitas copiar tokens).\n\n"
+            u"Plantilla .rft:\n%s\n\n"
             u"Carpeta de guardado .rfa:\n%s\n\n"
-            u"Archivo de configuración:\n%s"
+            u"Orígenes web autorizados:\n%s\n\n"
+            u"Configuración:\n%s"
         ) % (
-            ctrl.session_token,
-            ", ".join(ctrl.allowed_origins),
-            cfg.get("defaultRftPath") or u"(sin configurar)",
+            rft_label,
             cfg.get("defaultSaveDirectory") or u"(predeterminada)",
+            ", ".join(ctrl.allowed_origins),
             default_config_path(),
         )
         td.AddCommandLink(
             TaskDialogCommandLinkId.CommandLink1,
-            u"Copiar token de sesión al portapapeles",
+            u"Abrir KubicBIM Web (conexión automática)",
         )
         td.AddCommandLink(
             TaskDialogCommandLinkId.CommandLink2,
-            u"Seleccionar plantilla .rft por defecto (para cargar en .rvt)",
+            u"Copiar token de sesión (uso manual)",
         )
         td.AddCommandLink(
             TaskDialogCommandLinkId.CommandLink3,
-            u"Detener MuebleGen Live Bridge",
+            u"Cambiar plantilla .rft por defecto (opcional)",
+        )
+        td.AddCommandLink(
+            TaskDialogCommandLinkId.CommandLink4,
+            u"Detener KubicBIM Live Bridge",
         )
         td.CommonButtons = TaskDialogCommonButtons.Close
         res = td.Show()
 
         if res == TaskDialogResult.CommandLink1:
+            if not _open_web_app_paired(cfg, ctrl.bound_port, ctrl.session_token):
+                _copy_to_clipboard(ctrl.session_token)
+                TaskDialog.Show(
+                    "KubicBIM Live Bridge",
+                    u"No se pudo abrir el navegador automáticamente. Token copiado al portapapeles.",
+                )
+        elif res == TaskDialogResult.CommandLink2:
             copied = _copy_to_clipboard(ctrl.session_token)
             TaskDialog.Show(
-                "MuebleGen Live Bridge",
-                u"Token copiado al portapapeles. Pégalo en MuebleGen Web -> Exportar -> Puente Revit."
+                "KubicBIM Live Bridge",
+                u"Token copiado al portapapeles."
                 if copied
                 else u"Token de sesión: %s" % ctrl.session_token,
             )
-        elif res == TaskDialogResult.CommandLink2:
+        elif res == TaskDialogResult.CommandLink3:
             chosen = _configure_rft_dialog(cfg)
             if chosen:
                 ctrl.bridge_cfg["defaultRftPath"] = chosen
-                TaskDialog.Show("MuebleGen Live Bridge", u"Plantilla .rft guardada:\n%s" % chosen)
-        elif res == TaskDialogResult.CommandLink3:
+                TaskDialog.Show("KubicBIM Live Bridge", u"Plantilla .rft guardada:\n%s" % chosen)
+        elif res == TaskDialogResult.CommandLink4:
             ctrl.stop()
             _set_stored_controller(None)
-            TaskDialog.Show("MuebleGen Live Bridge", u"Puente local detenido correctamente.")
+            TaskDialog.Show("KubicBIM Live Bridge", u"Puente local detenido correctamente.")
         return
 
-    # Start a new local loopback bridge session with a fresh random session token
+    # Start a new local loopback bridge session with automatic port fallback (48621-48625)
     token = generate_session_token()
     executor = create_revit_external_event_executor(uiapp, cfg)
     controller = BridgeServerController(
@@ -165,33 +202,34 @@ def main():
         allowed_origins=cfg["allowedOrigins"],
         executor=executor,
         bridge_cfg=cfg,
+        auto_port_fallback=True,
     )
     try:
         controller.start()
         _set_stored_controller(controller)
     except Exception as ex:
         TaskDialog.Show(
-            "MuebleGen Live Bridge - Error",
+            "KubicBIM Live Bridge - Error",
             u"No se pudo iniciar el servidor local en http://%s:%d.\nDetalle: %s"
             % (DEFAULT_HOST, cfg["port"], ex),
         )
         return
 
-    copied = _copy_to_clipboard(token)
-    msg = (
-        u"Puente HTTP local iniciado en:\n  http://%s:%d\n\n"
-        u"Token de sesión local%s:\n  %s\n\n"
-        u"Orígenes CORS autorizados:\n  %s\n\n"
-        u"Seguridad: solo escucha en 127.0.0.1 y acepta únicamente JSON ModelIR validado contra esquema (cero ejecución de Python remoto).\n"
-        u"Vuelve a pulsar este botón para consultar estado, configurar la plantilla .rft o detener el puente."
-    ) % (
-        DEFAULT_HOST,
-        controller.bound_port,
-        u" (copiado al portapapeles)" if copied else u"",
-        token,
-        ", ".join(cfg["allowedOrigins"]),
+    _copy_to_clipboard(token)
+    td_start = TaskDialog("KubicBIM Live Bridge v%s" % BRIDGE_VERSION)
+    td_start.MainInstruction = u"Puente iniciado en http://%s:%d" % (DEFAULT_HOST, controller.bound_port)
+    td_start.MainContent = (
+        u"Ya puedes pulsar 'Vincular con Revit' desde KubicBIM Web sin copiar nada.\n\n"
+        u"Plantilla .rft: %s\n"
+        u"Seguridad: solo escucha en 127.0.0.1 y acepta únicamente JSON ModelIR validado (cero ejecución remota de Python)."
+    ) % rft_label
+    td_start.AddCommandLink(
+        TaskDialogCommandLinkId.CommandLink1,
+        u"Abrir KubicBIM Web ya conectado",
     )
-    TaskDialog.Show("MuebleGen Live Bridge", msg)
+    td_start.CommonButtons = TaskDialogCommonButtons.Close
+    if td_start.Show() == TaskDialogResult.CommandLink1:
+        _open_web_app_paired(cfg, controller.bound_port, token)
 
 
 if __name__ == "__main__":

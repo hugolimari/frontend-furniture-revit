@@ -1,0 +1,76 @@
+name: Build Native Revit Add-in & Installer
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'revit-addin/**'
+      - '.github/workflows/revit-addin.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'revit-addin/**'
+      - '.github/workflows/revit-addin.yml'
+  workflow_dispatch:
+
+jobs:
+  build-and-package:
+    name: Build C# Add-in (Revit 2024–2027) & Inno Setup Installer
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Run Protocol & Loopback HTTP Server Unit Tests (xUnit)
+        working-directory: revit-addin
+        run: dotnet test tests/KubicBim.Protocol.Tests/KubicBim.Protocol.Tests.csproj -c Release --verbosity normal
+
+      - name: Build Native Add-in for Revit 2024, 2025, 2026, and 2027
+        working-directory: revit-addin
+        shell: pwsh
+        run: |
+          foreach ($ver in @("2024", "2025", "2026", "2027")) {
+            Write-Host "=== Building KubicBim.RevitAddin for Revit $ver ===" -ForegroundColor Cyan
+            dotnet build src/KubicBim.RevitAddin/KubicBim.RevitAddin.csproj `
+              -c Release `
+              -p:RevitVersion=$ver `
+              -o "artifacts/$ver"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Build Windows Installer (.exe) with Inno Setup 6
+        working-directory: revit-addin/installer
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y
+          }
+          & $iscc "KubicBimConnector.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Generate Update Manifest (latest.json)
+        working-directory: revit-addin/installer/dist
+        shell: pwsh
+        run: |
+          $manifest = @{
+            version = "1.1.0"
+            downloadUrl = "https://github.com/${{ github.repository }}/releases/latest"
+            notes = "KubicBIM Native Revit Connector for Revit 2024-2027 (zero pyRevit, 1-click pairing, auto .rft discovery)."
+          }
+          $manifest | ConvertTo-Json | Set-Content -Path "latest.json" -Encoding UTF8
+
+      - name: Upload Installer & Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: KubicBIM-Revit-Connector-Windows
+          path: |
+            revit-addin/installer/dist/*.exe
+            revit-addin/installer/dist/latest.json
+          retention-days: 14

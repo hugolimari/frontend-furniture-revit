@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Local configuration storage and secure session token management for MuebleGen Live Bridge."""
+"""Local configuration storage and secure session token management for KubicBIM / MuebleGen Live Bridge."""
 
 import binascii
 import json
@@ -7,8 +7,11 @@ import os
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 48621
+SCAN_PORTS = (48621, 48622, 48623, 48624, 48625)
 MIN_PORT = 1024
 MAX_PORT = 65535
+DEFAULT_WEB_APP_URL = "http://localhost:5173"
+EXTRA_ORIGINS_ENV_VAR = "KUBICBIM_BRIDGE_ALLOWED_ORIGINS"
 
 DEFAULT_ALLOWED_ORIGINS = [
     "http://localhost:5173",
@@ -29,6 +32,13 @@ def generate_session_token(num_bytes=24):
     return token
 
 
+def generate_pairing_code():
+    """Generates a human-readable 6-digit visual confirmation code for in-Revit pairing."""
+    raw = os.urandom(4)
+    val = int(binascii.hexlify(raw), 16) % 1000000
+    return "%06d" % val
+
+
 def default_config_path():
     base = os.environ.get("APPDATA") or os.path.expanduser("~")
     return os.path.join(base, "MuebleGen", "revit_bridge_config.json")
@@ -42,7 +52,37 @@ def default_save_directory():
 def normalize_origin(origin):
     if not isinstance(origin, (str, type(u""))):
         return ""
-    return origin.strip().rstrip("/")
+    cleaned = origin.strip().rstrip("/")
+    if not (cleaned.startswith("http://") or cleaned.startswith("https://")):
+        return ""
+    # Strip any path/query/hash component so only scheme://host[:port] remains
+    scheme_sep = cleaned.find("://")
+    if scheme_sep < 0:
+        return ""
+    rest = cleaned[scheme_sep + 3 :]
+    slash_idx = rest.find("/")
+    if slash_idx >= 0:
+        rest = rest[:slash_idx]
+    q_idx = rest.find("?")
+    if q_idx >= 0:
+        rest = rest[:q_idx]
+    h_idx = rest.find("#")
+    if h_idx >= 0:
+        rest = rest[:h_idx]
+    if not rest:
+        return ""
+    return cleaned[: scheme_sep + 3] + rest
+
+
+def normalize_web_app_url(url):
+    if not isinstance(url, (str, type(u""))):
+        return DEFAULT_WEB_APP_URL
+    cleaned = url.strip()
+    if not cleaned:
+        return DEFAULT_WEB_APP_URL
+    if cleaned.startswith("http://") or cleaned.startswith("https://"):
+        return cleaned.split("#", 1)[0]
+    return DEFAULT_WEB_APP_URL
 
 
 def normalize_port(port):
@@ -55,6 +95,18 @@ def normalize_port(port):
     return p
 
 
+def _collect_env_allowed_origins():
+    raw = os.environ.get(EXTRA_ORIGINS_ENV_VAR) or ""
+    if not raw.strip():
+        return []
+    out = []
+    for item in raw.split(","):
+        norm = normalize_origin(item)
+        if norm and norm not in out:
+            out.append(norm)
+    return out
+
+
 def load_bridge_config(config_path=None):
     """Loads persisted local bridge settings (never trusts remote host overrides)."""
     path = config_path or default_config_path()
@@ -62,6 +114,7 @@ def load_bridge_config(config_path=None):
         "host": DEFAULT_HOST,
         "port": DEFAULT_PORT,
         "allowedOrigins": list(DEFAULT_ALLOWED_ORIGINS),
+        "webAppUrl": DEFAULT_WEB_APP_URL,
         "defaultRftPath": "",
         "categoryRftPaths": {},
         "defaultSaveDirectory": default_save_directory(),
@@ -78,11 +131,12 @@ def load_bridge_config(config_path=None):
                     cleaned = []
                     for orig in raw_origins:
                         norm = normalize_origin(orig)
-                        if norm and (norm.startswith("http://") or norm.startswith("https://")):
-                            if norm not in cleaned:
-                                cleaned.append(norm)
+                        if norm and norm not in cleaned:
+                            cleaned.append(norm)
                     if cleaned:
                         cfg["allowedOrigins"] = cleaned
+                if isinstance(data.get("webAppUrl"), (str, type(u""))):
+                    cfg["webAppUrl"] = normalize_web_app_url(data["webAppUrl"])
                 if isinstance(data.get("defaultRftPath"), (str, type(u""))):
                     cfg["defaultRftPath"] = data["defaultRftPath"].strip()
                 if isinstance(data.get("categoryRftPaths"), dict):
@@ -99,6 +153,15 @@ def load_bridge_config(config_path=None):
                     cfg["requestTimeoutSeconds"] = int(timeout)
         except Exception:
             pass
+
+    # Merge any environment-provided allowed origins and the webAppUrl origin
+    for extra in _collect_env_allowed_origins():
+        if extra not in cfg["allowedOrigins"]:
+            cfg["allowedOrigins"].append(extra)
+    web_origin = normalize_origin(cfg.get("webAppUrl") or "")
+    if web_origin and web_origin not in cfg["allowedOrigins"]:
+        cfg["allowedOrigins"].append(web_origin)
+
     # Always enforce loopback binding regardless of file contents
     cfg["host"] = DEFAULT_HOST
     return cfg
@@ -110,9 +173,15 @@ def save_bridge_config(cfg, config_path=None):
     parent = os.path.dirname(path)
     if parent and not os.path.isdir(parent):
         os.makedirs(parent)
+    web_url = normalize_web_app_url(cfg.get("webAppUrl", DEFAULT_WEB_APP_URL))
+    origins = list(cfg.get("allowedOrigins") or DEFAULT_ALLOWED_ORIGINS)
+    web_origin = normalize_origin(web_url)
+    if web_origin and web_origin not in origins:
+        origins.append(web_origin)
     payload = {
         "port": normalize_port(cfg.get("port", DEFAULT_PORT)),
-        "allowedOrigins": list(cfg.get("allowedOrigins") or DEFAULT_ALLOWED_ORIGINS),
+        "allowedOrigins": origins,
+        "webAppUrl": web_url,
         "defaultRftPath": (cfg.get("defaultRftPath") or "").strip(),
         "categoryRftPaths": dict(cfg.get("categoryRftPaths") or {}),
         "defaultSaveDirectory": (cfg.get("defaultSaveDirectory") or default_save_directory()).strip(),

@@ -25,6 +25,7 @@ import {
   mergeModularBayToParent,
   OriginMode,
   ParamValue,
+  resolveAutoBridgeAction,
   resolveBayIdForPrimitiveId,
   resolveModularBay3DGuides,
   RevitCategoryId,
@@ -67,8 +68,11 @@ import { downloadPresetJsonFile, parseImportedPresetJson } from './services/pres
 import {
   BridgeConnectionStatus,
   BridgeSendResult,
-  checkBridgeHealth,
+  consumeBridgePairFromLocation,
+  discoverLocalBridge,
+  generateClientPairingCode,
   loadBridgeConfig,
+  requestBridgePairing,
   RevitBridgeConfig,
   saveBridgeConfig,
   sendModelToRevit,
@@ -263,6 +267,8 @@ export default function App() {
   const [bridgeStatus, setBridgeStatus] = useState<BridgeConnectionStatus>('offline');
   const [bridgeHealth, setBridgeHealth] = useState<BridgeHealthResponseV1 | null>(null);
   const [bridgeSending, setBridgeSending] = useState(false);
+  const [bridgePairing, setBridgePairing] = useState(false);
+  const [bridgePairingCode, setBridgePairingCode] = useState<string | null>(null);
   const [bridgeLastResult, setBridgeLastResult] = useState<BridgeSendResult | null>(null);
   const [presetBanner, setPresetBanner] = useState<StatusBanner | null>(initialBoot.banner);
   const [shareCopyState, setShareCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -359,7 +365,10 @@ export default function App() {
   const handleCheckBridge = useCallback(async (overrideConfig?: RevitBridgeConfig) => {
     const cfg = overrideConfig ?? latestBridgeConfigRef.current;
     setBridgeStatus('checking');
-    const res = await checkBridgeHealth(cfg);
+    const res = await discoverLocalBridge(cfg);
+    if (res.port !== cfg.port) {
+      setBridgeConfig((prev) => ({ ...prev, port: res.port }));
+    }
     setBridgeStatus(res.status);
     setBridgeHealth(res.health ?? null);
     if (res.status === 'error' && res.errorCode === 'ORIGIN_FORBIDDEN') {
@@ -370,6 +379,52 @@ export default function App() {
       });
     }
   }, []);
+
+  const handlePairBridge = useCallback(async () => {
+    const cfg = latestBridgeConfigRef.current;
+    const code = generateClientPairingCode();
+    setBridgePairing(true);
+    setBridgePairingCode(code);
+    setBridgeLastResult(null);
+    try {
+      const res = await requestBridgePairing(cfg.port, { pairingCode: code });
+      if (res.ok && res.token) {
+        const nextCfg: RevitBridgeConfig = { ...cfg, token: res.token };
+        setBridgeConfig(nextCfg);
+        setBridgeStatus('connected');
+        if (res.health) {
+          setBridgeHealth(res.health);
+        } else {
+          void handleCheckBridge(nextCfg);
+        }
+      } else {
+        setBridgeLastResult({
+          ok: false,
+          errorCode: res.errorCode,
+          errorMessage: res.errorMessage,
+        });
+        if (res.errorCode === 'BRIDGE_UNREACHABLE') {
+          setBridgeStatus('offline');
+        }
+      }
+    } finally {
+      setBridgePairing(false);
+      setBridgePairingCode(null);
+    }
+  }, [handleCheckBridge]);
+
+  // Auto-consume `#bridge-pair=<token>&port=<port>` opened directly from Revit
+  useEffect(() => {
+    const pairFromHash = consumeBridgePairFromLocation();
+    if (!pairFromHash) return;
+    const nextCfg: RevitBridgeConfig = {
+      ...latestBridgeConfigRef.current,
+      token: pairFromHash.token,
+      port: pairFromHash.port,
+    };
+    setBridgeConfig(nextCfg);
+    void handleCheckBridge(nextCfg);
+  }, [handleCheckBridge]);
 
   useEffect(() => {
     if (isExportOpen && bridgeConfig.autoConnect) {
@@ -1605,7 +1660,12 @@ export default function App() {
     setBridgeSending(true);
     setBridgeLastResult(null);
     try {
-      const result = await sendModelToRevit(model, latestBridgeConfigRef.current);
+      const cfg = latestBridgeConfigRef.current;
+      const effectiveAction = resolveAutoBridgeAction(
+        bridgeHealth?.activeDocumentType,
+        cfg.defaultAction
+      );
+      const result = await sendModelToRevit(model, cfg, effectiveAction);
       setBridgeLastResult(result);
       if (result.ok) {
         setBridgeStatus('connected');
@@ -2220,10 +2280,13 @@ export default function App() {
             bridgeStatus={bridgeStatus}
             bridgeHealth={bridgeHealth}
             bridgeSending={bridgeSending}
+            bridgePairing={bridgePairing}
+            bridgePairingCode={bridgePairingCode}
             bridgeLastResult={bridgeLastResult}
             initialBridgeSettingsOpen={openBridgeSettingsOnExport}
             onChangeBridgeConfig={handleChangeBridgeConfig}
             onCheckBridge={() => void handleCheckBridge()}
+            onPairBridge={() => void handlePairBridge()}
             onSendToRevit={() => void handleSendToRevit()}
           />
         </Suspense>

@@ -212,4 +212,62 @@ describe('Next Level Part 4 UI: Direct Revit Bridge indicator, config & 1-click 
     expect(banner?.textContent).toContain('14 sólidos');
     expect(container.textContent).toContain('Descargar .py');
   });
+
+  it('shows guided connector download when offline and 1-click Pair with Revit button when unauthorized', () => {
+    const { resolved } = estanteriaTemplate.resolveParams(buildDefaultParams(estanteriaTemplate));
+    const mats = Object.fromEntries(estanteriaTemplate.defaultMaterials.map((m) => [m.id, m]));
+    const model = estanteriaTemplate.buildModel(resolved, mats);
+    const onPairBridge = vi.fn();
+
+    act(() => {
+      root.render(
+        <ExportModal
+          isOpen={true}
+          onClose={() => {}}
+          model={model}
+          language="es"
+          bridgeConfig={createDefaultBridgeConfig()}
+          bridgeStatus="offline"
+          onPairBridge={onPairBridge}
+        />
+      );
+    });
+
+    const downloadLink = container.querySelector(
+      '[data-testid="bridge-download-connector"]'
+    ) as HTMLAnchorElement;
+    expect(downloadLink).not.toBeNull();
+    expect(downloadLink.getAttribute('href')).toContain('KubicBIM-Revit-Bridge.zip');
+
+    act(() => {
+      root.render(
+        <ExportModal
+          isOpen={true}
+          onClose={() => {}}
+          model={model}
+          language="es"
+          bridgeConfig={createDefaultBridgeConfig()}
+          bridgeStatus="unauthorized"
+          bridgeHealth={{
+            ok: true,
+            service: 'mueblegen-revit-bridge',
+            protocolVersion: 1,
+            bridgeVersion: '1.1.0',
+            supportedActions: ['generate_active_rfa', 'create_and_load_rvt'],
+            authRequired: true,
+            authenticated: false,
+            pairingSupported: true,
+          }}
+          onPairBridge={onPairBridge}
+        />
+      );
+    });
+
+    const pairBtn = container.querySelector('[data-testid="bridge-pair-btn"]') as HTMLButtonElement;
+    expect(pairBtn).not.toBeNull();
+    act(() => {
+      pairBtn.click();
+    });
+    expect(onPairBridge).toHaveBeenCalledTimes(1);
+  });
 });

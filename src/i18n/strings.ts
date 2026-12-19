@@ -180,6 +180,19 @@ export type UiMessageKey =
   | 'bridge.error.generic'
   | 'bridge.sentSummary'
   | 'bridge.securityNote'
+  | 'bridge.pairBtn'
+  | 'bridge.pairing'
+  | 'bridge.pairCodeHint'
+  | 'bridge.setupTitle'
+  | 'bridge.setupStep1'
+  | 'bridge.setupStep2'
+  | 'bridge.downloadConnectorBtn'
+  | 'bridge.autoTargetFamily'
+  | 'bridge.autoTargetProject'
+  | 'bridge.autoTargetNone'
+  | 'bridge.rftAutoDetected'
+  | 'bridge.error.pairDenied'
+  | 'bridge.error.pairBusy'
   | 'presets.invalidJson'
   | 'presets.invalidSchema'
   | 'presets.readError'
@@ -960,7 +973,20 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'bridge.sentSummary':
       '{solids} sólidos · {materialParams} materiales · {referencePlanes} planos ref.',
     'bridge.securityNote':
-      'Seguridad: solo loopback 127.0.0.1, token de sesión y esquema JSON ModelIR estricto.',
+      'Seguridad: solo loopback 127.0.0.1, vinculación aprobada en Revit y esquema JSON ModelIR estricto.',
+    'bridge.pairBtn': 'Vincular con Revit',
+    'bridge.pairing': 'Esperando confirmación en Revit...',
+    'bridge.pairCodeHint': 'Acepta el aviso en Revit verificando el código {code}.',
+    'bridge.setupTitle': '¿Primera vez usando envío en 1 clic?',
+    'bridge.setupStep1': '1. Descarga el conector de Revit y ejecuta Instalar_KubicBIM_Bridge.bat (1 sola vez).',
+    'bridge.setupStep2': '2. Abre Revit y pulsa MuebleGen → Live Bridge, luego haz clic en Conectar.',
+    'bridge.downloadConnectorBtn': 'Descargar conector Revit (.zip)',
+    'bridge.autoTargetFamily': 'Destino automático: Familia .rfa abierta',
+    'bridge.autoTargetProject': 'Destino automático: Crear y cargar en proyecto .rvt',
+    'bridge.autoTargetNone': 'Abre una familia (.rfa) o un proyecto (.rvt) en Revit para enviar.',
+    'bridge.rftAutoDetected': 'Plantilla .rft auto-detectada',
+    'bridge.error.pairDenied': 'Vinculación cancelada en Revit. Pulsa "Vincular con Revit" para reintentar.',
+    'bridge.error.pairBusy': 'Ya hay un aviso de vinculación abierto en Revit. Acéptalo o ciérralo primero.',
     'presets.invalidJson': 'El archivo seleccionado no contiene JSON válido.',
     'presets.invalidSchema': 'El archivo JSON no corresponde a un preset válido (schemaVersion: 1).',
     'presets.readError': 'No se pudo leer el archivo seleccionado.',
@@ -1765,7 +1791,20 @@ const DICTIONARY: Record<Language, Record<UiMessageKey, string>> = {
     'bridge.sentSummary':
       '{solids} solids · {materialParams} materials · {referencePlanes} ref. planes',
     'bridge.securityNote':
-      'Security: loopback 127.0.0.1 only, session token auth, and strict ModelIR JSON schema.',
+      'Security: loopback 127.0.0.1 only, in-Revit pairing approval, and strict ModelIR JSON schema.',
+    'bridge.pairBtn': 'Pair with Revit',
+    'bridge.pairing': 'Waiting for approval in Revit...',
+    'bridge.pairCodeHint': 'Approve the Revit dialog matching code {code}.',
+    'bridge.setupTitle': 'First time using 1-click Revit send?',
+    'bridge.setupStep1': '1. Download the Revit connector and run Instalar_KubicBIM_Bridge.bat (one-time setup).',
+    'bridge.setupStep2': '2. Open Revit and click MuebleGen → Live Bridge, then click Connect.',
+    'bridge.downloadConnectorBtn': 'Download Revit connector (.zip)',
+    'bridge.autoTargetFamily': 'Auto target: Active .rfa family',
+    'bridge.autoTargetProject': 'Auto target: Create & load into .rvt project',
+    'bridge.autoTargetNone': 'Open a family (.rfa) or project (.rvt) in Revit to send.',
+    'bridge.rftAutoDetected': 'Auto-detected .rft template',
+    'bridge.error.pairDenied': 'Pairing was declined in Revit. Click "Pair with Revit" to retry.',
+    'bridge.error.pairBusy': 'A pairing dialog is already open in Revit. Approve or close it first.',
     'presets.invalidJson': 'The selected file does not contain valid JSON.',
     'presets.invalidSchema': 'The JSON file is not a valid preset (expected schemaVersion: 1).',
     'presets.readError': 'Could not read the selected file.',

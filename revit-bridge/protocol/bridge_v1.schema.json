@@ -72,16 +72,34 @@
           "maxItems": 2000,
           "items": {
             "type": "object",
-            "required": ["kind", "id", "zIni", "zFin", "materialId", "lod"],
+            "required": ["kind", "id", "materialId", "lod"],
             "properties": {
               "kind": {
                 "type": "string",
-                "enum": ["box", "cylinder", "polygon", "stadium", "arc_band"]
+                "enum": ["box", "cylinder", "polygon", "stadium", "arc_band", "revolve", "sweep", "blend"]
               },
               "id": { "type": "string", "minLength": 1, "maxLength": 120 },
               "materialId": { "type": "string", "minLength": 1, "maxLength": 80 },
               "zIni": { "type": "number" },
               "zFin": { "type": "number" },
+              "rotation": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": { "type": "number" }
+              },
+              "pivot": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": { "type": "number" }
+              },
+              "isVoid": { "type": "boolean" },
+              "cutTargetIds": {
+                "type": "array",
+                "maxItems": 128,
+                "items": { "type": "string", "minLength": 1, "maxLength": 120 }
+              },
               "lod": {
                 "type": "object",
                 "additionalProperties": false,
